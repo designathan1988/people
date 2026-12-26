@@ -25,7 +25,7 @@ layout(set = 0, binding = 3, std140) uniform Person {
 	vec4 leg_radius[3];
 	mat4 hop;          // what the hips and the person's own way did since the step before
 	vec4 fall;         // from where a skirt leaves the legs, and to where; the pelvis' depth; height of the hips
-	vec4 kind;         // skirt, top (2: one that lies on a lap), clearance of the legs, wind
+	vec4 kind;         // skirt, top (2: one that lies on a lap, 2.4: a jacket), clearance of the legs, wind
 	vec4 air;          // wind direction, time
 };
 layout(set = 0, binding = 4, rgba32f) uniform restrict writeonly image2D place;
@@ -69,20 +69,22 @@ float loose(int i) { return mix(points[i].rest.w, 1.0, 0.9 * soft() * grip(i)); 
 float lower(int i) { int own = int(points[i].more.z & 255u) - 1; return kind.y > 0.5 && own < 4 ? smoothstep(-0.06, 0.02, fall.w - points[i].rest.y) : 0.0; }
 
 // The lap of who sits: a top goes with the trunk alone, and what of its front would sink into the lap lies on it, as far along the thighs as it hung below the crease. The same as lay, lap, laid and above in drape.js.
-struct Thigh { vec3 h, d, n, a; };
-Thigh thigh(int g) { Thigh t; t.h = limbs[g * 4].xyz; t.d = normalize(limbs[g * 4 + 1].xyz - t.h); t.n = normalize(vec3(-t.d.y * t.d.x, 1.0 - t.d.y * t.d.y, -t.d.y * t.d.z) + 1e-9); t.a = cross(t.d, t.n) * (g == 0 ? 1.0 : -1.0); return t; }
+struct Thigh { vec3 h, d, n, a; float rise, side; }; // rise: how far it rises over level (5 to 25 degrees); side: half its breadth
+Thigh thigh(int g) { Thigh t; t.h = limbs[g * 4].xyz; t.d = normalize(limbs[g * 4 + 1].xyz - t.h); t.n = normalize(vec3(-t.d.y * t.d.x, 1.0 - t.d.y * t.d.y, -t.d.y * t.d.z) + 1e-9); t.a = cross(t.d, t.n) * (g == 0 ? -1.0 : 1.0); t.rise = smoothstep(0.09, 0.42, t.d.y); t.side = radius(1) * (high > radius(1) ? 1.0 : 0.78); return t; }
 float eased(float x) { return smoothstep(0.0, 1.0, x); }
-float lap(Thigh t, vec3 w) { float o = dot(w, t.a), wide = radius(1); return (high - wide * 0.08 * eased((dot(w, t.d) - 0.05) / 0.09)) * (1.0 - eased((o - wide * 0.75) / (wide * 0.65))) * (1.0 - 0.30 * eased((-o - wide * 0.35) / wide)); }
+float lap(Thigh t, vec3 w) { float o = dot(w, t.a), wide = radius(1); return (high - wide * 0.08 * eased((dot(w, t.d) - 0.05) / 0.09)) * sqrt(max(0.0, 1.0 - pow(max(0.0, o) / (t.side * 1.08), 2.0))) * (1.0 - 0.30 * eased((-o - wide * 0.35) / wide)); }
 float left_of(int i) { return eased((points[i].rest.x / fall.w * 0.84 + 0.05) / 0.10); }
 float lift(int i) { return unpackHalf2x16(points[i].more.w >> 16).x; }
+float tucked(int i) { return 0.025 * eased((fall.w - 0.02 - points[i].rest.y) / 0.07); }
+// Where a thigh rises (car seats, saddles) nothing slides along it: the front comes down on it straight and its hem ends in the crease, a little under what lies above it. Beside the thigh there is no lap, there it falls to the seat; a jacket's stiff skirt lies further out before it does.
 float laid(int i, inout vec3 v) { // how much of it lies on the lap
 	vec3 up = vec3(bones[27 * 3].y, bones[27 * 3 + 1].y, bones[27 * 3 + 2].y), add = vec3(0.0); float on = 0.0, front = 0.0, left = left_of(i), sat = raised();
-	for (int g = 0; g < 2; g++) { float s = g == 0 ? left : 1.0 - left; if (s < 0.01) continue; Thigh t = thigh(g); vec3 w = v - t.h; float f = eased((dot(w, t.d) - 0.005) / 0.075), e = (lap(t, w) + lift(i) - dot(w, t.n)) / max(0.4, dot(up, t.n)), q = 0.5 * (e + sqrt(e * e + 0.0003)) * f * s * sat; front += f * s; on += eased(e / 0.02) * f * s; add += q * (up + t.d); }
+	for (int g = 0; g < 2; g++) { float s = g == 0 ? left : 1.0 - left; if (s < 0.01) continue; Thigh t = thigh(g); vec3 w = v - t.h, u = mix(up, t.n, t.rise); float f = mix(eased((dot(w, t.d) - 0.005) / 0.075), eased((points[i].rest.z - fall.z + 0.02) / 0.07), t.rise) * (1.0 - eased((dot(w, t.a) - t.side * (kind.y > 2.2 ? 0.85 : 0.45)) / (t.side * 0.45))), e = (lap(t, w) + lift(i) - tucked(i) * t.rise - dot(w, t.n)) / max(0.4, dot(u, t.n)), q = 0.5 * (e + sqrt(e * e + 0.0003)) * f * s * sat; front += f * s; on += eased(e / 0.02) * f * s; add += q * (u + t.d * (1.0 - t.rise)); }
 	v += add; float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, deep = carried(27, vec3(0.0, fall.w, fall.z)).y - 0.100 * fall.w / 0.84 - v.y;
 	if (deep > 0.0) { vec2 ahead = thigh(0).d.xz + thigh(1).d.xz; ahead /= max(length(ahead), 1e-6); float q = deep * sat * smoothstep(-0.45, -0.10, down); v.y += q; v.xz += ahead * q * 0.7 * (1.0 - front); } // the tail is sat on
 	return on * sat;
 }
-vec3 above(int i, vec3 v, float held, inout bool hit) { float left = left_of(i); for (int g = 0; g < 2; g++) { float s = g == 0 ? left : 1.0 - left; if (s < 0.01) continue; Thigh t = thigh(g); vec3 w = v - t.h; float e = (lap(t, w) + lift(i) - dot(w, t.n)) * s * held; if (e > 0.0) { v += t.n * e; hit = true; } } return v; }
+vec3 above(int i, vec3 v, float held, inout bool hit) { float left = left_of(i); for (int g = 0; g < 2; g++) { float s = g == 0 ? left : 1.0 - left; if (s < 0.01) continue; Thigh t = thigh(g); vec3 w = v - t.h; float e = (lap(t, w) + lift(i) - tucked(i) * t.rise - dot(w, t.n)) * s * held; if (e > 0.0) { v += t.n * e; hit = true; } } return v; }
 
 // Outside of legs and arms, and always outside the skin beneath.
 vec3 outside(int i, vec3 x, out bool hit) {

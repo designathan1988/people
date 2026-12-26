@@ -15,23 +15,23 @@
    "reference_body": 0,
    "counts": {
     "close": {
-     "triangles": 64164,
-     "points": 46667,
+     "triangles": 63014,
+     "points": 43816,
      "pieces": 12
     },
     "near": {
-     "triangles": 22001,
-     "points": 14570,
+     "triangles": 21553,
+     "points": 14110,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5675,
-     "points": 3920,
+     "triangles": 5668,
+     "points": 3836,
      "pieces": 7
     },
     "far": {
-     "triangles": 1345,
-     "points": 1080,
+     "triangles": 1347,
+     "points": 1077,
      "pieces": 7
     }
    }
@@ -41,27 +41,27 @@
    "sex": "f",
    "age": "adult",
    "wear": "sport",
-   "height_m": 1.622,
+   "height_m": 1.621,
    "reference_body": 1,
    "counts": {
     "close": {
-     "triangles": 66579,
-     "points": 49157,
+     "triangles": 63544,
+     "points": 43830,
      "pieces": 12
     },
     "near": {
-     "triangles": 22715,
-     "points": 15043,
+     "triangles": 21750,
+     "points": 14070,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5854,
-     "points": 3957,
+     "triangles": 5735,
+     "points": 3812,
      "pieces": 7
     },
     "far": {
-     "triangles": 1417,
-     "points": 1120,
+     "triangles": 1384,
+     "points": 1062,
      "pieces": 7
     }
    }
@@ -71,27 +71,27 @@
    "sex": "f",
    "age": "adult",
    "wear": "smart",
-   "height_m": 1.605,
+   "height_m": 1.603,
    "reference_body": 2,
    "counts": {
     "close": {
-     "triangles": 65383,
-     "points": 49309,
+     "triangles": 61274,
+     "points": 43037,
      "pieces": 12
     },
     "near": {
-     "triangles": 22086,
-     "points": 14737,
+     "triangles": 21967,
+     "points": 14343,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5565,
-     "points": 3652,
+     "triangles": 5625,
+     "points": 3713,
      "pieces": 7
     },
     "far": {
-     "triangles": 1280,
-     "points": 981,
+     "triangles": 1289,
+     "points": 1025,
      "pieces": 7
     }
    }
@@ -101,27 +101,27 @@
    "sex": "f",
    "age": "adult",
    "wear": "business",
-   "height_m": 1.622,
+   "height_m": 1.623,
    "reference_body": 3,
    "counts": {
     "close": {
-     "triangles": 66611,
-     "points": 47757,
+     "triangles": 65078,
+     "points": 45325,
      "pieces": 12
     },
     "near": {
-     "triangles": 21167,
-     "points": 14465,
+     "triangles": 21317,
+     "points": 14532,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5517,
-     "points": 3642,
+     "triangles": 5630,
+     "points": 3779,
      "pieces": 7
     },
     "far": {
-     "triangles": 1265,
-     "points": 981,
+     "triangles": 1299,
+     "points": 1065,
      "pieces": 7
     }
    }
@@ -131,27 +131,27 @@
    "sex": "f",
    "age": "young",
    "wear": "casual",
-   "height_m": 1.505,
+   "height_m": 1.503,
    "reference_body": 4,
    "counts": {
     "close": {
-     "triangles": 65941,
-     "points": 52316,
+     "triangles": 64933,
+     "points": 48622,
      "pieces": 11
     },
     "near": {
-     "triangles": 20857,
-     "points": 14323,
+     "triangles": 21065,
+     "points": 14135,
      "pieces": 11
     },
     "medium": {
-     "triangles": 5544,
-     "points": 3775,
+     "triangles": 5649,
+     "points": 3739,
      "pieces": 6
     },
     "far": {
-     "triangles": 1322,
-     "points": 1079,
+     "triangles": 1358,
+     "points": 1053,
      "pieces": 6
     }
    }
@@ -161,27 +161,27 @@
    "sex": "f",
    "age": "elder",
    "wear": "casual",
-   "height_m": 1.614,
+   "height_m": 1.615,
    "reference_body": 5,
    "counts": {
     "close": {
-     "triangles": 58611,
-     "points": 41685,
+     "triangles": 59504,
+     "points": 41268,
      "pieces": 12
     },
     "near": {
-     "triangles": 21096,
-     "points": 13782,
+     "triangles": 21104,
+     "points": 13741,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5552,
-     "points": 3629,
+     "triangles": 5628,
+     "points": 3737,
      "pieces": 7
     },
     "far": {
-     "triangles": 1280,
-     "points": 978,
+     "triangles": 1299,
+     "points": 1030,
      "pieces": 7
     }
    }
@@ -191,27 +191,27 @@
    "sex": "f",
    "age": "child",
    "wear": "casual",
-   "height_m": 1.375,
+   "height_m": 1.376,
    "reference_body": 6,
    "counts": {
     "close": {
-     "triangles": 60618,
-     "points": 43739,
+     "triangles": 56211,
+     "points": 37885,
      "pieces": 12
     },
     "near": {
-     "triangles": 20570,
-     "points": 13673,
+     "triangles": 19937,
+     "points": 12825,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5157,
-     "points": 3550,
+     "triangles": 5073,
+     "points": 3370,
      "pieces": 7
     },
     "far": {
-     "triangles": 1251,
-     "points": 1029,
+     "triangles": 1250,
+     "points": 974,
      "pieces": 7
     }
    }
@@ -221,27 +221,27 @@
    "sex": "f",
    "age": "child",
    "wear": "sport",
-   "height_m": 1.327,
+   "height_m": 1.328,
    "reference_body": 7,
    "counts": {
     "close": {
-     "triangles": 61272,
-     "points": 42826,
+     "triangles": 61244,
+     "points": 42162,
      "pieces": 12
     },
     "near": {
-     "triangles": 21631,
-     "points": 14242,
+     "triangles": 21171,
+     "points": 13849,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5636,
-     "points": 3876,
+     "triangles": 5553,
+     "points": 3712,
      "pieces": 7
     },
     "far": {
-     "triangles": 1336,
-     "points": 1071,
+     "triangles": 1313,
+     "points": 1020,
      "pieces": 7
     }
    }
@@ -251,27 +251,27 @@
    "sex": "m",
    "age": "adult",
    "wear": "casual",
-   "height_m": 1.757,
+   "height_m": 1.76,
    "reference_body": 8,
    "counts": {
     "close": {
-     "triangles": 65601,
-     "points": 49559,
+     "triangles": 64343,
+     "points": 48103,
      "pieces": 12
     },
     "near": {
-     "triangles": 21753,
-     "points": 14664,
+     "triangles": 21082,
+     "points": 14149,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5619,
-     "points": 3817,
+     "triangles": 5514,
+     "points": 3662,
      "pieces": 7
     },
     "far": {
-     "triangles": 1314,
-     "points": 1051,
+     "triangles": 1308,
+     "points": 1034,
      "pieces": 7
     }
    }
@@ -281,27 +281,27 @@
    "sex": "m",
    "age": "adult",
    "wear": "sport",
-   "height_m": 1.76,
+   "height_m": 1.763,
    "reference_body": 9,
    "counts": {
     "close": {
-     "triangles": 66418,
-     "points": 51615,
+     "triangles": 68053,
+     "points": 52147,
      "pieces": 12
     },
     "near": {
-     "triangles": 21619,
-     "points": 14759,
+     "triangles": 21626,
+     "points": 14704,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5522,
-     "points": 3786,
+     "triangles": 5537,
+     "points": 3715,
      "pieces": 7
     },
     "far": {
-     "triangles": 1320,
-     "points": 1061,
+     "triangles": 1298,
+     "points": 1027,
      "pieces": 7
     }
    }
@@ -311,27 +311,27 @@
    "sex": "m",
    "age": "adult",
    "wear": "smart",
-   "height_m": 1.741,
+   "height_m": 1.751,
    "reference_body": 10,
    "counts": {
     "close": {
-     "triangles": 66408,
-     "points": 50716,
+     "triangles": 66645,
+     "points": 50554,
      "pieces": 12
     },
     "near": {
-     "triangles": 21368,
-     "points": 14560,
+     "triangles": 21155,
+     "points": 14543,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5524,
-     "points": 3590,
+     "triangles": 5534,
+     "points": 3696,
      "pieces": 7
     },
     "far": {
-     "triangles": 1294,
-     "points": 982,
+     "triangles": 1327,
+     "points": 1058,
      "pieces": 7
     }
    }
@@ -341,27 +341,27 @@
    "sex": "m",
    "age": "adult",
    "wear": "business",
-   "height_m": 1.738,
+   "height_m": 1.745,
    "reference_body": 11,
    "counts": {
     "close": {
-     "triangles": 72783,
-     "points": 56813,
+     "triangles": 70545,
+     "points": 54054,
      "pieces": 12
     },
     "near": {
-     "triangles": 21193,
-     "points": 15188,
+     "triangles": 20333,
+     "points": 14768,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5531,
-     "points": 3792,
+     "triangles": 5437,
+     "points": 3710,
      "pieces": 7
     },
     "far": {
-     "triangles": 1295,
-     "points": 1042,
+     "triangles": 1294,
+     "points": 1083,
      "pieces": 7
     }
    }
@@ -371,27 +371,27 @@
    "sex": "m",
    "age": "young",
    "wear": "casual",
-   "height_m": 1.628,
+   "height_m": 1.63,
    "reference_body": 12,
    "counts": {
     "close": {
-     "triangles": 65348,
-     "points": 49584,
+     "triangles": 63956,
+     "points": 48086,
      "pieces": 12
     },
     "near": {
-     "triangles": 20388,
-     "points": 13943,
+     "triangles": 20385,
+     "points": 13779,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5372,
-     "points": 3692,
+     "triangles": 5360,
+     "points": 3590,
      "pieces": 7
     },
     "far": {
-     "triangles": 1272,
-     "points": 1051,
+     "triangles": 1305,
+     "points": 1037,
      "pieces": 7
     }
    }
@@ -401,27 +401,27 @@
    "sex": "m",
    "age": "elder",
    "wear": "casual",
-   "height_m": 1.727,
+   "height_m": 1.733,
    "reference_body": 13,
    "counts": {
     "close": {
-     "triangles": 61691,
-     "points": 42443,
+     "triangles": 69541,
+     "points": 53879,
      "pieces": 12
     },
     "near": {
-     "triangles": 21327,
-     "points": 13984,
+     "triangles": 21790,
+     "points": 15022,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5641,
-     "points": 3656,
+     "triangles": 5633,
+     "points": 3731,
      "pieces": 7
     },
     "far": {
-     "triangles": 1324,
-     "points": 1015,
+     "triangles": 1358,
+     "points": 1089,
      "pieces": 7
     }
    }
@@ -431,27 +431,27 @@
    "sex": "m",
    "age": "child",
    "wear": "casual",
-   "height_m": 1.441,
+   "height_m": 1.442,
    "reference_body": 14,
    "counts": {
     "close": {
-     "triangles": 61551,
-     "points": 43865,
+     "triangles": 62233,
+     "points": 42975,
      "pieces": 12
     },
     "near": {
-     "triangles": 21326,
-     "points": 14153,
+     "triangles": 21288,
+     "points": 13985,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5463,
-     "points": 3734,
+     "triangles": 5654,
+     "points": 3776,
      "pieces": 7
     },
     "far": {
-     "triangles": 1324,
-     "points": 1041,
+     "triangles": 1340,
+     "points": 1068,
      "pieces": 7
     }
    }
@@ -461,27 +461,27 @@
    "sex": "m",
    "age": "child",
    "wear": "sport",
-   "height_m": 1.402,
+   "height_m": 1.403,
    "reference_body": 15,
    "counts": {
     "close": {
-     "triangles": 62284,
-     "points": 44546,
+     "triangles": 63677,
+     "points": 44859,
      "pieces": 12
     },
     "near": {
-     "triangles": 21637,
-     "points": 14330,
+     "triangles": 21569,
+     "points": 14207,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5624,
-     "points": 3815,
+     "triangles": 5622,
+     "points": 3734,
      "pieces": 7
     },
     "far": {
-     "triangles": 1332,
-     "points": 1065,
+     "triangles": 1321,
+     "points": 1033,
      "pieces": 7
     }
    }
@@ -527,7 +527,7 @@
    "tint2": "#c9a7a0",
    "tint3": null,
    "pattern": "none",
-   "weave": "satin",
+   "weave": "poplin",
    "worn": null,
    "fits": [
     "f",
@@ -745,7 +745,7 @@
    "tint2": "#1b1c22",
    "tint3": null,
    "pattern": "none",
-   "weave": "mesh",
+   "weave": "tricot",
    "worn": null,
    "fits": [
     "f",
@@ -1059,7 +1059,7 @@
    "tint2": "#e9e9e6",
    "tint3": null,
    "pattern": "none",
-   "weave": "mesh",
+   "weave": "tricot",
    "worn": null,
    "fits": [
     "f",
@@ -1121,8 +1121,7 @@
    "volume": true,
    "partings": true,
    "side": "blowout_side",
-   "fringe": "blowout_fringe",
-   "turned": true
+   "fringe": "blowout_fringe"
   },
   "curly": {
    "name": "Cacheado longo",
@@ -1149,13 +1148,13 @@
   "swept": {
    "name": "Solto para trás",
    "volume": true,
-   "partings": true,
+   "partings": false,
    "fringe": "swept_fringe"
   },
   "bangs": {
    "name": "Médio com franja reta",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "ponytail": {
    "name": "Rabo de cavalo",
@@ -1172,7 +1171,7 @@
   "braids": {
    "name": "Tranças",
    "volume": true,
-   "partings": true,
+   "partings": false,
    "fringe": "braids_fringe"
   },
   "pixie": {
@@ -1183,7 +1182,7 @@
   "quiff": {
    "name": "Topete",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "side_part": {
    "name": "Social de lado",
@@ -1193,7 +1192,7 @@
   "slick_back": {
    "name": "Para trás",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "curtains": {
    "name": "Repartido ao meio",
@@ -1208,27 +1207,27 @@
   "fade": {
    "name": "Degradê com volume",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "buzz": {
    "name": "Raspado",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "afro": {
    "name": "Black cacheado",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "curls": {
    "name": "Cachos médios",
    "volume": true,
-   "partings": true
+   "partings": false
   },
   "curly_top": {
    "name": "Cachos curtos",
    "volume": true,
-   "partings": true
+   "partings": false
   }
  },
  "beards": {

@@ -24,6 +24,7 @@ class Data:
 	var knee: float = 0.0
 	var lies: bool = false  # a top: on a lap its front lies on the thighs
 	var high: float = 0.0  # how high the lap is above the thighs' lines, with what is worn there
+	var firm: bool = false  # a jacket: its skirt lies further out on a lap before it falls beside the thigh
 
 
 var place: Texture2DRD = Texture2DRD.new()
@@ -222,6 +223,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			free[i] = f[i] * 0.5 + s / near[i].size() * 0.5
 	var neck: float = joints[42].y
 	var jacket: bool = name.begins_with("blazer") or name == "coat" or name.begins_with("denim")
+	o.firm = jacket
 	o.lies = o.top and name != "coat"
 	o.high = leg * (1.0 if padded else 0.78) + (0.017 if padded else 0.010)
 	var even: PackedFloat32Array = gap.duplicate()  # its small folds and the inner side of its hem stay what they are on a lap
@@ -378,7 +380,7 @@ func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
 	for i: int in 4:
 		_vector(194 + i, hop.basis[i] if i < 3 else hop.origin, 0.0 if i < 3 else 1.0)
 	var local: Vector3 = _world.basis.inverse() * wind
-	_vector(199, Vector3(1.0 if _data.skirt else 0.0, 2.0 if _data.lies else 1.0 if _data.top else 0.0, _data.lap), local.length())
+	_vector(199, Vector3(1.0 if _data.skirt else 0.0, (2.4 if _data.firm else 2.0) if _data.lies else 1.0 if _data.top else 0.0, _data.lap), local.length())
 	_vector(200, local.normalized(), seconds)
 	_hip_before = _hip
 	_world_before = _world
