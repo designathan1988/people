@@ -150,6 +150,11 @@ class Body:
 ARMS = (9, 10, *range(12, 26), *range(28, 40), *range(45, 53))  # arms, hands, fingers
 
 
+def heights(y, J, S):
+    """From the neutral body's own measure to this person's: mid thigh, hip, the top of the spine, shoulder, neck."""
+    a, h = (-90.0, -65.5, -43.6, -22.0, -11.0), (J[43, 1] - .18 * S, J[43, 1], J[42, 1], J[51, 1], J[26, 1]); i = np.clip(np.searchsorted(a, y) - 1, 0, 3); a, h = np.array(a), np.array(h); return h[i] + (y - a[i]) * (h[i + 1] - h[i]) / (a[i + 1] - a[i])
+
+
 def outline(b, hang):
     """(radius by height and direction, lowest height, its step, the axis' depth) of the form worn() describes."""
     return worn(b, hang, True)
@@ -157,7 +162,8 @@ def outline(b, hang):
 
 def worn(b, hang, only=False):
     """The trunk as cloth feels it, one smooth form: a tape round it at every height, which spans from breast to breast and over the hollow of the back; below what stands out cloth comes in no steeper than
-    `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. The same as worn in outfit.js and in people_composer.gd."""
+    `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. A point's height and direction in it are those of the neutral body, set to this person's joints: under a breast skin lies on skin, and cloth tied to that
+    would crease. The same as worn in outfit.js and in people_composer.gd."""
     n = b.b; J = b.joints; S = J[43, 1] / .84; P = b.p.copy(); Q = b.p[:n]; W = b.c["shares"][:n] / 65535; arm = np.where(np.isin(b.c["bones"][:n], ARMS), W, 0).sum(1); N, A = 56, 72; y0, y1 = J[43, 1] - .18 * S, J[51, 1] + .02 * S; dy = (y1 - y0) / (N - 1); z0 = J[27, 2] + .010
     x, y, z = Q[:, 0], Q[:, 1], Q[:, 2] - z0; t = np.arctan2(x, z); own = np.floor((t / np.pi + 1) * A / 2).astype(int) % A; phi = ((np.arange(A) + .5) / A * 2 - 1) * np.pi; sup = np.full((N, A), -9.0); ok = (arm < .30) & (y > y0 - .02) & (y < y1 + .02); i = np.flatnonzero(ok)
     for k in range(-12, 13):
@@ -180,8 +186,9 @@ def worn(b, hang, only=False):
         R = (np.roll(R, 1, 1) + 2 * R + np.roll(R, -1, 1)) / 4
     if only:
         return R, y0, dy, z0
-    on = (1 - step(.15, .50, arm)) * step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * step(y0 + .02 * S, y0 + .09 * S, y); f = (t / np.pi + 1) * A / 2 - .5; a = np.floor(f).astype(int); k = f - a; a %= A; h = np.clip((y - y0) / dy, 0, N - 1.001); g = h.astype(int); u = h - g; c = (a + 1) % A
-    r = np.hypot(x, z); m = (R[g, a] * (1 - k) + R[g, c] * k) * (1 - u) + (R[g + 1, a] * (1 - k) + R[g + 1, c] * k) * u; q = 1 + (m / np.maximum(r, 1e-6) - 1) * on; P[:n, 0] = x * q; P[:n, 2] = z0 + z * q; return P
+    o = b.c["own"][:n].astype(float); t = np.arctan2(o[:, 0], o[:, 2] + 2.8); y = heights(o[:, 1], J, S)
+    on = ((1 - step(.15, .50, arm)) * step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * step(y0 + .02 * S, y0 + .09 * S, y))[:, None]; f = (t / np.pi + 1) * A / 2 - .5; a = np.floor(f).astype(int); k = f - a; a %= A; h = np.clip((y - y0) / dy, 0, N - 1.001); g = h.astype(int); u = h - g; c = (a + 1) % A
+    m = (R[g, a] * (1 - k) + R[g, c] * k) * (1 - u) + (R[g + 1, a] * (1 - k) + R[g + 1, c] * k) * u; P[:n] += (np.stack([m * np.sin(t), y, z0 + m * np.cos(t)], 1) - Q) * on; return P
 
 
 def garment_points(d, h, fit, p):

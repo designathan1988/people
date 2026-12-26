@@ -59,6 +59,7 @@ def take_in(name, folder=None):
         new = slow + (goal - slow) * on + fold * (1 - (1 - keep) * on); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1)); was = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new; print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
         if name in ("tank", "dress_long"):
             bare(P, T, arm, b, (R, y0, dy, z0))
+        out_of_skin(P, T, b)
         if own:
             narrower(f, h, a, T, P, r, slow, goal, on, keep, arm < .5)
     # tied to the skin right beneath, on the form cloth feels
@@ -74,8 +75,16 @@ def settle(P, T, uv, arm, much):
     """Where a cloth is taken in its crumples go: each place comes to where the places round it on the flat piece say it is, `much` of the way. Hems become even lines by it."""
     one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); go = np.zeros((one.max() + 1, 3)); many = np.zeros(one.max() + 1)
     for k in panels(uv, T, arm < .5, P):
-        near, i = cKDTree(uv[k]).query(uv[k], k=48); w = np.exp(-(near / .020) ** 2) * (near < .055); M = np.concatenate([np.ones((*near.shape, 1)), uv[k][i] - uv[k][:, None]], 2); N = np.einsum("pi,pia,pib->pab", w, M, M) + np.eye(3) * 1e-7; q = np.linalg.solve(N, np.einsum("pi,pia,pic->pac", w, M, P[k][i]))[:, 0]; on = (1 - step(.02, .20, arm[k]))[:, None]; np.add.at(go, one[k], (q - P[k]) * on * much); np.add.at(many, one[k], 1)
+        near, i = cKDTree(uv[k]).query(uv[k], k=min(len(k), 130)); w = np.exp(-(near / .032) ** 2) * (near < .085); M = np.concatenate([np.ones((*near.shape, 1)), uv[k][i] - uv[k][:, None]], 2); N = np.einsum("pi,pia,pib->pab", w, M, M) + np.eye(3) * 1e-7; q = np.linalg.solve(N, np.einsum("pi,pia,pic->pac", w, M, P[k][i]))[:, 0]; on = (1 - step(.40, .75, arm[k]))[:, None]; np.add.at(go, one[k], (q - P[k]) * on * much); np.add.at(many, one[k], 1)
     have = many[one] > 0; move = go[one] / np.maximum(many[one], 1)[:, None]; near, i = cKDTree(P[have]).query(P[~have], k=6); w = 1 / (near + 1e-3) ** 2; move[~have] = (w[..., None] * move[have][i]).sum(1) / w.sum(1, keepdims=True) * step(.05, .015, near[:, 0])[:, None]; P += move
+
+
+def out_of_skin(P, T, b, least=.0035):
+    """No cloth in the skin: what lies in it comes out, and the cloth round it a little."""
+    n = b.b; tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p); at = np.unique(T)
+    for _ in range(2):
+        idx, s = nearest(P[at], b.p, tri); skin = (b.p[idx] * s[..., None]).sum(1); out = (N[idx] * s[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[at] - skin) * out).sum(1); near, i = cKDTree(P[at]).query(P[at], k=16); under = np.where(near < .006, g[i], -9).max(1) > g + .0004; want = np.where(under, least - .0022, least)  # of two layers the inner one stays the inner one
+        lack = np.where((g < want) & (g > -.020), want - g, 0); move = out * lack[:, None]; w = np.exp(-(near / .012) ** 2); soft = (w[..., None] * move[i]).sum(1) / w.sum(1, keepdims=True); P[at] += np.where((lack > 0)[:, None], move, soft)
 
 
 def bare(P, T, arm, b, form):

@@ -40,9 +40,8 @@ def _front(p, tri, inner, xs, low, step, n):
 def _parts():
     d = ict.load()
     q, skin = d["fv"], d["material"] == "M_Face"
-    keep = (np.abs(d["p"][q, 0]) < 3.2).all(1) & (d["p"][q, 1] < 0).all(1) & (d["p"][q, 1] > -8).all(1)
-    inside = np.isin(d["material"], ["M_Teeth", "M_GumsTongue"])
-    keep &= skin | inside
+    inside = np.isin(d["material"], ["M_Teeth", "M_GumsTongue"]); box = lambda x, top, low: (np.abs(d["p"][q, 0]) < x).all(1) & (d["p"][q, 1] < top).all(1) & (d["p"][q, 1] > low).all(1)
+    keep = (skin & box(5.0, 2.5, -9.5)) | (inside & box(3.2, 0, -8))  # the skin goes on past the mouth, so that nothing looks in over its edge from the side or from above
     q, inside = q[keep], inside[keep].astype(np.int8)
     return np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.int64), np.concatenate([inside, inside])
 
@@ -59,16 +58,29 @@ def _close():
     return d["expression"][[str(n) for n in d["names"]].index("mouthClose")].astype(float)
 
 
-def closed(move, spare=.004):
-    """The same face with its lips just touching: the least of the closing move that hides the teeth."""
-    p = ict.load()["p"].astype(float) + move
-    if opening(p).max() <= STEP:
+MOUTH = np.array([0, -3.35, 10.6]); VIEWS = [(y, t) for y in (-.5, -.25, 0, .25, .5) for t in (-.15, 0, .15)]
+
+
+def parted(p):
+    """The widest gap between the lips from the front, from both sides and from a little above and below."""
+    out = 0; q = p - MOUTH
+    for y, t in VIEWS:
+        a, b = np.array([[np.cos(y), 0, -np.sin(y)], [0, 1, 0], [np.sin(y), 0, np.cos(y)]]), np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]]); out = max(out, opening(q @ (b @ a).T + MOUTH).max())
+    return out
+
+
+@functools.lru_cache(None)
+def _standing():
+    """What the page and the game add to every face that stands: the ghost of a smile."""
+    d = ict.load(); at = {str(n): i for i, n in enumerate(d["names"])}; return sum(d["expression"][at[n + s]].astype(float) * w for n, w in (("mouthSmile", .14), ("mouthDimple", .06)) for s in ("_L", "_R"))
+
+
+def closed(move, spare=.02):
+    """The same face with its lips just touching, also in the least smile and seen from the side: the least of the closing move that hides the teeth."""
+    p = ict.load()["p"].astype(float) + move; wide = lambda k: max(parted(p + k * _close()), parted(p + _standing() + k * _close()))
+    if wide(0) <= STEP:
         return move
-    lo, hi = 0., .60
-    for _ in range(12):
-        mid = (lo + hi) / 2
-        lo, hi = (lo, mid) if opening(p + mid * _close()).max() <= STEP else (mid, hi)
-    return move + (hi + spare) * _close()
+    k = np.linspace(0, .6, 25); got = np.array([wide(v) for v in k]); good = np.flatnonzero(got <= max(STEP, got.min())); return move + (k[good[0]] + spare) * _close()
 
 
 def level(move, face):

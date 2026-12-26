@@ -547,20 +547,24 @@ func _worn(hang: float) -> PackedVector3Array:
 		for i: int in range(A if turn < 3 else 0, (ROWS - 1) * A if turn < 3 else ROWS * A):
 			var row: int = i / A * A
 			tape[i] = (was[i - A] + 2.0 * was[i] + was[i + A]) / 4.0 if turn < 3 else (was[row + (i - row + A - 1) % A] + 2.0 * was[i] + was[row + (i - row + 1) % A]) / 4.0
+	# a point's height and direction in it are those of the neutral body, set to this person's joints: under a breast skin lies on skin, and cloth tied to that would crease
+	var from: PackedFloat32Array = [-90.0, -65.5, -43.6, -22.0, -11.0]
+	var to: PackedFloat32Array = [j[43].y - 0.18 * s, j[43].y, j[42].y, j[51].y, j[26].y]
 	for i: int in n:
-		var v: Vector3 = _p[i]
-		var on: float = (1.0 - smoothstep(0.15, 0.50, arm[i])) * smoothstep(0.0, 1.0, (j[51].y + 0.015 * s - v.y) / (0.085 * s)) * smoothstep(y0 + 0.02 * s, y0 + 0.09 * s, v.y)
+		var o: Vector3 = _store.own[i]
+		var e: int = 0 if o.y < from[1] else 1 if o.y < from[2] else 2 if o.y < from[3] else 3
+		var y: float = to[e] + (o.y - from[e]) * (to[e + 1] - to[e]) / (from[e + 1] - from[e])
+		var on: float = (1.0 - smoothstep(0.15, 0.50, arm[i])) * smoothstep(0.0, 1.0, (j[51].y + 0.015 * s - y) / (0.085 * s)) * smoothstep(y0 + 0.02 * s, y0 + 0.09 * s, y)
 		if on <= 0.0:
 			continue
-		var q: Vector2 = Vector2(v.x, v.z - z0)
-		var f: float = (atan2(q.x, q.y) / PI + 1.0) * A / 2.0 - 0.5
+		var t: float = atan2(o.x, o.z + 2.8)
+		var f: float = (t / PI + 1.0) * A / 2.0 - 0.5
 		var a: int = (floori(f) + A) % A
 		var b: int = (a + 1) % A
-		var h: float = clampf((v.y - y0) / dy, 0.0, ROWS - 1.001)
+		var h: float = clampf((y - y0) / dy, 0.0, ROWS - 1.001)
 		var g: int = int(h) * A
 		var m: float = lerpf(lerpf(tape[g + a], tape[g + b], f - floorf(f)), lerpf(tape[g + A + a], tape[g + A + b], f - floorf(f)), h - int(h))
-		q *= 1.0 + (m / maxf(q.length(), 1e-6) - 1.0) * on
-		out[i] = Vector3(q.x, v.y, z0 + q.y)
+		out[i] = out[i].lerp(Vector3(m * sin(t), y, z0 + m * cos(t)), on)
 	return out
 
 

@@ -300,7 +300,8 @@ def tongue(st, f, fr):
 
 def sock(st, f, x, kind):
     """A tube from inside the shoe up the leg, on the skin itself; the band at its top is a little thicker and turned in."""
-    k = f.k; J = f.d.J; o = x[-1][::2]; n0 = len(o); high = dict(ankle=.040, low=.052, crew=.108, dress=.185)[kind]; fine = kind in ("low", "dress"); rows, ways = [], []
+    k = f.k; J = f.d.J; o = x[-1][::2]; n0 = len(o); high = dict(ankle=.040, low=.052, short=.108, crew=.142, dress=.185)[kind]  # over the ankle's joint; the long ones end just above a row of the body's points, so that all skin beneath can go
+    fine = kind in ("low", "dress"); rows, ways = [], []
     y1 = J["foot_l"][1] + high * k
     if st.y_front > .11:
         y1 = max(y1, x[-1][:, 1].max() + .034 * k)
@@ -310,8 +311,8 @@ def sock(st, f, x, kind):
         p = start + (top - start) * max(t, 0) + np.array([0, .10 * k * min(t, 0) , 0]); y = p[:, 1].copy()
         for _ in range(3):
             q, n = f.skin.on(p); p = q + n * .0016; p = .5 * p + .25 * (np.roll(p, 1, 0) + np.roll(p, -1, 0)); p[:, 1] += (y - p[:, 1]) * .5
-        q, n = f.skin.on(p, 5); cuff = y1 - y.mean() < (.026 if kind == "ankle" else .036) * k; rows.append(q + n * ((.0030 if not fine else .0019) if cuff else (.0021 if not fine else .0016))); ways.append(n)
-    q = rows[-1] - ways[-1] * (.0027 if not fine else .0017) - np.array([0, .0012, 0]); rows.append(q); ways.append(np.repeat([[0, 1.0, 0]], n0, 0))
+        q, n = f.skin.on(p, 5); cuff = y1 - y.mean() < (.026 if kind == "ankle" else .036) * k; rows.append(q + n * (.0004 if i < 2 else (.0021 if not fine else .0014) if cuff else (.0015 if not fine else .0011))); ways.append(n)
+    q = rows[-1] - ways[-1] * (.0019 if not fine else .0012) - np.array([0, .0012, 0]); rows.append(q); ways.append(np.repeat([[0, 1.0, 0]], n0, 0))
     a, n = np.stack(rows), np.stack(ways); return ("sock", np.concatenate([a, a[:, :1]], 1), np.concatenate([n, n[:, :1]], 1))
 
 
@@ -332,9 +333,10 @@ def build(name, st):
         inn = []  # the lining goes down inside the opening
         for deep, g_ in ((.004, .0005), (st.lined, .0002)):
             z = o - n * (d - g_)[:, None] + np.array([0, -deep * k, 0]); dd, nn = f.away(z); inn.append(z + nn * (g_ - dd)[:, None])
-        if st.collar:  # a padded edge
+        if st.collar:  # a padded edge, thinner where the shoe is low
+            pad = st.collar * np.clip((o[:, 1] - x[0][:, 1]) / (.066 * k), .25, 1)[:, None] ** 1.5
             for r_, a_ in ((-2, .8), (-3, 1.0), (-4, .5)):
-                x[r_] += n * st.collar * a_ * (.4 + .6 * (1 - step(.3, .5, q[:, 0]))[:, None])
+                x[r_] += n * pad * a_ * (.4 + .6 * (1 - step(.2, .5, q[:, 0]))[:, None])
         bottom = np.stack([side[0], f.back(mid[:, 0], mid[:, 1], low + .0003)]); core = f.back(np.clip(f.to(x)[..., 0], .15, .8), 0 * x[..., 0], np.full(x.shape[:2], .03)); hint = x - core
         inner = np.stack([o, (o + inn[0]) / 2 + [0, .0014 * k, 0], inn[0], inn[1]]); parts = []
         for kind, r, way in (("upper", x, hint), ("side", side, None), ("lining", inner, None), ("bottom", bottom, None)):  # in two halves, outer and inner side, from the heel to the toes
@@ -444,8 +446,11 @@ def finish(name, st, f, fr, parts, pos):
     inside = cv2.pointPolygonTest; poly = np.stack([co[:, 0] * f.L, co[:, 1]], 1).astype("f4").reshape(-1, 1, 2) * 1000; op = np.array([inside(poly, (float(a * f.L * 1000), float(b * 1000)), True) for a, b in cc[:, :2]])
     if st.y_front < .11:
         hide = (m_[:, 1] < J["foot_l"][1] * 1.4) & (np.abs(m_[:, 0] - J["foot_l"][0]) < .15) & (((op < -3) & (m_[:, 1] < o[near][:, 1] + .015)) | (m_[:, 1] < o[near][:, 1] - st.shown))
-    if st.sock:  # all under the sock, but for its last centimetre
-        a, b = spans["sock"][0]; hide |= (body[quads][:, :, 1].max(1) < P[a:b, 1].max() - .010) & (np.abs(m_[:, 0] - J["foot_l"][0]) < .15)
+    if st.sock:  # all that lies under the sock on each of the four bodies
+        a, b = spans["sock"][0]; under = np.abs(m_[:, 0] - J["foot_l"][0]) < .15
+        for key, ref in FITS.items():
+            under &= other(ref).body[quads][:, :, 1].max(1) < left[key][a:b, 1].max() - .003
+        hide |= under
     save(name, st, fits, np.concatenate([UV, UV]), index, tie2, share2, np.concatenate([bl, br]), np.concatenate([W, W]), hide, img, full, metres)
 
 
@@ -517,7 +522,7 @@ class Sneaker(Style):
 
 class Runner(Style):
     laces, lace_zone, top, wedge, flare, spring, bevel, rings = 6, 1.0, .0235, .0085, .0045, .018, .006, False
-    toe, point, y_back, collar, box, full, sock = .015, 2.2, .092, .005, .050, 2.1, "crew"
+    toe, point, y_back, collar, box, full, sock = .015, 2.2, .092, .0042, .050, 2.1, "crew"
     creases = .0002
     look = dict(name="Tênis de corrida", colour="#2b4a7e", tint2="#f1f0ec", tint3="#e7692f", weave="mesh", rough=.62, fuzz=.05)
 
@@ -541,14 +546,14 @@ class Runner(Style):
 
 class Oxford(Style):
     laces, bow, top, heel, welt, toe, point, front, y_side, y_back, rings = 4, True, .011, .011, .0018, .0165, 2.0, .47, .054, .066, False
-    lace_from, lace_to, eyelet, open_, lace, lace_thick, box, full, collar, creases, tongue_up = .008, .036, .0120, .0036, .0013, .0011, .037, 2.1, .0008, .00022, .016
+    lace_from, lace_to, eyelet, open_, lace, lace_thick, box, full, collar, creases, tongue_up = .008, .036, .0120, .0036, .0013, .0011, .037, 2.1, .0008, .00022, .004
     side, sock, arch_toe, deep = -.0004, "dress", 2.0, .0007
     look = dict(name="Sapato social", colour="#2a1a12", tint2="#17100c", tint3="#1b120d", weave="leather", rough=.46, fuzz=0)
 
     def draw(self, D):
         L = .247 * D.k; s = D.s
         D.panel((s - .775) * L, .0006, double=True)
-        D.panel((.665 - s - 3.0 * (np.abs(D.w) / D.k - .014).clip(0)) * L, .0008, double=True); D.panel((.20 - s + 1.0 * (.045 - D.y)) * L, .0006)
+        D.panel((.665 - s - 3.0 * (np.abs(D.w) / D.k - .014).clip(0)) * L, .0005, double=True); D.panel((.20 - s + 1.0 * (.045 - D.y)) * L, .0006)
         stays(D, self, .050, .0200, seam=False); D.stitch(D.edge - .0026)
 
     def sole(self, D):
@@ -610,14 +615,14 @@ class Boot(Style):
 
 
 class HighTop(Sneaker):
-    front, y_front, y_side, y_back, collar, snug, laces, wedge, sock = .33, .150, .138, .150, .002, .45, 8, .002, "crew"
+    front, y_front, y_side, y_back, collar, snug, laces, wedge, sock = .33, .150, .138, .150, .002, .45, 8, .002, "short"
     gap, box, toe = .0062, .047, .015
     lace_from, lace_to, eyelet, open_ = .012, .140, .0165, .0100
     look = dict(name="Tênis cano alto", colour="#1f2126", tint2="#efece4", tint3="#f3f1ea", weave="poplin", rough=.80, fuzz=.15)
 
     def draw(self, D):
         L = .247 * D.k; s = D.s
-        D.panel((s - .862 - 1.0 * (D.y - .040).clip(0) - .10 * (D.w / D.k / .04) ** 2) * L, .0020, .5, seam=False); D.panel((.016 + .010 * step(.60, .9, s) - D.v_m) * 1.0, .0010, .5, seam=False)
+        D.panel((s - .862 - 1.0 * (D.y - .040).clip(0) - .10 * (D.w / D.k / .04) ** 2) * L, .0020, .5, seam=False); D.panel((.037 + .008 * step(.62, .88, s) - D.y) * D.k, .0010, .5, seam=False)
         stays(D, self, .150, .027, double=True); D.panel((.058 - s) * L, .0009); D.stitch(D.edge - .003); D.stitch(D.edge - .0055)
 
 

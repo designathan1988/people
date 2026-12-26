@@ -49,6 +49,6 @@ def sculpt(p, **k):
     jowl = near((4.3, -5.0, 8.0), (2.0, 1.7, 2.8)); d[:, 1] -= jowl * .42 * g("sag"); d[:, 0] += jowl * .16 * g("sag"); d[:, 1] -= near((3.6, -1.2, 9.6), (1.9, 1.9, 2)) * .32 * g("sag"); d[:, 2] += near((3.0, -.9, 10.2), (1.0, 1.4, 1.5)) * .22 * g("sag")
     bag = near((3.2, 2.1, 9.7), (1.3, .5, 1.2)); d[:, 2] += bag * .24 * g("bag"); d[:, 1] -= bag * .10 * g("bag")
     ear = step(7.0, 8.0, x) * near((8.4, 1.0, -.6), (2.2, 3.6, 3.2)); d += ear[:, None] * (q - np.array([7.4, .9, .2])) * .24 * g("ears")
-    # eyes last: ball, lids and lashes grow as one
-    a = q + d; r = np.linalg.norm((a - EYE) / np.array([1.12, 1, 1.05]), axis=1); d += (a - EYE) * (step(3.6, 1.75, r) * .13 * g("eye_size"))[:, None]
+    # eyes last: ball, lids and lashes grow as one, in breadth and height: forwards the lid would stand out like a hump
+    a = q + d; r = np.linalg.norm((a - EYE) / np.array([1.12, 1, 1.05]), axis=1); d += (a - EYE) * np.array([1, 1, .2]) * (step(3.6, 1.75, r) * .13 * g("eye_size"))[:, None]
     q += d; q[:, 0] *= s; return q - start

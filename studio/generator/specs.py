@@ -2,7 +2,7 @@
 
 Read from makers' specification sheets (how each place is measured is written there): QVC garment specs A574225, A590715, A487649, A518574, A602304 (men's T-shirts), A626617
 (sweatshirt), A521216 (hoodie), A626615 (sweater), A519200 (shirt jacket), A378623, A703387 (women's T-shirts), A367689 (blouse), A341989 (women's shirt), A260924, A397483 (women's
-blazers), A283807 (women's coat), A703501, A721748 (women's jeans); Gildan 5000 and 2400; Bonobos and Ben Sherman 40R (suit jackets). Between makers a size differs by 3-5 cm; the table keeps inside that.
+blazers), a men's single-breasted overcoat 40R, A703501, A721748 (women's jeans); Gildan 5000 and 2400; Bonobos and Ben Sherman 40R (suit jackets). Between makers a size differs by 3-5 cm; the table keeps inside that.
 
 chest: round, 2.5 cm under the armhole; shoulder: from seam to seam; length: from the high point of the shoulder to the hem; armhole: straight; bicep, opening: round the sleeve, at its
 top and its end; sleeve: from the seam at the shoulder (none: to the wrist bone); bottom, waist: round the hem, the waist; cuff: round a knitted or buttoned cuff; neck: width from seam to seam."""
@@ -15,7 +15,7 @@ REAL = dict(
     hoodie=dict(chest=118, shoulder=50, length=70, armhole=25, bicep=45, opening=28, cuff=21, bottom=104, neck=18.5),
     track_jacket=dict(chest=114, shoulder=47, length=68, armhole=24.5, bicep=42, opening=27, cuff=20, bottom=102, neck=16),
     denim_jacket=dict(chest=114, shoulder=47, length=63, armhole=24.5, bicep=42, opening=30, cuff=25, bottom=102, neck=16),
-    shirt=dict(chest=112, shoulder=47.5, length=76, armhole=24, bicep=41, cuff=24.5, bottom=112, neck=15.5),
+    shirt=dict(chest=112, shoulder=47.5, length=73, armhole=24, bicep=41, cuff=24.5, bottom=112, neck=15.5),
     shirt_short=dict(chest=112, shoulder=47.5, length=71, armhole=24, bicep=41, opening=38, sleeve=23, bottom=112, neck=15.5),
     polo=dict(chest=107, shoulder=46, length=70, armhole=23, bicep=38, opening=35, sleeve=22, bottom=107, neck=15.5),
     tee_fitted=dict(chest=89, shoulder=36, length=61, armhole=19.5, bicep=30, opening=29, sleeve=15, waist=82, bottom=92, neck=17),
@@ -24,7 +24,7 @@ REAL = dict(
     tank=dict(chest=86, length=60, waist=80, bottom=91),
     blazer=dict(chest=109, shoulder=46, length=75, armhole=24.5, bicep=39, opening=28, waist=98, bottom=110, neck=17),
     blazer_fitted=dict(chest=98, shoulder=38.5, length=66, armhole=21.5, bicep=35, opening=25.5, waist=87, bottom=107, neck=16.5),
-    coat=dict(chest=108, shoulder=40.5, length=102, armhole=22.5, bicep=38, opening=30, waist=101, bottom=116, neck=16.5))
+    coat=dict(chest=118, shoulder=48, length=106, armhole=26, bicep=44, opening=32, waist=114, bottom=124, neck=17))
 
 
 """waist: round the upper edge of the band; hip: 17.5 cm below it; rises: from the crotch seam to the upper edge of the band; thigh: 2.5 cm below the crotch; knee: 33 cm below it.

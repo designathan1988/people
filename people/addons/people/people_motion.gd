@@ -99,7 +99,7 @@ func lived(name: StringName, turns: Array[Quaternion], hip: Vector3, joints: Pac
 		var thigh: int = 43 + side
 		var calf: int = 3 + side
 		var foot: int = 7 + side
-		var f: float = deg_to_rad(stoop) * (1.0 - smoothstep(18.0, 48.0, rad_to_deg(2.0 * acos(minf(1.0, absf(turns[calf].w))))))
+		var f: float = 0.6 * deg_to_rad(stoop) * (1.0 - smoothstep(18.0, 48.0, rad_to_deg(2.0 * acos(minf(1.0, absf(turns[calf].w))))))
 		turns[thigh] = Quaternion(Vector3.RIGHT, -f) * turns[thigh]
 		turns[calf] = Quaternion(Vector3.RIGHT, 2.0 * f) * turns[calf]
 		turns[foot] = Quaternion(Vector3.RIGHT, -f) * turns[foot]

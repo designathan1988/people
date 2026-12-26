@@ -199,6 +199,10 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.25;
 	ALPHA_TEXTURE_COORDINATE = vec2(0.0);
+	if (is_hair < 0.5) { // a coarse finger that is bent, or the inside of a collar, looks away from us: it would be black, and in its own shadow
+		vec3 n = normalize(NORMAL);
+		NORMAL = normalize(n - VIEW * min(dot(n, VIEW), 0.0) * 2.0);
+	}
 	LIGHT_VERTEX = VERTEX + normalize(NORMAL) * 0.022; // a simpler body throws the shadow: where it stands out of this one it would stain it
 	if (is_hair > 0.5) {
 		vec3 q = at_rest - vec3(0.0, 5.0, -1.5);

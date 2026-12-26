@@ -194,6 +194,10 @@ void fragment() {
 	float far = clamp(length(fwidth(u * scale.x)) * 1.6, 0.0, 1.0);
 	m.xy += (w.xy * 2.0 - 1.0) * own * (1.0 - far) * 1.15;
 	vec3 n = bumped(way, dFdx(VERTEX), dFdy(VERTEX), dFdx(u), dFdy(u), normalize(m));
+	float lean = dot(n, VIEW);
+	if (lean < 0.12) {
+		n = normalize(n + VIEW * (0.12 - lean)); // what leans away from us would shine like glass
+	}
 	vec3 c = pattern > 0 ? mix(colour, colour_print, printed_far(metres / print_size, pattern) * (1.0 - clamp(zone.x + zone.y, 0.0, 1.0))) : colour;
 	c = mix(mix(c, colour_2, zone.x), colour_3, zone.y);
 	// worn cloth pales on what stands out, along its seams and where it was washed out; the thread of the seams shows

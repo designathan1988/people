@@ -14,7 +14,7 @@ export const AO_F = HEAD + BRDF + `in vec2 u;out vec4 o;uniform sampler2D tZ;uni
 vec3 P(vec2 q){float d=texture(tZ,q).r*2.-1.,z=uProj.w/(d+uProj.z);return vec3((q*2.-1.)*z/uProj.xy,-z);}
 void main(){float d=texture(tZ,u).r;if(d>=1.){o=vec4(1);return;}vec3 p=P(u),a=P(u+vec2(uPix.x,0))-p,b=p-P(u-vec2(uPix.x,0)),c=P(u+vec2(0,uPix.y))-p,e=p-P(u-vec2(0,uPix.y));vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(e.z)?c:e));float g=ign(gl_FragCoord.xy)*6.2832,s=0.,w=0.;
 for(int k=0;k<2;k++){float R=uR*(k==0?1.:.25);vec2 r=.5*R*uProj.xy/-p.z;for(int i=0;i<12;i++){float t=(float(i)+.5)/12.,an=t*18.85+g;vec3 v=P(u+r*sqrt(t)*vec2(cos(an),sin(an)))-p;float l=length(v);s+=max(dot(n,v)/max(l,1e-6)-.12,0.)*smoothstep(R*1.6,R*.2,l);w+=1.;}}o=vec4(clamp(1.-s/w*1.9,0.,1.));}`;
-export const AOBLUR_F = HEAD + `in vec2 u;out vec4 o;uniform sampler2D tA,tZ;uniform vec2 uD;uniform vec4 uProj;float z(vec2 q){return uProj.w/(texture(tZ,q).r*2.-1.+uProj.z);}void main(){float c=z(u),s=0.,w=0.;for(int i=-3;i<=3;i++){vec2 q=u+uD*float(i);float k=exp(-float(i*i)*.16)*exp(-abs(z(q)-c)*160.);s+=texture(tA,q).r*k;w+=k;}o=vec4(s/w);}`;
+export const AOBLUR_F = HEAD + `in vec2 u;out vec4 o;uniform sampler2D tA,tZ;uniform vec2 uD;uniform vec4 uProj;float z(vec2 q){return uProj.w/(texture(tZ,q).r*2.-1.+uProj.z);}void main(){float c=z(u),s=0.,w=0.;for(int i=-4;i<=4;i++){/* the noise comes round after nine points: all nine, almost alike, or stripes stay */vec2 q=u+uD*float(i);float k=exp(-float(i*i)*.02)*exp(-abs(z(q)-c)*160.);s+=texture(tA,q).r*k;w+=k;}o=vec4(s/w);}`;
 // Colour of skin from melanin and blood: the same lines are in people_skin.gdshaderinc.
 export const PIGMENT = `
 uniform vec2 uTone;uniform float uFreckles,uAged,uPores,uOil,uStubble,uGloss,uLipstick,uBlush,uShadowMake,uScalp;uniform vec3 uLipC,uShadowC,uBeardC,uHairC;
@@ -122,7 +122,7 @@ void main(){vec3 g=normalize(vN),v=normalize(uEye-vP);bool back=!gl_FrontFacing&
 float mark=I.a*(1.-smoothstep(.20,.26,I.a)),knit=uShoe*smoothstep(.05,.09,mark),fade=(1.-uShoe)*mark*5.,sole=uShoe*Z.x*(1.-knit),flat_=smoothstep(.25,.6,I.a),d=I.g*.025,own=(1.-flat_)*(1.-sole)*(1.-knit)*(1.-uShoe*Z.y);/* the fourth channel: metal; below it on shoes what is a sock, on denim where it is washed out */
 vec4 K=vec4(0);if(knob){float e=length(fwidth(q))*.6;K=button(q,max(e,.02),I.a)*(1.-smoothstep(.25,.7,e));m=vec3(K.xy,1);own=0.;}
 float tilt=length(m.xy);if(uShoe<.5&&!knob&&tilt>.42)m.xy*=(.42+(tilt-.42)*.5)/tilt;/* cloth leans no steeper in its small folds */if(back)m.xy=-m.xy;
-float far=clamp(length(fwidth(vU*uWeave.x))*1.6,0.,1.);m.xy+=(W.xy*2.-1.)*own*(1.-far)*1.15;m=normalize(m);vec3 n=bumped(g,vP,vU,m);
+float far=clamp(length(fwidth(vU*uWeave.x))*1.6,0.,1.);m.xy+=(W.xy*2.-1.)*own*(1.-far)*1.15;m=normalize(m);vec3 n=bumped(g,vP,vU,m);float lean=dot(n,v);if(lean<.12)n=normalize(n+v*(.12-lean));/* what leans away from us would shine like glass */
 vec3 c=mix(uTint,uTintP,uPattern>0?printFar(M/uPrint,uPattern)*(1.-clamp(Z.x+Z.y,0.,1.)):0.);c=mix(c,uTint2,Z.x);c=mix(c,uTint3,Z.y);
 // worn cloth pales on what stands out, along its seams and where it was washed out; the thread of the seams shows
 float raise=I.r-.8;if(uStitch>0.&&!knob)c*=1.+(1.-flat_)*(1.-smoothstep(.0004,.0030,length(fwidth(M))))*.46*fbm(vec3(M.x*900.,M.y*28.,1.),2);/* no two threads took the same dye */
@@ -134,8 +134,8 @@ float pale=smoothstep(.22,.60,dot(c,vec3(.2126,.7152,.0722))),low=smoothstep(.45
 float lace=uShoe*Z.y,gloss=mix(mix(mix(Wv.a,.30,sole),.04,knit),.20,lace);if(knob)gloss=.7;float r=clamp(mix(mix(uRough*(1.10-.38*gloss)+(.5-W.z)*.2*own,.58,sole),.95,knit),.12,1.);r=mix(r,.72,lace);if(knob)r=mix(.40,.8,K.w);float turn=length(fwidth(n));r=clamp(sqrt(r*r+min(turn*turn*.6,.16)),.12,1.);/* fine grain does not glitter */
 float oc=ao()*mix(mix(.55,.74,pale),1.,smoothstep(.35,.85,I.r)),nv=max(dot(n,v),1e-3),s=shade(vP+g*.012*smoothstep(.75,.15,dot(g,uSunD)),g,gl_FragCoord.xy);if(back)oc*=.55;
 if(flat_>.5){vec3 fm=mix(vec3(.62,.60,.56),uTint2,.35);float mr=.34;oD=vec4(0);oS=vec4(uSun*s*ggx(n,v,uSunD,mr,.7)*fm+around(reflect(-v,n),mr)*fm*oc,1);oC=vec4(0,0,0,1);return;}
-vec3 am=ambient(normalize(mix(n,g,.25+.35*pale)));am=mix(am,vec3(dot(am,vec3(.2126,.7152,.0722))),.55*pale);
-float fuzz=knit>.5?.45:uFuzz,wrap=.12*fuzz;vec3 l=uSun*s*max((dot(n,uSunD)+wrap)/(1.+wrap),0.)/PI+uRim*max(dot(n,uRimD),0.)/PI+am*aoTint(oc,c);float f0=.018+.030*gloss;vec3 e=uSun*s*ggx(n,v,uSunD,r,f0)+uRim*ggx(n,v,uRimD,r,f0);vec2 k=dfg(nv,r);e+=around(reflect(-v,n),r)*(f0*k.x+k.y*(.10+.80*gloss))*oc*(1.-.6*fuzz);
+vec3 am=ambient(normalize(mix(n,g,.25+.35*pale)));am=mix(am,vec3(dot(am,vec3(.2126,.7152,.0722))),.80*pale);
+float fuzz=knit>.5?.45:uFuzz,wrap=.12*fuzz;vec3 l=uSun*s*max((dot(n,uSunD)+wrap)/(1.+wrap),0.)/PI+uRim*max(dot(n,uRimD),0.)/PI+am*aoTint(oc,mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),.7*pale));float f0=.018+.030*gloss;vec3 e=uSun*s*ggx(n,v,uSunD,r,f0)+uRim*ggx(n,v,uRimD,r,f0);vec2 k=dfg(nv,r);e+=around(reflect(-v,n),r)*(f0*k.x+k.y*(.10+.80*gloss))*oc*(1.-.6*fuzz);
 // loose fibres catch the light at the edges
 float fz=pow(1.-nv,3.5)*fuzz;e+=(ambient(n)*oc+uSun*s*max(dot(n,uSunD)+.3,0.)*.3/PI+uRim*max(dot(n,uRimD)+.3,0.)*.3/PI)*fz*(c*.7+.03);oD=vec4(0);oS=vec4(c*l+e,1);oC=vec4(0,0,0,1);}`;
 export const FLOOR_F = HEAD + LIGHT + `in vec3 vP,vN;in vec2 vU;uniform vec3 uF1,uF2;void main(){float s=shade(vP,vec3(0,1,0),gl_FragCoord.xy),oc=ao();vec3 a=ambient(vec3(0,1,0));vec3 l=a+uSun*max(uSunD.y,0.)/PI,k=(a*oc+uSun*s*max(uSunD.y,0.)/PI)/l;float d=length(vP.xz);float f=smoothstep(3.2,.6,d);vec3 q=vec3(1)-(vec3(1)-k)*f;float al=1.-min(min(q.x,q.y),q.z);al=clamp(al*.85,0.,1.);oD=vec4(0);oS=vec4(0,0,0,al);oC=vec4(0,0,0,al);}`;

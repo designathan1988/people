@@ -11,7 +11,7 @@ import paths
 import posture
 import retarget as r
 
-ARMS = {7: 4, 8: 2, 9: 6, 10: 6, 11: 2, 12: 5, 13: 5, 15: 2}; STOOP = {5: 7, 13: 7}; I = r.I; times = posture.times
+ARMS = {1: 2, 2: 4, 5: 2, 7: 4, 8: 2, 9: 6, 10: 6, 11: 2, 12: 5, 13: 5, 15: 2}; STOOP = {5: 7, 13: 7}; I = r.I; times = posture.times
 
 
 def shape(body):
@@ -39,7 +39,7 @@ def lived(name, q, hip, J, arms=0.0, stoop=0.0):
             add(b, stoop * part)
         drop = np.zeros(n)
         for c in "lr":
-            flex = np.degrees(2 * np.arccos(np.minimum(np.abs(q[:, I["calf_" + c], 3]), 1))); f = stoop * (1 - ramp(flex, 18, 48)); add("thigh_" + c, -f); add("calf_" + c, 2 * f); add("foot_" + c, -f)
+            flex = np.degrees(2 * np.arccos(np.minimum(np.abs(q[:, I["calf_" + c], 3]), 1))); f = .6 * stoop * (1 - ramp(flex, 18, 48)); add("thigh_" + c, -f); add("calf_" + c, 2 * f); add("foot_" + c, -f)
             leg = np.linalg.norm(J[I["calf_" + c]] - J[I["thigh_" + c]]) + np.linalg.norm(J[I["foot_" + c]] - J[I["calf_" + c]]); drop = np.maximum(drop, leg * (1 - np.cos(np.radians(f))))
         hip[:, 1] -= drop
     return q, hip

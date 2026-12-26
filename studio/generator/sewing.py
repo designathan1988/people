@@ -278,14 +278,15 @@ def hood(q, zone=0):
     c = q.d.J["neck"] + np.array([0, .0, .01]) * S
     out = x - c; out[:, 1] = 0; out = unit(out); up = np.array([0, 1.0, 0])
     back = step(.42, .80, f); side = step(.05, .40, f); ends = .45 + .55 * step(.0, .12, f); round_ = np.clip(1 - ((1 - f) / .52) ** 2, 0, 1) ** .85  # the pouch behind hangs in a round bow
-    high = (.007 + .012 * side + .014 * back) * ends * S; hang = (.022 + .014 * side + .128 * round_) * ends * S; wide = (.013 + .008 * side + .020 * back) * ends * S
+    high = (.012 + .020 * side + .020 * back) * ends * S; hang = (.026 + .026 * side + .118 * round_) * ends * S; wide = (.014 + .016 * side + .034 * back) * ends * S
     band = stand_up(q, x, high, lambda k: (.006 + .006 * k) * S, (.5, 1.0)); top = band[-1]; rows = [band[0], band[1], top]
     rng = np.random.default_rng(5); ph = rng.random(6) * 6.28
     for a in np.linspace(.12, 1, 11):
-        turn = min(a / .28, 1) * np.pi / 2; y = top + out * (wide * np.sin(turn) * (1 - .25 * back * step(.5, 1, a)))[:, None] - up * ((high + hang) * step(.0, 1.0, a) ** .9)[:, None]
+        turn = min(a / .28, 1) * np.pi / 2; y = top + out * (wide * np.sin(turn) * (1 - .80 * step(.55, 1, a)))[:, None] - up * ((high + hang) * step(.0, 1.0, a) ** .9)[:, None]
         # slack cloth: long soft folds that run from the throat round to the back and sink into the pouch
         fold = sum(np.sin((a * (2.0 + .7 * j) + u * (1.2 - j) + ph[j]) * 6.28) * w for j, w in enumerate((.0042, .0034, .0024))) * (.30 + .95 * back) * ends * step(0, .3, a) * step(1.02, .75, a); rows.append(y + out * (fold * S)[:, None])
-    p = np.stack(rows); r = len(rows); p[4:] = smooth_above(q, p[4:], .0035)
+    p = np.stack(rows); r = len(rows); cross = step(.10, .0, f) * np.where(u < .5, -1.0, 1.0) * S; p[:, :, 0] += .016 * cross * step(0, 3, np.arange(r))[:, None]; p[:, :, 2] += np.where(u < .5, .0045, 0) * step(.10, .0, f) * step(0, 3, np.arange(r))[:, None]  # one side lies over the other at the throat
+    p[4:] = smooth_above(q, p[4:], .0035)
     T0 = grid_faces(r, n)[:, ::-1]
     P, T = thick(p.reshape(-1, 3), T0, r, n, .003)
     return Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p))
@@ -311,45 +312,70 @@ def buttons(q, ys, x=0.0, r=.0056, zone=0, metal=0.0, front=1):
 
 
 def tie(q, zone=2, length=.40, width=.036, start=None, over=None):
-    """A necktie laid on the shirt's front."""
+    """A necktie laid on the shirt's front: a knot with a round face, turned in under the collar; the blade comes out from under it, dented in the middle, and goes on beneath the jacket."""
     S = q.d.S
     x = neck_line(q, 0, 64)
     top = (x[0] if start is None else start) + np.array([0, .024 * S, .006])
-    m = (q.p[:, 2] > q.d.J["spine_02"][2]); tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]
-    rows = []
-    prof = [(.0, .0165), (.010, .0180), (.030, .0135), (.042, .0110), (.056, .0145), (.12, .020), (.22, .027), (length * .8, width), (length * .93, width * 1.02), (length, .002)]
-    pd, pw = np.array(prof).T; ds = np.unique(np.concatenate([pd, np.arange(.06, length, .014)])); prof = np.stack([ds, np.interp(ds, pd, pw)], 1)
-    for d, w in prof:  # rests on the highest cloth under it
-        y = top[1] - d * S; r = []
-        for u in np.linspace(-1, 1, 7):
-            i = tree.query_ball_point([u * w * S, y], .016); i = i if len(i) > 2 else tree.query([u * w * S, y], k=5)[1]
-            r.append([u * w * S, y, qp[i][:, 2].max() + (.016 if d < .040 else .010) + .003 * (1 - u * u)])
-        if over is not None and d < .034:  # the knot stands before the band of the collar
-            for c in r:
-                i = np.hypot(over[:, 0] - c[0], over[:, 1] - y) < .009
-                c[2] = max(c[2], over[i, 2].max() + .004 + .004 * (1 - (c[0] / w / S) ** 2)) if i.any() else c[2]
-        rows.append(r)
-    z = np.array(rows)[:, :, 2]
-    for _ in range(3):
-        z[1:-1] = np.maximum(z[1:-1], .25 * z[:-2] + .5 * z[1:-1] + .25 * z[2:])
-    for i in range(len(rows)):
-        for j in range(7):
-            rows[i][j][2] = z[i, j]
-    p = np.array(rows); T0 = grid_faces(len(prof), 7)[:, ::-1]
-    P, T = thick(p.reshape(-1, 3), T0, len(prof), 7, .003, True)
+    m = (q.p[:, 2] > q.d.J["spine_02"][2]); tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]; u = np.linspace(-1, 1, 13); knot = .037
+    # how far down, half the breadth, how high the middle and the borders stand above the cloth
+    prof = [(-.002, .0190, .002, .0), (.001, .0200, .0085, .003), (.006, .0202, .0118, .005), (.014, .0190, .0130, .0055), (.022, .0168, .0128, .0055), (.029, .0145, .0118, .005), (.034, .0132, .0098, .004), (knot, .0126, .0066, .002), (knot + .0006, .0112, .0030, .001), (.041, .0118, .0036, .0016), (.048, .0136, .0046, .0024), (.058, .0160, .0052, .0026)]
+    ds = np.arange(.070, length, .014); prof = np.concatenate([prof, np.stack([ds, np.interp(ds, [.058, .12, .22, length], [.0160, .0205, .027, width]), 0 * ds + .0050, 0 * ds + .0026], 1)]); far = []
+    for d, w, _, _ in prof:  # what lies highest under it
+        y = top[1] - max(d, 0) * S; r = []
+        for v in u:
+            i = tree.query_ball_point([v * w * S, y], .012); i = i if len(i) > 2 else tree.query([v * w * S, y], k=5)[1]; z = qp[i][:, 2].max()
+            if over is not None and d < .034:  # the knot stands before the band of the collar
+                i = np.hypot(over[:, 0] - v * w * S, over[:, 1] - y) < .008; z = max(z, over[i, 2].max() - .003) if i.any() else z
+            r.append(z)
+        far.append(r)
+    z = np.array(far); z = np.maximum(z, z[:, ::-1])
+    for _ in range(4):  # pulled straight down and across, over what stands out
+        z[1:-1] = np.maximum(z[1:-1], .25 * z[:-2] + .5 * z[1:-1] + .25 * z[2:]); z[:, 1:-1] = np.maximum(z[:, 1:-1], .5 * (z[:, 2:] + z[:, :-2]))
+    d, w, mid, side = prof.T[..., None]; dent = .0034 * np.exp(-(u / .30) ** 2) * step(knot, knot + .004, d) * step(.150, .050, d); fold = .0012 * np.sin(u * 5 + d * 90) * (d < knot) * step(.0, .01, d)
+    p = np.stack([u * w * S, np.broadcast_to(top[1] - d * S, z.shape), z + side + (mid - side) * np.sqrt(np.maximum(1 - u * u, 0)) - dent + fold], 2); r, c = p.shape[:2]; T0 = grid_faces(r, c)[:, ::-1]
+    P, T = thick(p.reshape(-1, 3), T0, r, c, .003, True)
     n = normals(P, T)
-    if n[: len(p.reshape(-1, 3))][:, 2].mean() < 0:
+    if n[: r * c][:, 2].mean() < 0:
         T = T[:, ::-1]
     a = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.grid = p; a.hold = held(p); return a
 
 
-def cord(q, x, length=.13, zone=1):
+def zipper(q, low, zone=1):
+    """A jacket's zip: a tape, the teeth on it, the puller at the top."""
+    y = neck_line(q, 0, 64)[0][1]; return [placket(q, low, zone, .0085, .0012), placket(q, low, 0, .0024, .0030, 1.0), placket(q, y - .034, 0, .0034, .0056, 1.0, y - .010)]
+
+
+def placket(q, low, zone=1, half=.015, lift=.0018, metal=0.0, high=None):
+    """The buttoned strip down a shirt's front, from the neck to `low`: one more layer of cloth with an edge that shows."""
+    x = neck_line(q, 0, 64)[0]; x = x if high is None else np.array([x[0], high, x[2]]); m = q.p[:, 2] > q.d.J["spine_02"][2]; tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]; ys = np.arange(x[1] - .002, low, -.010); u = np.linspace(-1, 1, 5); z = np.array([[qp[tree.query([v * half, y], k=4)[1]][:, 2].max() for v in u] for y in ys])
+    for _ in range(2):
+        z[1:-1] = np.maximum(z[1:-1], .25 * z[:-2] + .5 * z[1:-1] + .25 * z[2:])
+    p = np.stack([np.broadcast_to(u * half, z.shape), np.broadcast_to(ys[:, None], z.shape), z + lift], 2); r, c = z.shape; T0 = grid_faces(r, c)[:, ::-1]; T0 = T0 if normals(p.reshape(-1, 3), T0)[:, 2].mean() > 0 else T0[:, ::-1]; P, T = thick(p.reshape(-1, 3), T0, r, c, .0016, True); a = Part(P, T, zone, metal, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.hold = held(p); return a
+
+
+def cuffs(q, show=.012, zone=1, deep=.035):
+    """The shirt's cuffs, which show a finger's breadth below the sleeves of a jacket."""
+    out = []; S = q.d.S
+    for s in "lr":
+        E, H = q.d.J["forearm_" + s], q.d.J["hand_" + s]; way = unit(H - E); ls = [l for l in loops(q.t) if len(l) > 8 and np.abs(q.p[l].mean(0) - H).max() < .12]
+        if not ls:
+            continue
+        x = q.p[max(ls, key=lambda l: ((q.p[l] - H) @ way).mean())]; c = x.mean(0); at = ((x - c) @ way).max(); side = unit(np.cross(way, [0, 0, 1.0])); up = np.cross(side, way); v = x - c; g = np.arctan2(v @ up, v @ side); r = np.linalg.norm(v - (v @ way)[:, None] * way, axis=1); a = np.linspace(-np.pi, np.pi, 25)[:-1]; o = np.argsort(g); r = np.interp(a, np.r_[g[o] - 2 * np.pi, g[o], g[o] + 2 * np.pi], np.tile(r[o], 3))
+        for _ in range(6):
+            r = .25 * np.roll(r, 1) + .5 * r + .25 * np.roll(r, -1)
+        r = np.minimum(r, r.mean() * 1.08) - .0035; ring = (np.cos(a)[:, None] * side + np.sin(a)[:, None] * up) * r[:, None]; rows = np.array([-deep, -.6 * deep, -.2 * deep, .3 * show, .75 * show, show]) * S; p = np.stack([c + way * (at + k) + ring for k in rows]); h, away = q.d.off(p.reshape(-1, 3)); p += (away * np.maximum(.004 - h, 0)[:, None]).reshape(p.shape); p = np.concatenate([p, p[:, :1]], 1); n, m = p.shape[:2]; T0 = grid_faces(n, m); T0 = T0 if ((p.reshape(-1, 3) - c) * normals(p.reshape(-1, 3), T0)).sum(1).mean() > 0 else T0[:, ::-1]
+        P, T = thick(p.reshape(-1, 3), T0, n, m, .0022, True); b = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); b.hold = held(p); out.append(b)
+    return out
+
+
+def cord(q, x, length=.13, zone=1, over=None):
+    """Hangs from its eyelet in the hood (over: the hood's points), or from the neck."""
     line = neck_line(q, 0, 64); a = line[2 if x > 0 else -3] * [1, 1, 1]
-    m = (q.p[:, 2] > q.d.J["spine_02"][2]); tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]
+    m = (q.p[:, 2] > q.d.J["spine_02"][2]); qp = q.p[m] if over is None else np.concatenate([q.p[m], over[over[:, 2] > q.d.J["neck"][2] + .02]]); tree = cKDTree(qp[:, :2])
     pts = []
     for k in np.linspace(0, 1, 9):
         X, Y = x + .006 * np.sin(k * 5), a[1] - .01 - k * length
-        _, i = tree.query([X, Y], k=4); pts.append([X, Y, qp[i][:, 2].mean() + .005])
+        _, i = tree.query([X, Y], k=4 if over is None else 8); pts.append([X, Y, qp[i][:, 2].mean() + .005 if over is None else qp[i][:, 2].max() + .003])
     pts = np.array(pts); rows = []
     for i, c in enumerate(pts):
         r = .0024 if i < 8 else .0032

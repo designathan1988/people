@@ -114,13 +114,22 @@ def apart(book, x):
     return out
 
 
+def sockets(p, x, found):
+    """The depth of eye, lids and brow against each other stays as the pictures gave it: set apart and widened, faces got lids that stood out like humps."""
+    y = p + found
+    for side in (-1, 1):
+        r = np.sqrt((((y - np.array([3.1 * side, 4.0, 8.6])) / np.array([2.7, 2.4, 3.6])) ** 2).sum(1)); w = step(1.4, .65, r); dz = x[:, 2] - found[:, 2]; x[:, 2] -= w * .9 * (dz - (w * dz).sum() / w.sum())
+    return x
+
+
 def shaped(book, move):
     """Each face of the book as moves of the scan's points: the head behind its pictures, set apart from the others, then what people.json asks of it."""
     d = ict.load(); kept = np.load(os.path.join(paths.CACHE, "faces.npz")); ex = {str(n): i for i, n in enumerate(d["names"])}; out = []; n = len(d["p"])
-    for f, x in zip(book["faces"], apart(book, np.stack([kept["%06d" % f["photo"]].astype(float) for f in book["faces"]]))):
+    found = np.stack([kept["%06d" % f["photo"]].astype(float) for f in book["faces"]])
+    for f, x, own in zip(book["faces"], apart(book, found), found):
         for k, v in f.get("traits", {}).items():
             x = x + move[k][:n] * v
-        x = x + sculpt(d["p"] + x, **f.get("sculpt", {}))
+        x = sockets(d["p"], x.copy(), own); x = x + sculpt(d["p"] + x, **f.get("sculpt", {}))
         for k, v in f.get("rest", {}).items():  # nobody's face hangs quite empty
             x = x + d["expression"][ex[k]] * v
         out.append(core.grow(lips.closed(opened(d, x, f["photo"], ex))))

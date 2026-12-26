@@ -66,9 +66,9 @@ def washed(P, J):
     front = step(hip[2] + .01, hip[2] + .05, z)  # creases that run from the fork out to the hip
     for i in range(6):
         u = (x - .018 * k) / (.115 * k); line = crotch + (.012 + .0165 * i) * k + (.030 + .007 * i) * k * u - .012 * k * u * u + .0016 * soft; d = (y - line) / k; on = front * step(.02, .20, u) * step(1.10 - .06 * i, .62, u) * (1 - .09 * i); f = f + on * (.62 * np.exp(-(d / .0030) ** 2) - .26 * np.exp(-((d + .0072) / .0034) ** 2))
-    near = np.exp(-((y - knee[1] - .005) / (.080 * k)) ** 2 - (back / 1.0) ** 2); warp = .004 * soft  # the comb behind the knee
+    near = np.exp(-((y - knee[1] - .005) / (.080 * k)) ** 2 - (back / 1.0) ** 2); warp = .009 * soft; some = .35 + .65 * step(-.6, .9, np.roll(soft, 137, 1))  # the comb behind the knee: crooked, and never whole
     for way in (-1, 1):
-        q = (y + way * .55 * (x - ax) + warp) / (.026 * k); f = f + near * (.55 * np.abs(np.cos(q * np.pi)) ** 14 - .10)
+        q = (y + way * .55 * (x - ax) + warp) / (.026 * k); f = f + near * some * (.40 * np.abs(np.cos(q * np.pi)) ** 7 - .08)
     return (f * (1 + .10 * soft)).clip(0, 1)
 
 

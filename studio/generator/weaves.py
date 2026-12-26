@@ -64,7 +64,7 @@ DRAWN = dict(poplin=poplin, wool=suiting, tricot=tricot, pique=pique, mesh=mesh)
 # Free and without conditions (CC0): polyhaven.com
 SCANS = {"jersey": ("cotton_jersey", 263.6, 1.0, 1.0), "denim": ("denim_fabric_03", 271.4, 1.0, .9), "knit": ("knitted_fleece", 266.4, 1.25, .9), "satin": ("crepe_satin", 263.2, .7, .8), "fleece": ("jogging_melange", 273.5, 1.0, .9), "leather": ("leather_white", 300.0, .45, .8)}
 # How much light the threads mirror, from sweatshirt to leather: the fourth channel, read by CLOTH_F and people_cloth.gdshader
-SHINE = dict(fleece=.02, knit=.05, jersey=.12, denim=.16, pique=.18, mesh=.38, poplin=.30, wool=.40, tricot=.30, satin=.86, leather=1.0)
+SHINE = dict(fleece=.02, knit=.05, jersey=.12, denim=.16, pique=.18, mesh=.27, poplin=.30, wool=.40, tricot=.30, satin=.86, leather=1.0)
 
 
 def drawn(name):
