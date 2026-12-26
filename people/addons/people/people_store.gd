@@ -77,6 +77,8 @@ var eye_from: PackedInt32Array = PackedInt32Array()  # of the left and the right
 var eye_to: PackedInt32Array = PackedInt32Array()
 var eye_ring: Array[PackedInt32Array] = []
 var eye_belt: Array[PackedInt32Array] = []
+var eye_front: Array[PackedInt32Array] = []
+var eye_back: Array[PackedInt32Array] = []
 var lid_up: Array[PackedInt32Array] = []
 var lid_low: Array[PackedInt32Array] = []
 var expression_move: int
@@ -342,6 +344,12 @@ func _read_core(c: PeoplePack) -> void:
 		eye_to.append(PeoplePack.count_of(ends[1]))
 	eye_ring = _lists(c, "eye_ring")
 	eye_belt = _lists(c, "eye_belt")
+	for poles: Array in c.head["eye_pole"]:
+		for k: int in 2:
+			var one: PackedInt32Array = PackedInt32Array()
+			for v: Variant in poles[k]:
+				one.append(PeoplePack.count_of(v))
+			(eye_front if k == 0 else eye_back).append(one)
 	lid_up = _lists(c, "lid_up")
 	lid_low = _lists(c, "lid_low")
 	expression_move = c.at("expression_move")

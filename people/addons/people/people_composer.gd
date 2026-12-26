@@ -213,15 +213,23 @@ func _iris(p: PackedVector3Array, e: int) -> Array[Vector3]:
 	return [c, n.normalized(), Vector3(r / ring.size(), 0.0, 0.0)]
 
 
+# The line from the back of a ball through its pupil; on the neutral head it is known to look straight ahead.
+func _axis(p: PackedVector3Array, e: int) -> Vector3:
+	return (_middle(p, _store.eye_front[e]) - _middle(p, _store.eye_back[e])).normalized()
+
+
+static func _middle(p: PackedVector3Array, l: PackedInt32Array) -> Vector3:
+	var sum: Vector3 = Vector3.ZERO
+	for i: int in l:
+		sum += p[i]
+	return sum / l.size()
+
+
 # Both eyes of every face look straight ahead. The same as Person.straighten in person.js.
 func _straighten(p: PackedVector3Array) -> void:
 	for e: int in 2:
-		var n: Vector3 = _iris(p, e)[1]
-		var m: Vector3 = Vector3.ZERO
-		for i: int in _store.eye_belt[e]:
-			m += p[i]
-		m /= _store.eye_belt[e].size()
-		var turn: Quaternion = Quaternion(n, Vector3(0.0, 0.0, 1.0))
+		var m: Vector3 = _middle(p, _store.eye_belt[e])
+		var turn: Quaternion = Quaternion(_axis(p, e), _axis(_store.own, e))
 		for i: int in range(_store.eye_from[e], _store.eye_to[e]):
 			p[i] = m + turn * (p[i] - m)
 

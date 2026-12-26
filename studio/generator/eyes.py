@@ -17,8 +17,20 @@ def turn(q, yaw, pitch):
     return q @ (A @ B).T
 
 
+def poles(f, h, a):
+    """The points round the middle of the pupil and those right behind them on the back of the ball: the line through both is where the eye looks. (The rim of the iris does not tell it: its points lie at two depths, and its
+    plane leans eight degrees on an eye that looks straight ahead.)"""
+    p = next(p for p in h["pieces"] if p["name"] == "eye"); corner = np.unique(a["index"].reshape(-1)[p["start"]:p["start"] + p["count"]]); P, uv = a["point"][corner], a["uv"][corner]; own = a["own"]; out = []
+    for s, z in h["eye_points"]:
+        m = (P >= s) & (P < z); q = P[m]; r = np.hypot(*(uv[m] - .5).T); deep = own[q][:, 2]; mid = (deep.min() + deep.max()) / 2; front = np.unique(q[(deep > mid) & (r < .06)]); back = np.unique(q[(deep < mid) & (r < .11)])
+        d = own[front].mean(0) - own[back].mean(0); d /= np.linalg.norm(d); print("pole", len(front), len(back), "on the neutral head: yaw %.2f pitch %.2f" % (np.degrees(np.arctan2(d[0], d[2])), np.degrees(np.arcsin(d[1])))); out.append([front.tolist(), back.tolist()])
+    h.pop("arrays", None); h["eye_pole"] = out; pack.write(f, {k: np.array(v) for k, v in a.items()}, **h)
+
+
 def main():
     f = os.path.join(paths.PEOPLE, "library", "core.people"); h, a = pack.read(f)
+    if "eye_pole" not in h:
+        poles(f, h, a); h, a = pack.read(f)
     if "eye_ring" in h:
         print("done before"); return
     a = {k: np.array(v) for k, v in a.items()}; b = h["body_points"]; own = a["own"].astype(float); index = a["index"].reshape(-1); step = h["expression_step"] / h["scan_scale"]  # moves are kept in metres of the scan, `own` in centimetres

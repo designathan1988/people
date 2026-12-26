@@ -74,10 +74,13 @@ class Body:
         q = p[self.ch["eye_ring"][e]]; c = q.mean(0); n = np.cross(q - c, np.roll(q, -1, 0) - c).sum(0)
         return c, n / np.linalg.norm(n), np.linalg.norm(q - c, axis=1).mean()
 
+    def axis(self, p, e):
+        f, b = self.ch["eye_pole"][e]; d = p[f].mean(0) - p[b].mean(0); return d / np.linalg.norm(d)
+
     def straighten(self, p):
         """Both eyes look straight ahead (Person.straighten in person.js)."""
         for e, (s, z) in enumerate(self.ch["eye_points"]):
-            x, y, c = self.iris(p, e)[1]; k = 1 / (1 + c); T = np.array([[1 - x * x * k, -x * y * k, -x], [-x * y * k, 1 - y * y * k, -y], [x, y, c]]); m = p[self.ch["eye_belt"][e]].mean(0); p[s:z] = (p[s:z] - m) @ T.T + m
+            n, o = self.axis(p, e), self.axis(self.c["own"].astype(float), e); x, y, c = np.cross(n, o); w = n @ o; X = np.array([[0, -c, y], [c, 0, -x], [-y, x, 0]]); T = np.eye(3) + X + X @ X / (1 + w); m = p[self.ch["eye_belt"][e]].mean(0); p[s:z] = (p[s:z] - m) @ T.T + m
         return p
 
     def open_eyes(self):

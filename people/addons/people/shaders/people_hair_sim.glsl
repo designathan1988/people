@@ -57,7 +57,7 @@ vec4 inv(vec4 q) { return vec4(-q.xyz, q.w); }
 vec3 axis(vec4 q) { return vec3(2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y)); }
 vec4 between(vec3 a, vec3 b) { float w = 1.0 + dot(a, b); return w < 1e-4 ? vec4(1.0, 0.0, 0.0, 0.0) : normalize(vec4(cross(a, b), w)); }
 
-vec3 X[K], V[K], S[K], O[K], D0[K]; vec4 R[K], OR[K], B0[K]; float L[K], soft[K]; bool pinned[K];
+vec3 X[K], V[K], S[K], O[K], D0[K]; vec4 R[K], OR[K], B0[K]; float L[K], soft[K], far_[K]; bool pinned[K];
 
 void pull(int k, float stretch) {
 	float w0 = pinned[k] ? 0.0 : 1.0, w1 = pinned[k + 1] ? 0.0 : 1.0; if (w0 + w1 == 0.0) return; float m = min(w0, w1) / INERTIA, l = L[k];
@@ -89,9 +89,9 @@ void main() {
 	}
 	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
 	int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
-	vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0;
+	vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * 3.0)); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
 	for (int k = 0; k < K; k++) {
-		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = 1e-5 * (f < 0.33 ? 1.0 + 297.0 * f : f < 0.66 ? 100.0 : 100.0 - 291.0 * (f - 0.66)); X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1];
+		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = limp; X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1]; far_[k] = own;
 		if (pinned[k]) { X[k] = rest[b + k].xyz; V[k] = vec3(0.0); continue; }
 		X[k] += ((back * vec4(X[k], 1.0)).xyz - X[k]) * f; V[k] += (mean[b + k].xyz - V[k]) * pace + kick.xyz * f; // a turn of the head is felt wholly at the tips
 		// what it can touch in this picture: which way is out, how far out it stays, how that moves
@@ -103,7 +103,7 @@ void main() {
 		for (int k = 1; k < K; k++) {
 			O[k] = X[k]; OR[k] = R[k];
 			if (!pinned[k]) { // moved from where weight and stiffness balance, a rod is drawn back by its weight
-				vec3 t = axis(R[k - 1]), u = k > 1 ? D0[k - 1] : t; float c = dot(u, t); vec3 a = cross(u, t), held = grav * c + cross(a, grav) + a * dot(a, grav) / max(1.0 + c, 0.05); V[k] = (V[k] + (grav - held + wind * float(k) / float(K - 1)) * h) * damp; X[k] += V[k] * h;
+				vec3 t = axis(R[k - 1]), u = k > 1 ? D0[k - 1] : t; float c = dot(u, t); vec3 a = cross(u, t), held = grav * c + cross(a, grav) + a * dot(a, grav) / max(1.0 + c, 0.05); V[k] = (V[k] + ((grav - held) * 0.6 + wind * float(k) / float(K - 1)) * h) * damp; X[k] += V[k] * h;
 			}
 			if (k < K - 1 && !(pinned[k] && pinned[k + 1])) { S[k] *= damp; R[k] = normalize(R[k] + 0.5 * h * mul(vec4(S[k], 0.0), R[k])); }
 		}
@@ -112,7 +112,7 @@ void main() {
 		R[K - 1] = R[K - 2];
 		for (int k = 1; k < K; k++) {
 			if (!pinned[k]) {
-				float f = float(k) / float(K - 1), p = min(1.0, min(0.5, 0.012 * max(0.0, 1.0 - f / 0.3) + 0.10 * firm * firm + 0.06 * (1.0 - swing)) * ease); X[k] += (rest[b + k].xyz - X[k]) * p; vec3 v = (X[k] - O[k]) / h;
+				float f = float(k) / float(K - 1), p = min(1.0, min(0.5, 0.02 * max(0.0, 1.0 - far_[k] / 0.025) + (0.10 * firm * firm + 0.06) * (1.0 - smoothstep(9.0, 18.0, len))) * ease); X[k] += (rest[b + k].xyz - X[k]) * p; vec3 v = (X[k] - O[k]) / h;
 				for (int s = 0; s < 2; s++) {
 					vec4 q = surface[s * K + k]; if (q.xyz == vec3(0.0)) continue; float deep = q.w - dot(q.xyz, X[k]); if (deep <= 0.0) continue; float out_ = min(deep, 0.0015 * ease); X[k] += q.xyz * out_; vec3 r = v - carried[s * K + k]; float n = dot(r, q.xyz); if (n >= 0.0) continue; vec3 t = r - n * q.xyz; float m = length(t); v -= t * (m > 0.0 ? min(1.0, FRICTION * out_ / (m * h)) : 0.0) + n * q.xyz;
 				}
