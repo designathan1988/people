@@ -505,7 +505,8 @@
    "age": "adult",
    "wear": "casual",
    "makeup": true,
-   "fit": "f"
+   "fit": "f",
+   "ground": 0.0003
   },
   {
    "body": 1,
@@ -513,7 +514,8 @@
    "age": "adult",
    "wear": "sport",
    "makeup": true,
-   "fit": "f"
+   "fit": "f",
+   "ground": -0.0002
   },
   {
    "body": 2,
@@ -521,7 +523,8 @@
    "age": "adult",
    "wear": "smart",
    "makeup": true,
-   "fit": "f"
+   "fit": "f",
+   "ground": -0.0112
   },
   {
    "body": 3,
@@ -529,7 +532,8 @@
    "age": "adult",
    "wear": "business",
    "makeup": true,
-   "fit": "f"
+   "fit": "f",
+   "ground": 0.0087
   },
   {
    "body": 4,
@@ -537,7 +541,8 @@
    "age": "young",
    "wear": "casual",
    "makeup": false,
-   "fit": "f"
+   "fit": "f",
+   "ground": -0.0029
   },
   {
    "body": 5,
@@ -545,7 +550,8 @@
    "age": "elder",
    "wear": "casual",
    "makeup": true,
-   "fit": "f"
+   "fit": "f",
+   "ground": 0.0027
   },
   {
    "body": 6,
@@ -553,7 +559,8 @@
    "age": "child",
    "wear": "casual",
    "makeup": false,
-   "fit": "g"
+   "fit": "g",
+   "ground": 0.0003
   },
   {
    "body": 7,
@@ -561,7 +568,8 @@
    "age": "child",
    "wear": "sport",
    "makeup": false,
-   "fit": "g"
+   "fit": "g",
+   "ground": -0.0006
   },
   {
    "body": 8,
@@ -569,7 +577,8 @@
    "age": "adult",
    "wear": "casual",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": 0.0003
   },
   {
    "body": 9,
@@ -577,7 +586,8 @@
    "age": "adult",
    "wear": "sport",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": -0.0006
   },
   {
    "body": 10,
@@ -585,7 +595,8 @@
    "age": "adult",
    "wear": "smart",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": -0.0139
   },
   {
    "body": 11,
@@ -593,7 +604,8 @@
    "age": "adult",
    "wear": "business",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": -0.0136
   },
   {
    "body": 12,
@@ -601,7 +613,8 @@
    "age": "young",
    "wear": "casual",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": -0.004
   },
   {
    "body": 13,
@@ -609,7 +622,8 @@
    "age": "elder",
    "wear": "casual",
    "makeup": false,
-   "fit": "m"
+   "fit": "m",
+   "ground": -0.0129
   },
   {
    "body": 14,
@@ -617,7 +631,8 @@
    "age": "child",
    "wear": "casual",
    "makeup": false,
-   "fit": "b"
+   "fit": "b",
+   "ground": 0.0003
   },
   {
    "body": 15,
@@ -625,7 +640,8 @@
    "age": "child",
    "wear": "sport",
    "makeup": false,
-   "fit": "b"
+   "fit": "b",
+   "ground": -0.0016
   }
  ]
 }

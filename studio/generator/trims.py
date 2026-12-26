@@ -84,7 +84,9 @@ def trims(name):
         at = fill(uv * n, T, P, n); on = at[..., 1] > -5; i = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True); w = washed(at[i[0], i[1]], np.asarray(b.joints)); w = cv2.GaussianBlur(w, (0, 0), .8); a = info[..., 3]; info[..., 3] = np.where(a > 60, a, np.round(w * .20 * 255)).astype("u1"); told.append("washed %.2f" % w[on].mean())
     knobs = found(uv, T, m)
     if knobs:
-        yy, xx = np.mgrid[0:n, 0:n]; mine = np.concatenate([v for v, _, _ in knobs]); rest = ~np.isin(T[:, 0], mine); other = fill(uv * n, T[rest], np.zeros((len(P), 1)), n)[..., 0] > -5; main = np.unique(T[rest]); tree = cKDTree(P[T[rest]].mean(1)); done = 0
+        yy, xx = np.mgrid[0:n, 0:n]; mine = np.concatenate([v for v, _, _ in knobs]); rest = ~np.isin(T[:, 0], mine); other = fill(uv * n, T[rest], np.zeros((len(P), 1)), n)[..., 0] > -5; tree = cKDTree(P[T[rest]].mean(1)); done = 0; others = []
+        for k in [k for k in "mgb" if k != fit and "fit_" + k in d]:
+            p = np.asarray(compose.garment_points(d, h, k, compose.Body(dict(body=dict(f=0, m=8, g=6, b=14)[k])).p)); others.append((p, cKDTree(p[T[rest]].mean(1))))
         for v, c, r in knobs:
             q = np.stack([(xx + .5) / n * m - c[0], -((yy + .5) / n * m - c[1])], -1) / r; on = (np.abs(q).max(-1) < 1.45) & ~other; ci = (int(c[1] / m * n), int(c[0] / m * n))
             if fold[ci][0] == 0:
@@ -92,6 +94,10 @@ def trims(name):
             metal = info[ci][3] > 128; info[..., 1][on] = np.round((q[on][:, 0] / 3 + .5) * 255); info[..., 3][on] = np.round((q[on][:, 1] / 3 + .5) * 255); fold[on] = (0, 128, 255 if metal else 128); done += 1
             # its hole, in the cloth beneath
             mid = P[v].mean(0); near = T[rest][tree.query(mid, k=12)[1]]; t = min(near, key=lambda t: np.linalg.norm(P[t].mean(0) - mid)); e, E = np.stack([uv[t[1]] - uv[t[0]], uv[t[2]] - uv[t[0]]]) * m, np.stack([P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]]); M = np.linalg.pinv(E) @ e; up = M.T @ np.array([0, 1.0, 0]); up /= max(np.linalg.norm(up), 1e-9); side = np.array([-up[1], up[0]]); o = uv[t[0]] * m + (mid - P[t[0]]) @ M
+            for p, tr in others:  # on other bodies the button lies a little elsewhere on the cloth: the middle of them all
+                c_ = p[v].mean(0); q_ = T[rest][tr.query(c_)[1]]; at = uv[q_].mean(0) * m + (c_ - p[q_].mean(0)) @ M; o = np.stack([o, at]) if o.ndim == 1 else np.concatenate([o, at[None]])
+            if o.ndim > 1:
+                near_ = np.linalg.norm(o - o[0], axis=1) < .03; o = o[near_].mean(0)
             g = np.stack([(xx + .5) / n * m - o[0], (yy + .5) / n * m - o[1]], -1); a, w = g @ up, g @ side
             if name in ACROSS:
                 a, w = w - .004, a

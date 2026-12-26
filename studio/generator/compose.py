@@ -231,7 +231,7 @@ def beneath(P, c, room, made=None):
     """Pushes a bottom under the top that covers it; returns the points and which of them nobody can see."""
     R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz)
     f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); low = hem[a] * (1 - k) + hem[b] * k
-    gone = y > low + (.035 if made is None else .045); way = .26 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
+    gone = y > low + (.035 if made is None else .045); way = .42 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
     h = np.clip((np.maximum(y, low) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
     m = (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - room
     on = (e > 0) & (y <= y1) & (r > m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1)

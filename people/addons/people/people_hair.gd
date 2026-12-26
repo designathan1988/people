@@ -74,7 +74,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 		root = a.colour("beard.color", a.text("hair.color"))
 		m.merge({"fades": library.beard_fade(a.text("beard.style")), "is_beard": true, "clump": 0.55 if long else 0.15, "bind": 0.30 if long else 0.05, "drift": 0.35 if long else 0.0, "wave": 0.22 if long else 0.05, "wave_step": 3.2,
 			"curl": 0.10 if long else 0.05, "curl_step": 2.2, "frizz": 0.07 if long else 0.05, "wild": 0.20 if a.text("beard.style") == "short" else 0.22, "lean": 0.2, "taper": 0.55, "width": 0.000092, "shine": 0.7,
-			"root_colour": _light(root, 0.85, 0.002), "tip_colour": _light(root, 0.85 * 1.7, 0.0064), "streaks": 0.7, "streak_colour": _streak(root), "grey": minf(1.0, a.number("hair.grey") * 1.3)})
+			"root_colour": _light(root, 1.1, 0.003), "tip_colour": _light(root, 1.87, 0.0081), "streaks": 0.7, "streak_colour": _streak(root), "grey": minf(1.0, a.number("hair.grey") * 1.3)})
 	else:
 		var own_curl: float = str(style["curl"]).to_float()
 		m.merge({"clump": style["clump"], "bind": style["bind"], "drift": style["drift"], "lean": 0.07 if _own.points > 0 else 0.26, "wave": str(style["wave"]).to_float() + wave, "wave_step": style["wave_step"], "curl": own_curl + curl * 0.8, "curl_step": 3.2 if curl > 0.0 and own_curl == 0.0 else str(style["curl_step"]).to_float(),
@@ -105,7 +105,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 
 ## In a beard one hair in four or so is redder.
 static func _streak(root: Color) -> Vector3:
-	var own: Vector3 = _light(root, 0.85, 0.002)
+	var own: Vector3 = _light(root, 1.1, 0.003)
 	return Vector3(own.x * 2.4 + 0.006, own.y * 1.6 + 0.002, own.z * 1.2 + 0.001)
 
 

@@ -124,7 +124,7 @@ def akimbo(R, J, hip, c):
     return shaped(put(R, J, hip, c, at, facing(J, c, world((-.40, -.42, .81)), world((0, .80, .30))), (P[:, I["upperarm_" + c]] + at) / 2 + world((.22, .02, -.10)), near), J, c, LAID, near)
 
 
-def bites(R, J, hip, c, time, at, up=.95, stay=.40):
+def bites(R, J, hip, c, time, at, up=1.2, stay=.40):
     """Who eats brings the hand to the mouth at the moments `at` (seconds); the head comes a little to meet it."""
     R = R.copy(); T = time[-1]; k = np.zeros(len(R)); sg = 1 if c == "l" else -1
     for t0 in at:

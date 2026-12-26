@@ -30,6 +30,7 @@ view.face(weights)                          # 13 values, in the order of PeopleC
 view.release()
 ```
 
+- Give `pose()` the ground: each person is lifted by its own soles (`ground` in `library/variety.json`, measured by `build_variety.py`), because the skeletons differ in how low the ankle lies.
 - `PeopleLibrary.clip_speed(appearance, clip)` says how fast to move a person so the feet do not slide.
 - `PeopleLibrary.wind` moves the hair. `PersonView.set_hair_share()` draws fewer strands on slow machines.
 - People are composed on worker threads: one light model for levels 2 and 3, one full model for levels 0 and 1, each only when it is asked for. Until the full one is finished, who was already seen from afar stays at level 2. All people are composed, the sixteen too, so nobody is ever shown from an old file. A change between levels 1 and 2 takes a quarter of a second, point by point (`PeopleLibrary.blend_seconds`, 0 = at once). `PersonView.is_composed()` and the signal `shown` tell when it is done. Ask for level 1 a little before the person comes near.

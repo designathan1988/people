@@ -344,15 +344,6 @@ def tie(q, zone=2, length=.40, width=.036, start=None, over=None):
     a = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.grid = p; a.hold = held(p); return a
 
 
-def flap(q, x, y, wide, deep, slant=.0, zone=0, lift=.0034):
-    """A pocket's flap on both fronts: a leaf of its own, sewn on along its upper edge, its lower corners a little round. x, y: the middle of that edge."""
-    out = []; m = q.p[:, 2] > q.d.J["spine_02"][2] - .03; tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]
-    for s in (1, -1):
-        v = np.array([0, .08, .35, .7, .92, 1.0]); u = np.linspace(-1, 1, 11); round_ = 1 - .10 * np.clip((np.abs(u) - .8) / .2, 0, 1) ** 2; X = s * (x + u * wide / 2) * np.ones((6, 1)); Y = y + slant * u * wide / 2 - v[:, None] * deep * round_; i = tree.query(np.stack([X, Y], 2).reshape(-1, 2), k=5)[1]; p = np.stack([X, Y, qp[i][..., 2].mean(1).reshape(X.shape)], 2)
-        p = smooth_above(q, p, np.array([.0006, .0024, lift, lift, lift, lift - .0006]), 4); T0 = grid_faces(6, 11); T0 = T0 if normals(p.reshape(-1, 3), T0)[:, 2].mean() > 0 else T0[:, ::-1]; P, T = thick(p.reshape(-1, 3), T0, 6, 11, .0020, True); a = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.hold = held(p); a.whole = True; out.append(a)
-    return out
-
-
 def zipper(q, low, zone=1):
     """A jacket's zip: a tape, the teeth on it, the puller at the top."""
     y = neck_line(q, 0, 64)[0][1]; return [placket(q, low, zone, .0085, .0012), placket(q, low, 0, .0024, .0030, 1.0), placket(q, y - .034, 0, .0034, .0056, 1.0, y - .010)]

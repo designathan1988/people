@@ -61,7 +61,7 @@ def take_in(name, folder=None):
         e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); c = connected_components(coo_matrix((np.ones(3 * len(T)), (e[T].ravel(), np.roll(e[T], -1, 1).ravel())), (e.max() + 1,) * 2), directed=False)[1][e]; shell = c == np.bincount(c[used]).argmax()  # what is sewn on it goes along
         src = np.flatnonzero(used & shell & (arm < .25)); q = np.stack([np.sin(t) * .15, np.cos(t) * .15, y], 1); near, i = cKDTree(q[src]).query(q, k=min(160, len(src))); w = np.exp(-(near / .034) ** 2) + 1e-9; slow = (w * r[src][i]).sum(1) / w.sum(1); fold = r - slow
         on = step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * (1 - step(.10, .45, arm)) * step(y0 + .02 * S, y0 + .09 * S, y); on *= (1 - step(y_waist - .012, y_waist - .035, y)) if dress else 1.0; goal = read_off(R, y0, dy, y, t) + np.interp(y, [y_hip, y_waist, y_bust - .04 * S, y_bust], [hip, waist, (waist + bust) / 2, bust])
-        new = slow + (goal - slow) * on + fold * (1 - (1 - keep) * on); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1)); was = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new; print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
+        new = slow + (goal - slow) * on + fold * (1 - (1 - keep) * on); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1) * (1 - step(.10, .45, arm))); was = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new; print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
         if name not in ("blazer", "blazer_fitted", "coat"):  # their fronts have corners
             for k, Q in places.items():
                 if k != "f":  # the cloth of the others keeps its folds, but no longer lies askew in itself: stripes run even
@@ -143,29 +143,43 @@ def bare(P, T, arm, b, form, uv):
     Q = P.copy(); out_of_skin(Q, T, b, arm); P += (Q - P) * step(.004, .030, cKDTree(P[np.flatnonzero(rim)]).query(P)[0])[:, None]
 
 
-def falls(name, folder=None, top=.24):
-    """A wide leg falls straight: its end, which the instep had lifted into an arch when it was hung, comes down level all round, a finger lower behind, and its last folds open evenly."""
+LEGS = dict(trousers=.007, trousers_wide=.003, jeans=.008, jeans_slim=.004, joggers=.007)  # how deep the one soft break over the shoe is
+
+
+def falls(name, folder=None):
+    """A leg falls straight from the knee, breaks softly once over the shoe and ends level. What was too long of it had piled up in hard ledges when it was hung; that length is laid even, along the cloth's own thread, and
+    the folds it had left in the picture go. A wide leg comes down to the sole."""
     f = os.path.join(folder or os.path.join(paths.PEOPLE, "outfits"), name + ".people"); h, a = pack.read(f); a = {k: np.array(v) for k, v in a.items()}
     if h.get("falls"):
         return
-    T = a["index"].astype(int); used = np.zeros(len(a["uv"]), bool); used[T] = True
+    T = a["index"].astype(int); used = np.zeros(len(a["uv"]), bool); used[T] = True; uv = a["uv"] / 65535; deep = LEGS[name]; laid = []
     for k, w in REF.items():
         if "fit_" + k not in a:
             continue
-        b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)).copy(); was = P.copy(); S = b.joints[43, 1] / .84
-        for s in (1, -1):
-            leg = used & (P[:, 0] * s > 0) & (P[:, 1] < b.joints[3, 1] - .02); y = P[leg, 1]; low = y.min(); end = leg & (P[:, 1] < low + .06 * S); c = P[end][:, [0, 2]].mean(0); x, z = P[:, 0] - c[0], P[:, 2] - c[1]; t, r = np.arctan2(x, z), np.hypot(x, z); bins = np.linspace(-np.pi, np.pi, 49); g = np.clip(np.digitize(t, bins) - 1, 0, 47); hem = np.full(48, np.nan); far = np.full(48, np.nan)
-            for i in range(48):
-                m = leg & (g == i)
-                if m.any():
-                    hem[i] = P[m, 1].min(); q = m & (P[:, 1] < hem[i] + .03); far[i] = np.median(r[q])
-            fill = lambda v: np.interp(np.arange(48), np.flatnonzero(np.isfinite(v)), v[np.isfinite(v)], period=48); hem, far = gaussian_filter1d(fill(hem), 1, mode="wrap"), gaussian_filter1d(fill(far), 1, mode="wrap"); even = gaussian_filter1d(far, 5, mode="wrap"); at = (t + np.pi) / (2 * np.pi) * 48 - .5; read = lambda v: np.interp(at, np.arange(48), v, period=48); goal = np.percentile(hem, 15) - .012 * S + .006 * S * np.cos(t); on = np.where(leg, step(hem.max() + top * S, hem.max() + .02 * S, P[:, 1]), 0); edge = leg & (P[:, 1] < read(hem) + .007 * S); P[:, 1] = np.where(edge, goal + .15 * (P[:, 1] - read(hem)), P[:, 1] + (goal - read(hem)) * on); wide = 1 + (read(even) / np.maximum(read(far), 1e-3) - 1) * on * .85; P[:, 0], P[:, 2] = np.where(leg, c[0] + x * wide, P[:, 0]), np.where(leg, c[1] + z * wide, P[:, 2])
-        F = a["fit_" + k] * h["step"] + P - was; print(name, k, "hem moved up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000)); a["fit_" + k] = F
-    h["step"] = float(max(np.abs(a["fit_" + k]).max() for k in REF if "fit_" + k in a) / 32700) if any(a["fit_" + k].dtype.kind == "f" for k in REF if "fit_" + k in a) else h["step"]
-    for k in REF:
-        if "fit_" + k in a:
-            a["fit_" + k] = np.round(a["fit_" + k] / h["step"]).astype("i2")
-    h.pop("arrays"); pack.write(f, a, falls=True, **h)
+        b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)).copy(); was = P.copy(); S = b.joints[43, 1] / .84; one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); comp = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (len(P),) * 2), directed=False)[1]
+        for s, knee in ((1, 3), (-1, 4)):
+            y1 = b.joints[knee, 1] - .015 * S; leg = np.flatnonzero(used & (P[:, 0] * s > 0) & (P[:, 1] < y1 + .06 * S)); y = P[leg, 1]; low = y.min(); at_top = leg[np.abs(y - y1) < .03 * S]; ends = leg[y < low + .05 * S]; c1, c0 = P[at_top][:, [0, 2]].mean(0), P[ends][:, [0, 2]].mean(0); line = lambda q: c0 + (c1 - c0) * np.clip((q - low) / (y1 - low), 0, 1)[:, None]
+            goal = (np.percentile(P[ends, 1], 8) if name != "joggers" else low) - (.012 * S if name == "trousers_wide" else 0); y_new = np.full(len(P), np.nan)
+            for z in np.unique(comp[leg]):  # each flat piece: where it lies along the thread
+                m = leg[comp[leg] == z]; t = m[np.abs(P[m, 1] - y1) < .03 * S]
+                if len(t) < 4 or np.ptp(P[m, 1]) < .15 * S:
+                    continue
+                v = uv[m, 1]; e = m[P[m, 1] < P[m, 1].min() + .04 * S]; up = np.sign(uv[t, 1].mean() - uv[e, 1].mean()); v_end = v.min() if up > 0 else v.max(); v_top = np.polyval(np.polyfit(P[t, 1], uv[t, 1], 1), y1); y_new[m] = goal + (v - v_end) / (v_top - v_end) * (y1 - goal)
+            known = leg[np.isfinite(y_new[leg])]; rest = leg[~np.isfinite(y_new[leg])]; near, i = cKDTree(P[known]).query(P[rest], k=4); wt = 1 / (near + 1e-3) ** 2; y_new[rest] = P[rest, 1] + (wt * (y_new[known][i] - P[known, 1][i])).sum(1) / wt.sum(1)
+            ring = P[:, [0, 2]] - line(P[:, 1]); t = np.arctan2(ring[:, 0], ring[:, 1]); r = np.hypot(*ring.T); near, i = cKDTree(P[leg]).query(P[leg], k=12); inner = np.where(near < .009, r[leg][i], 0).max(1) - r[leg]; layer = np.where(P[leg, 1] < low + .06 * S, np.clip(inner, 0, .0035), 0)
+            q = np.stack([np.sin(t) * .10, np.cos(t) * .10, y_new], 1); outer = leg[layer < .0010]; near, i = cKDTree(q[outer]).query(q[leg], k=min(260, len(outer))); wt = np.exp(-(near / .042) ** 2) + 1e-9; even = (wt * r[outer][i]).sum(1) / wt.sum(1)
+            up = (y_new[leg] - goal) / S; front = np.cos(t[leg]); soft = np.maximum(front, 0) ** 1.5 if name != "joggers" else .6 + .4 * front; even = even + deep * S * soft * (np.exp(-((up - .050) / .020) ** 2) - .7 * np.exp(-((up - .092) / .022) ** 2)); on = step(y1 + .01 * S, y1 - .09 * S, P[leg, 1]); new_r = even - layer; y_ = y_new[leg] + (.006 * front * step(.10, .0, up) if name != "joggers" else 0) * S; c = line(y_); X = np.stack([c[:, 0] + np.sin(t[leg]) * new_r, y_, c[:, 1] + np.cos(t[leg]) * new_r], 1); P[leg] += (X - P[leg]) * on[:, None]; laid.append(leg[on > .5])
+        rims(P, T, 12, lambda X: X[:, 1] < X[:, 1].min() + .10 * S)
+        first = np.unique(one, return_index=True)[1][one]; P = np.where(np.isfinite(P[first]).all(1)[:, None], P[first], P); a["fit_" + k] = a["fit_" + k] * h["step"] + P - was; print(name, k, "laid even below the knee, up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
+    fits = [k for k in REF if "fit_" + k in a]; h["step"] = float(max(np.abs(a["fit_" + k]).max() for k in fits) / 32700)
+    for k in fits:
+        a["fit_" + k] = np.round(a["fit_" + k] / h["step"]).astype("i2")
+    # the picture there keeps its seams and no folds
+    under = np.zeros(len(uv), bool); under[np.concatenate(laid)] = True; I, D = (cv2.imread(f[:-7] + e, cv2.IMREAD_UNCHANGED).astype("f4") for e in ("_fold.png", "_info.png")); size = I.shape[0]; px = h["metres"] / size; M = np.zeros((size, size), "u1")
+    for q in np.round(np.stack([uv[T[under[T].all(1)]][..., 0], 1 - uv[T[under[T].all(1)]][..., 1]], 2) * size).astype("i4"):
+        cv2.fillConvexPoly(M, q, 255)
+    M = cv2.GaussianBlur(cv2.dilate(M, np.ones((5, 5))).astype("f4") / 255, (0, 0), .010 / px)[..., None]; far = np.clip((D[..., 1] / 255 * .025 - .004) / .006, 0, 1)[..., None]; v = I[..., 1:3] / 127.5 - 1; v *= 1 - .92 * M * far; v -= cv2.GaussianBlur(v, (0, 0), .006 / px) * .9 * M * (1 - far); I[..., 1:3] = v * 127.5 + 127.5; I[..., 0] = np.sqrt(np.maximum(1 - (v ** 2).sum(2), .05)) * 127.5 + 127.5; D[..., 2:3] += (np.maximum(D[..., 2:3], 236) - D[..., 2:3]) * M
+    cv2.imwrite(f[:-7] + "_fold.png", np.clip(np.round(I), 0, 255).astype("u1")); cv2.imwrite(f[:-7] + "_info.png", np.clip(np.round(D), 0, 255).astype("u1")); h.pop("arrays"); pack.write(f, a, falls=True, **h)
 
 
 def narrower(f, h, a, T, P, r, slow, goal, on, keep, trunk):
@@ -184,5 +198,5 @@ def narrower(f, h, a, T, P, r, slow, goal, on, keep, trunk):
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or [*KIND, "trousers_wide"]:
-        falls(name) if name == "trousers_wide" else take_in(name)
+    for name in sys.argv[1:] or [*KIND, *LEGS]:
+        falls(name) if name in LEGS else take_in(name)

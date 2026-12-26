@@ -47,7 +47,7 @@ gltf/embedded_image_handling=0
 
 
 def main():
-    n = 0; shoes = {k for k, v in json.load(open(os.path.join(paths.PEOPLE, "outfits", "outfits.json"))).items() if v["slot"] == "shoes"}
+    n = 0
     for path in glob.glob(os.path.join(paths.PEOPLE, "**", "*"), recursive=True):
         name = os.path.basename(path); limit = 0
         if name.endswith(".glb"):
@@ -58,8 +58,6 @@ def main():
                 limit = 2048
             elif name == "eye_map.png":
                 limit = 1024
-            elif name.rsplit("_", 1)[0] in shoes:
-                limit = 512
             text = TEXTURE % (2, "true" if "/skins/" in path or "/faces/" in path or name == "crowd_1024.png" else "false", limit)
         else:
             continue

@@ -1605,7 +1605,7 @@ class Drum:
 		var gone: PackedByteArray = PackedByteArray()
 		gone.resize(p.size())
 		lows.resize(p.size())
-		var way: float = 0.26 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
+		var way: float = 0.42 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
 		for i: int in p.size():
 			var v: Vector3 = p[i]
 			var d: Vector2 = Vector2(v.x - _x, v.z - _z)

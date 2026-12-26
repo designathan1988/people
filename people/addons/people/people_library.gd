@@ -31,6 +31,7 @@ var _solid_box: Array[RID] = []
 
 var _store: PeopleStore
 var _variety: Dictionary = {}
+var _ground: PackedFloat32Array = []
 var _cast: Array[PersonAppearance] = []
 var _fits: PackedStringArray = PackedStringArray()
 var _sexes: PackedStringArray = PackedStringArray()
@@ -68,6 +69,7 @@ func _init() -> void:
 	for b: Dictionary in PeoplePack.list(_variety["bodies"]):
 		_fits.append(str(b["fit"]))
 		_sexes.append(str(b["sex"]))
+		_ground.append(str(b.get("ground", 0.0)).to_float())
 	for c: Dictionary in PeoplePack.list(_json(folder.path_join("library/cast.json"))["cast"]):
 		_cast.append(PersonAppearance.from_data(PeoplePack.map(c["appearance"])))
 	_store = PeopleStore.new(folder, _fits)
@@ -122,6 +124,11 @@ static func _json(path: String) -> Dictionary:
 
 
 # ---- what there is
+## How high the soles of a body are over the ground at rest, in metres: the skeletons differ in how low the ankle lies, so each person is lifted by it.
+func ground_of(body: int) -> float:
+	return _ground[body] if body >= 0 and body < _ground.size() else 0.0
+
+
 ## The sixteen people that come ready, in the order of their bodies.
 func cast() -> Array[PersonAppearance]:
 	return _cast

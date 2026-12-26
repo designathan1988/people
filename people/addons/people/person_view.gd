@@ -441,7 +441,7 @@ func _place() -> void:
 	if _library == null:
 		return
 	var size: float = appearance.stature
-	var at: Transform3D = _root.scaled_local(Vector3(size, size, size))
+	var at: Transform3D = _root.scaled_local(Vector3(size, size, size)).translated_local(Vector3(0.0, -_library.ground_of(appearance.body), 0.0))
 	if _going != null or _there < 1.0:
 		_change()
 	if _ticket != null or _going != null:

@@ -65,6 +65,16 @@ CAST = [
     person(15, "m", "child", "sport", 2.7, dict(style="buzz", color="#0c0806"), dict(top=g("jersey"), bottom=g("shorts_sport"), shoes=g("runner", "#e9e7e1", tint3="#1f6b45")), brows=dict(density=.6), eyes=dict(dark="#0c0604", light="#2c1a10")),
 ]
 
+def ground():
+    """Where the soles of each of the sixteen are at rest, in metres over the ground: the skeletons differ in how low the ankle lies. Page and game lift each person by it."""
+    import compose
+    import pack
+    low = []
+    for i, p in enumerate(CAST):
+        body = compose.Body(dict(body=i)); h, d = pack.read(os.path.join(paths.PEOPLE, "outfits", p["appearance"]["outfit"]["shoes"]["name"] + ".people")); low.append(round(float(compose.garment_points(d, h, compose.variety()["bodies"][i]["fit"], body)[:, 1].min()), 4))
+    return low
+
+
 if __name__ == "__main__":
     out = os.path.join(paths.PEOPLE, "library")
     json.dump(dict(cast=CAST), open(os.path.join(out, "cast.json"), "w"), ensure_ascii=False, indent=1)
@@ -73,3 +83,7 @@ if __name__ == "__main__":
                    crowd_bodies=[0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 10, 11, 11, 12, 12, 13, 14, 15], keeps=["blazer", "blazer_fitted", "coat"],
                    bodies=[dict(body=i, sex=p["sex"], age=p["age"], wear=p["wear"], makeup=p["sex"] == "f" and p["age"] in ("adult", "elder"), fit={"f": "f", "m": "m"}[p["sex"]] if p["age"] != "child" else {"f": "g", "m": "b"}[p["sex"]]) for i, p in enumerate(CAST)]),
               open(os.path.join(out, "variety.json"), "w"), ensure_ascii=False, indent=1)
+    book = json.load(open(os.path.join(out, "variety.json")))
+    for b, low in zip(book["bodies"], ground()):
+        b["ground"] = low
+    json.dump(book, open(os.path.join(out, "variety.json"), "w"), ensure_ascii=False, indent=1)

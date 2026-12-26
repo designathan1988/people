@@ -59,14 +59,14 @@ BOOK = {
 }
 
 
-def laps(R, hip, who, w=None):
+def laps(R, hip, who, w=None, high=0.0):
     """Hands of who sits, by the share w of every frame: a man's lie on his thighs, a woman's one on the other in her lap, above a skirt too."""
     ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); skins = touch.dressed(ref, True)[1]; w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
     for c, sg in (("l", 1), ("r", -1)):
         hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; V = skins["thigh_" + c][0]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
         steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); fold = lady and steep < .55; first = (.47 if c == "l" else .53) if fold else (.60 if c == "l" else .67) + .12 * steep
         for f in np.linspace(first, .16, 24):
-            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .014]) if not fold else np.array([sg * .058, at[1], top + .044 + (.020 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]; o = I["thigh_" + ("r" if c == "l" else "l")]; want = (want + np.einsum("tij,j->ti", R[:, o], rest - J[o]) + P[:, o]) / 2 if fold else want
+            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .014]) if not fold else np.array([sg * .058, at[1], top + .044 + high + (.020 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]; o = I["thigh_" + ("r" if c == "l" else "l")]; want = (want + np.einsum("tij,j->ti", R[:, o], rest - J[o]) + P[:, o]) / 2 if fold else want
             if np.linalg.norm(want - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
         way = r.unit(kn - th); go = np.array([-sg * .60, 0, .02]) + way * .80 if fold else way - np.array([sg * (.22 + .50 * steep), 0, .06 + .22 * steep]); along = r.unit(np.einsum("tij,j->ti", Rt, r.unit(go))); down = np.einsum("tij,j->ti", Rt, np.array([sg * .18 * (not fold), 0, -1.0])); a0, n0, _ = palm(J, c); y = r.unit(down - along * (down * along).sum(1, keepdims=True)); turn = np.stack([along, y, np.cross(along, y)], 2) @ np.stack([a0, n0, np.cross(a0, n0)], 1).T
@@ -92,7 +92,7 @@ def vehicle(who, clip):
             k = I[bone]; mid = r.unit(np.median(q[:, k], 0)); d = posture.power(posture.times(posture.back(np.repeat(mid[None], n, 0)), q[:, k]), gain); out[:, k] = posture.times(np.repeat(q0[k][None], n, 0), d)
         out, _ = calm.quiet(out, np.zeros((n, 3)), .1, True); R = r.globals_(out); hip = np.repeat(hip0, n, 0); time = np.arange(n) / 10.0
     if clip not in GRASP:
-        return laps(R, hip, who), hip, time
+        return laps(R, hip, who, high=.016), hip, time
     P0, P = r.places(G[:1], J, hip0), r.places(R, J, hip); n = len(R)
     for c, sg in (("l", 1), ("r", -1)):
         hand = I["hand_" + c]; closed_ = K["motoRide"][1][0]; thumb = [closed_[hand].T @ closed_[I[f"thumb_0{k}_{c}"]] for k in (1, 2, 3)]
@@ -307,6 +307,7 @@ def make(who, clip):
         R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2, lift=.005 if clip == "walkShuffle" else .016, low=.040 if clip == "runInjured" and sex == "woman" else .090 if clip.startswith("crouch") else None)
         R = pass_by(R, p, who) if walks else R
     time = time * longer
+    n = len(R) - 1; pad = 0 if not loops or clip == "eatIdle" else 12 if walks else 45; ring = np.arange(-pad, n + pad + 1) % n if pad else np.arange(n + 1); R, p = R[ring], p[ring]  # what follows looks beyond both ends, or the ring has a seam
     if runs:
         R = tucked(R, p, who, 17.0 if sex == "man" else 15.0) if clip == "run" else hands.shaped(hands.shaped(R, J, "l", hands.CURL, .8), J, "r", hands.CURL, .8)
     elif clip not in ("sitIdle", "eatIdle"):
@@ -329,6 +330,7 @@ def make(who, clip):
     R = hands.able(free_on(hands.able(R, J), p, who, clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
     if not runs and clip not in ("sitIdle", "eatIdle"):
         R = hung(R, p, who, walks)
+    R, p = R[pad:pad + n + 1], p[pad:pad + n + 1]
     return finished(R, p, time, loops, J)
 
 
