@@ -251,7 +251,7 @@ func _open_eyes(own: float, shape: PeoplePack, old: float, asian: float) -> void
 	for e: int in 2:
 		var at: Array[Vector3] = _iris(_p, e)
 		var r: float = maxf(at[2].x, 0.0058)
-		var over: float = (0.5 if child else 0.8 if woman else 1.1) + 0.8 * old + 0.6 * asian + 0.15 * own * (-1.0 if e == 1 else 1.0)
+		var over: float = (0.7 if child else 1.1 if woman else 1.2) + 0.8 * old + 0.6 * asian + 0.15 * own * (-1.0 if e == 1 else 1.0)
 		var under: float = (-0.2 if child else -0.1 if woman else 0.2) + 0.3 * old + 0.3 * asian
 		var up: float = (at[0].y + r - over * 0.001 * _head_scale - _height(_store.lid_up[e])) * 0.9
 		var low: float = (at[0].y - r + under * 0.001 * _head_scale - _height(_store.lid_low[e])) * 0.9

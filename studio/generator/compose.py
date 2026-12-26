@@ -88,7 +88,7 @@ class Body:
             i = self.ch["expressions"].index(name); f, t = c["expression_at"][i], c["expression_at"][i + 1]; return c["expression_move"][f:t, 1][np.isin(c["expression_point"][f:t].astype(int) + self.b, l)].sum() * step / len(l)
         for e, S in enumerate(("Left", "Right")):
             m, _, r = self.iris(self.p, e); self.iris_wide = float(np.clip(.0058 / r, 1, 1.2)); r = max(r, .0058); U, L = self.ch["lid_up"][e], self.ch["lid_low"][e]
-            over = (.5 if child else .8 if woman else 1.1) + .8 * self.old + .6 * self.asian + .15 * self.habit[0] * (-1 if e else 1); under = (-.2 if child else -.1 if woman else .2) + .3 * self.old + .3 * self.asian
+            over = (.7 if child else 1.1 if woman else 1.2) + .8 * self.old + .6 * self.asian + .15 * self.habit[0] * (-1 if e else 1); under = (-.2 if child else -.1 if woman else .2) + .3 * self.old + .3 * self.asian
             up = (m[1] + r - over * .001 * k - self.p[U, 1].mean()) * .9; low = (m[1] - r + under * .001 * k - self.p[L, 1].mean()) * .9
             b, s = np.linalg.solve([[rise("eyeBlink" + S, U), rise("eyeSquint" + S, U)], [rise("eyeBlink" + S, L), rise("eyeSquint" + S, L)]], [up, low]); out.append((float(np.clip(b, -.55, .25)), float(np.clip(s, -.45, .25))))
         return out
