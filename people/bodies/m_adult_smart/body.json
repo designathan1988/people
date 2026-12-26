@@ -1,0 +1,1 @@
+{"id": "m_adult_smart", "sex": "m", "age": "adult", "wear": "smart", "height_m": 1.741, "reference_body": 10, "counts": {"close": {"triangles": 66741, "points": 50889, "pieces": 12}, "near": {"triangles": 21575, "points": 14658, "pieces": 12}, "medium": {"triangles": 5630, "points": 3712, "pieces": 7}, "far": {"triangles": 1337, "points": 1046, "pieces": 7}}}

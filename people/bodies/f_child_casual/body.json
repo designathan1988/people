@@ -1,0 +1,1 @@
+{"id": "f_child_casual", "sex": "f", "age": "child", "wear": "casual", "height_m": 1.375, "reference_body": 6, "counts": {"close": {"triangles": 60919, "points": 43898, "pieces": 12}, "near": {"triangles": 20849, "points": 13811, "pieces": 12}, "medium": {"triangles": 5310, "points": 3712, "pieces": 7}, "far": {"triangles": 1310, "points": 1110, "pieces": 7}}}

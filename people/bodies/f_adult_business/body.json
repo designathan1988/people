@@ -1,0 +1,1 @@
+{"id": "f_adult_business", "sex": "f", "age": "adult", "wear": "business", "height_m": 1.622, "reference_body": 3, "counts": {"close": {"triangles": 67258, "points": 48123, "pieces": 12}, "near": {"triangles": 21596, "points": 14736, "pieces": 12}, "medium": {"triangles": 5658, "points": 3787, "pieces": 7}, "far": {"triangles": 1328, "points": 1059, "pieces": 7}}}

@@ -1,0 +1,1 @@
+{"id": "f_adult_sport", "sex": "f", "age": "adult", "wear": "sport", "height_m": 1.622, "reference_body": 1, "counts": {"close": {"triangles": 66790, "points": 49254, "pieces": 12}, "near": {"triangles": 22908, "points": 15119, "pieces": 12}, "medium": {"triangles": 5948, "points": 4039, "pieces": 7}, "far": {"triangles": 1458, "points": 1165, "pieces": 7}}}

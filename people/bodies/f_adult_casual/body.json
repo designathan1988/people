@@ -1,0 +1,1 @@
+{"id": "f_adult_casual", "sex": "f", "age": "adult", "wear": "casual", "height_m": 1.618, "reference_body": 0, "counts": {"close": {"triangles": 64376, "points": 46772, "pieces": 12}, "near": {"triangles": 22196, "points": 14654, "pieces": 12}, "medium": {"triangles": 5773, "points": 4022, "pieces": 7}, "far": {"triangles": 1394, "points": 1146, "pieces": 7}}}
