@@ -61,7 +61,9 @@ float past(vec3 p, vec3 e, float lap) {
 // How far the thighs are raised as on a seat; what of a garment then lies on them (its front, below the hips), and how loosely: nothing holds its middle up in the air.
 float raised() { return 1.0 - smoothstep(0.35, 0.85, (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5); }
 float grip(int i) { return float((points[i].more.z >> 8) & 255u) / 255.0; }
-float loose(int i) { return mix(points[i].rest.w, 1.0, 0.9 * raised() * grip(i)); }
+// Knees above the hips: there its weight would draw the hem of a top down between the thighs.
+float soft() { return raised() * (kind.x > 0.5 ? 1.0 : smoothstep(-0.45, -0.10, (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5)); }
+float loose(int i) { return mix(points[i].rest.w, 1.0, 0.9 * soft() * grip(i)); }
 
 // The lower part of a top gives way to the thighs straight out from the hips: the skin of a groin looks at the other leg and would bunch it in the middle.
 float lower(int i) { int own = int(points[i].more.z & 255u) - 1; return kind.y > 0.5 && own < 4 ? smoothstep(-0.06, 0.02, fall.w - points[i].rest.y) : 0.0; }
@@ -112,7 +114,7 @@ void main() {
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
 		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * sat : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * lies)) * free;
 		vec3 gust = air.xyz * kind.w * free * (0.5 + 0.5 * sin(air.w * 2.1 + p.rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + p.rest.y * 13.0)) / 3600.0;
-		vec3 x = now + v + (up * (1.0 - sat) - vec3(0.0, 1.0, 0.0)) * lean + gust; x += (aim - x) * pull * pull * (1.0 - 0.9 * held); x -= up * dot(x - aim, up) * 0.35 * held; // it falls on a thigh but does not slide along it
+		vec3 x = now + v + (up * (1.0 - sat) - vec3(0.0, 1.0, 0.0)) * lean + gust; float ease_ = grip(i) * soft(); x += (aim - x) * pull * pull * (1.0 - 0.9 * ease_); x -= up * dot(x - aim, up) * 0.35 * ease_; // it falls on a thigh but does not slide along it
 		state[count + i] = vec4(now, 0.0); state[count * 2 + i] = vec4(x, 0.0); return;
 	}
 	vec3 x = state[from * count + i].xyz; int n = int(p.more.w & 255u); bool hit;

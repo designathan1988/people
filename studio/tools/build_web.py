@@ -91,7 +91,7 @@ def main(out):
                 shutil.copy(s, d)
     for f in sorted(os.listdir(P + "/hair")):
         if f.endswith(".people"):
-            squeezed(f"{P}/hair/{f}", f"{out}/people/hair/{f[:-7]}.bin", drop=("hull", "strands_game", "game"), change=None if f.startswith("beard") else thinner(28000 if re.search("_(side|middle|fringe)[.]", f) else 30000))  # one page may hold 256 MB
+            squeezed(f"{P}/hair/{f}", f"{out}/people/hair/{f[:-7]}.bin", drop=("hull", "strands_game", "game"), change=None if f.startswith("beard") else thinner(25000 if re.search("_(side|middle|fringe)[.]", f) else 30000))  # one page may hold 256 MB
         elif f.endswith(".json"):
             shutil.copy(f"{P}/hair/{f}", out + "/people/hair")
     for f in sorted(os.listdir(P + "/outfits")):

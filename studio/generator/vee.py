@@ -30,5 +30,24 @@ def smooth(name="blouse", who=2, fit="f"):
     h.pop("arrays"); pack.write(f + ".people", a, smooth_neck=True, **h)
 
 
+def hem(name, who, fit, wide=.012, soft=.016):
+    """The same for the lower edge of a jacket: there the picture was dark and torn, as its cloth had been folded over when it was measured."""
+    f = os.path.join(paths.PEOPLE, "outfits", name); h, a = pack.read(f + ".people")
+    if h.get("smooth_hem"):
+        return
+    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); uv = a["uv"] / 65535; T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1); t = one[T]
+    e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1); _, inv, n = np.unique(e, axis=0, return_inverse=True, return_counts=True); rim = np.zeros(one.max() + 1, bool); rim[np.unique(e[n[inv.reshape(-1)] == 1])] = True; at = rim[one] & np.isin(np.arange(len(P)), T) & (P[:, 1] < b.joints[43, 1] + .05) & (np.abs(P[:, 0]) < .27)
+    # places along those edges, not their ends alone
+    k = np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2); k = k[at[k].all(1)]; k = k[np.linalg.norm(uv[k[:, 0]] - uv[k[:, 1]], axis=1) * h["metres"] < .12]; q = np.concatenate([uv[k[:, 0]] * (1 - x) + uv[k[:, 1]] * x for x in np.linspace(0, 1, 9)]); print(name, len(k), "edges along the hem")
+    for part, still in (("_fold.png", (255, 128, 128)), ("_info.png", None)):
+        I = cv2.imread(f + part, cv2.IMREAD_UNCHANGED).astype("f4"); s = I.shape[0]; y, x = np.mgrid[:s, :s]; d = cKDTree(q).query(np.stack([(x + .5) / s, 1 - (y + .5) / s], -1).reshape(-1, 2), distance_upper_bound=(wide + soft) / h["metres"])[0].reshape(s, s) * h["metres"]; w = np.clip((wide + soft - np.minimum(d, 9)) / soft, 0, 1); w = (w * w * (3 - 2 * w))[..., None]
+        if still:
+            I[..., :3] = I[..., :3] * (1 - w) + np.array(still, "f4") * w
+        else:  # shade and zone: plain cloth
+            I[..., 2:3] = I[..., 2:3] * (1 - w) + np.maximum(I[..., 2:3], 222) * w; I[..., 0:1] = np.where(w > .2, np.minimum(I[..., 0:1], 0), I[..., 0:1])
+        cv2.imwrite(f + part, np.clip(np.round(I), 0, 255).astype("u1"))
+    h.pop("arrays"); pack.write(f + ".people", a, smooth_hem=True, **h)
+
+
 if __name__ == "__main__":
-    smooth()
+    smooth(); hem("blazer", 11, "m"); hem("blazer_fitted", 3, "f"); hem("coat", 8, "m"); hem("denim_jacket", 8, "m")
