@@ -58,7 +58,7 @@ def nose_corner(h, a):
         for i in range(len(row) - 1):
             for t in ((row[i], row[i + 1], back[i]), (row[i + 1], back[i + 1], back[i])):
                 if len(set(t)) == 3:
-                    n = np.cross(own[t[1]] - own[t[0]], own[t[2]] - own[t[0]]); t = t if n @ [.5 * side, 0, 1] > 0 else t[::-1]; out.append([skin.get(k, ball.get(k)) for k in t])
+                    n = np.cross(own[t[1]] - own[t[0]], own[t[2]] - own[t[0]]); t = t if n @ [side, 0, .6] > 0 else t[::-1]; out.append([skin.get(k, ball.get(k)) for k in t])
     at = face["start"] + face["count"]; new = np.array(out, index.dtype).reshape(-1); a["index"] = np.concatenate([index[:at], new, index[at:]]).reshape(-1, 3); face["count"] += len(new); print("corner", len(out), "faces")
     for p in h["pieces"]:
         if p["start"] >= at:

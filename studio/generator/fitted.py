@@ -63,7 +63,7 @@ def take_in(name, folder=None):
         if own:
             narrower(f, h, a, T, P, r, slow, goal, on, keep, arm < .5)
     # tied to the skin right beneath, on the form cloth feels
-    k0 = "f" if "f" in bodies else next(iter(bodies)); b = bodies[k0]; n = b.b; X = b.worn(hang); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; sw = b.c["shares"][:n] / 65535; sa = np.where(np.isin(b.c["bones"][:n], compose.ARMS), sw, 0).sum(1); tri = tri[sa[tri].mean(1) < .4]
+    k0 = "f" if "f" in bodies else next(iter(bodies)); b = bodies[k0]; n = b.b; X = b.worn(hang); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; sw = b.c["shares"][:n] / 65535; sa = np.where(np.isin(b.c["bones"][:n], compose.ARMS), sw, 0).sum(1); tri = tri[sa[tri].mean(1) < .4]; c = X[tri]; look = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); mid = c.mean(1); mid[:, 2] -= b.joints[27, 2] + .01; mid[:, 1] = 0; tri = tri[((look * mid).sum(1) > .3 * np.linalg.norm(look, axis=1) * np.linalg.norm(mid, axis=1)) | (c[:, :, 1].mean(1) > b.joints[51, 1] - .03)]  # none of those between the legs
     at = np.flatnonzero(arm < .35); idx, s = nearest(places[k0][at], X, tri); tie = a["tie"].astype(int); share = a["tie_share"] / 65535.0; tie[at] = np.c_[idx, idx[:, :1]]; share[at] = np.c_[s, np.zeros(len(at))]; share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
     off = {k: places[k] - (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) for k, b in bodies.items()}; h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
     for k, v in off.items():
@@ -98,6 +98,31 @@ def bare(P, T, arm, b, form):
         want = .0055 + np.clip(g - level, -.0030, 0); P[m] += out * ((np.minimum(g, want) - g) * k + np.maximum(0, want - .0008 - g))[:, None]
 
 
+def falls(name, folder=None, top=.24):
+    """A wide leg falls straight: its end, which the instep had lifted into an arch when it was hung, comes down level all round, a finger lower behind, and its last folds open evenly."""
+    f = os.path.join(folder or os.path.join(paths.PEOPLE, "outfits"), name + ".people"); h, a = pack.read(f); a = {k: np.array(v) for k, v in a.items()}
+    if h.get("falls"):
+        return
+    T = a["index"].astype(int); used = np.zeros(len(a["uv"]), bool); used[T] = True
+    for k, w in REF.items():
+        if "fit_" + k not in a:
+            continue
+        b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)).copy(); was = P.copy(); S = b.joints[43, 1] / .84
+        for s in (1, -1):
+            leg = used & (P[:, 0] * s > 0) & (P[:, 1] < b.joints[3, 1] - .02); y = P[leg, 1]; low = y.min(); end = leg & (P[:, 1] < low + .06 * S); c = P[end][:, [0, 2]].mean(0); x, z = P[:, 0] - c[0], P[:, 2] - c[1]; t, r = np.arctan2(x, z), np.hypot(x, z); bins = np.linspace(-np.pi, np.pi, 49); g = np.clip(np.digitize(t, bins) - 1, 0, 47); hem = np.full(48, np.nan); far = np.full(48, np.nan)
+            for i in range(48):
+                m = leg & (g == i)
+                if m.any():
+                    hem[i] = P[m, 1].min(); q = m & (P[:, 1] < hem[i] + .03); far[i] = np.median(r[q])
+            fill = lambda v: np.interp(np.arange(48), np.flatnonzero(np.isfinite(v)), v[np.isfinite(v)], period=48); hem, far = gaussian_filter1d(fill(hem), 1, mode="wrap"), gaussian_filter1d(fill(far), 1, mode="wrap"); even = gaussian_filter1d(far, 5, mode="wrap"); at = (t + np.pi) / (2 * np.pi) * 48 - .5; read = lambda v: np.interp(at, np.arange(48), v, period=48); goal = np.percentile(hem, 15) - .012 * S + .006 * S * np.cos(t); on = np.where(leg, step(hem.max() + top * S, hem.max() + .02 * S, P[:, 1]), 0); edge = leg & (P[:, 1] < read(hem) + .007 * S); P[:, 1] = np.where(edge, goal + .15 * (P[:, 1] - read(hem)), P[:, 1] + (goal - read(hem)) * on); wide = 1 + (read(even) / np.maximum(read(far), 1e-3) - 1) * on * .85; P[:, 0], P[:, 2] = np.where(leg, c[0] + x * wide, P[:, 0]), np.where(leg, c[1] + z * wide, P[:, 2])
+        F = a["fit_" + k] * h["step"] + P - was; print(name, k, "hem moved up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000)); a["fit_" + k] = F
+    h["step"] = float(max(np.abs(a["fit_" + k]).max() for k in REF if "fit_" + k in a) / 32700) if any(a["fit_" + k].dtype.kind == "f" for k in REF if "fit_" + k in a) else h["step"]
+    for k in REF:
+        if "fit_" + k in a:
+            a["fit_" + k] = np.round(a["fit_" + k] / h["step"]).astype("i2")
+    h.pop("arrays"); pack.write(f, a, falls=True, **h)
+
+
 def narrower(f, h, a, T, P, r, slow, goal, on, keep, trunk):
     """The pieces grow narrower where cloth was taken out, and their picture with them."""
     uv = a["uv"].astype(float) / 65535; m = h["metres"]; pics = {e: cv2.imread(f[:-7] + e, cv2.IMREAD_UNCHANGED) for e in ("_fold.png", "_info.png")}; size = pics["_fold.png"].shape[0]; row = 1 - (np.arange(size) + .5) / size
@@ -114,5 +139,5 @@ def narrower(f, h, a, T, P, r, slow, goal, on, keep, trunk):
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or KIND:
-        take_in(name)
+    for name in sys.argv[1:] or [*KIND, "trousers_wide"]:
+        falls(name) if name == "trousers_wide" else take_in(name)

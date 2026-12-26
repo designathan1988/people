@@ -21,14 +21,18 @@ FREE = .006  # metres that may overlap: flesh and cloth give way
 SOFT = .032  # so far a hanging arm presses in the loose shirt it lies against
 
 
+def seated(R):
+    return bool((R[:, I["thigh_l"], 1, 1] < .6).mean() > .4)
+
+
 def give(part, who):
     """How deep a part may lie in what it touches."""
     return np.where([part in ("upper", "fore") and ("spine" in str(k) or "pelvis" in str(k)) for k in who], SOFT if part == "upper" else SOFT * .7, FREE * .5)
 
 
 @functools.lru_cache(None)
-def dressed(ref):
-    """For each bone of trunk, head and legs: its skin at rest (points, outward), and the points of both arms by bone."""
+def dressed(ref, sits=False):
+    """For each bone of trunk, head and legs: its skin at rest (points, outward), and the points of both arms by bone. sits: the hem of a top lies flat on the lap by then."""
     B = pack.read(os.path.join(paths.PEOPLE, "library", "shapes", "shape_%02d.people" % ref))[1]["points"].astype(float); C = pack.read(os.path.join(paths.PEOPLE, "library", "core.people"))[1]; J = r.joints(ref)
     q = C["body_quads"].astype(int); t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); N = cloth.normals(B, t); W = np.zeros((len(B), 53)); np.add.at(W, (np.arange(len(C["bones"]))[:, None], C["bones"].astype(int)), C["shares"] / 65535.0); top = W.argmax(1); used = np.zeros(len(B), bool); used[np.unique(t)] = True
     s = C["skin_triangles"].astype(int); Ns = cloth.normals(B, s); face = np.zeros(len(B), bool); face[np.unique(s)] = True
@@ -36,7 +40,7 @@ def dressed(ref):
     for g in WEAR[ref][:2]:
         h, d = pack.read(os.path.join(os.environ.get("DRESS", os.path.join(paths.PEOPLE, "outfits")), g + ".people")); fit = WEAR[ref][2]; p = next(d[k] for k in ("fit_" + fit, "fit_" + dict(g="f", b="m").get(fit, fit), "fit_m", "fit_f") if k in d) * h["step"] + (B[d["tie"].astype(int)] * (d["tie_share"] / 65535.0)[..., None]).sum(1); f = d["index"].astype(int).reshape(-1, 3); n = cloth.normals(p, f); w = np.zeros((len(p), 53)); np.add.at(w, (np.arange(len(p))[:, None], d["bones"].astype(int)), d["shares"] / 255.0)
         # points between the corners too, or thin people slip between them
-        e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0); p2 = np.concatenate([p, p[e].mean(1), p[f].mean(1)]); n2 = r.unit(np.concatenate([n, n[e].sum(1), n[f].sum(1)])); w2 = np.concatenate([w, w[e].mean(1), w[f].mean(1)]); P.append(p2); M.append(n2); K.append(w2.argmax(1))
+        e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0); p2 = np.concatenate([p, p[e].mean(1), p[f].mean(1)]); n2 = r.unit(np.concatenate([n, n[e].sum(1), n[f].sum(1)])); w2 = np.concatenate([w, w[e].mean(1), w[f].mean(1)]); keep = p2[:, 1] > (J[I["thigh_l"]][1] + .03 if sits and h.get("slot") == "top" else -1); P.append(p2[keep]); M.append(n2[keep]); K.append(w2.argmax(1)[keep])
     hd = face & np.isin(top, [I["head"], I["neck"]]); P.append(B[hd]); M.append(Ns[hd]); K.append(top[hd]); lg = used & np.isin(top, [I[x + s] for x in ("calf", "foot") for s in ("_l", "_r")]); P.append(B[lg]); M.append(N[lg]); K.append(top[lg])
     P, M, K = np.concatenate(P), np.concatenate(M), np.concatenate(K); ok = np.linalg.norm(M, axis=1) > .5
     # linings and turned hems look inwards: only what looks away from the middle of its limb is a skin
@@ -88,7 +92,7 @@ TRUNK = ["pelvis", "spine_01", "spine_02", "spine_03", "neck", "head", "thigh_l"
 
 def measure(R, pelvis, ref):
     """Depth in metres for each frame: hands, forearms and elbows in the body, arm in arm, leg in leg."""
-    J, skins, arms = dressed(ref); P = r.places(R, J, pelvis); out = {}
+    J, skins, arms = dressed(ref, seated(R)); P = r.places(R, J, pelvis); out = {}
     for c, o in (("l", "r"), ("r", "l")):
         for part in ("hand", "fore", "upper"):
             x = posed(R, P, J, *arms[part + "_" + c]); d, _, who, _ = push(R, P, J, skins, x, TRUNK if part != "upper" else SIDE); out[part + "_" + c] = np.maximum(d - give(part, who) + FREE * .5, 0)
@@ -99,7 +103,7 @@ def measure(R, pelvis, ref):
 
 def leg_in_leg(R, pelvis, ref, way=False):
     """How deep one leg is in the other, below the middle of the thigh; and which way the left one gets out."""
-    J, skins, _ = dressed(ref); P = r.places(R, J, pelvis); best = np.zeros(len(R)); go = np.zeros((len(R), 3))
+    J, skins, _ = dressed(ref, seated(R)); P = r.places(R, J, pelvis); best = np.zeros(len(R)); go = np.zeros((len(R), 3))
     for bone in ("calf_l", "thigh_l"):
         V = skins[bone][0]; low = np.flatnonzero(V[:, 1] < J[I["thigh_l"]][1] - .20 * J[I["pelvis"]][1] / .95); pick = low[np.linspace(0, len(low) - 1, 140).astype(int)]; x = posed(R, P, J, V[pick], np.full(len(pick), I[bone])); d, w, _, _ = push(R, P, J, skins, x, ["calf_r", "thigh_r"], .05, .025); new = d > best; best[new] = d[new]; go[new] = w[new]
     return (best, go) if way else best
@@ -107,7 +111,7 @@ def leg_in_leg(R, pelvis, ref, way=False):
 
 def freed(R, pelvis, ref, rounds=14, keep_hands=False, margin=.004, lift=False):
     """Moves elbows and hands out of the body and out of each other by the shortest way, evenly over time; hands keep the way they point."""
-    J, skins, arms = dressed(ref); R0 = R; P0 = r.places(R0, J, pelvis); n = len(R); W = {c: np.zeros((n, 3)) for c in "lr"}; E = {c: np.zeros((n, 3)) for c in "lr"}
+    J, skins, arms = dressed(ref, seated(R)); R0 = R; P0 = r.places(R0, J, pelvis); n = len(R); W = {c: np.zeros((n, 3)) for c in "lr"}; E = {c: np.zeros((n, 3)) for c in "lr"}
     for turn in range(rounds):
         P = r.places(R, J, pelvis); worst = 0; soft = (6 if lift else 2.2) if turn < rounds - 4 else (3 if lift else 1.2)
         for c, o in (("l", "r"), ("r", "l")):

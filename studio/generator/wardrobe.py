@@ -295,7 +295,7 @@ def jacket_base(name, sex, look, vee, tie_, lap=.085, breast=2, cloth="coat", po
         knot = sw.neck_line(full)[0]; s.p = sw.below(q, s.p, .010); k_ = sw.tie(s_front(full, s), 2, length=vee + .17, start=knot, over=inner.p[inner.p[:, 2] > J["neck"][2]]); r_, c_ = k_.grid.shape[:2]; face_ = k_.p[:r_ * c_]; low_ = face_[:, 1:2] < yb + .140 * S; to_ = np.where(low_, np.minimum(sw.below(q, face_, .014), sw.below(over_, face_, .005)), face_); go_ = (to_ - face_)[:, 2].reshape(r_, c_).min(1); go_ = np.minimum.accumulate(go_); go_ = np.convolve(np.pad(go_, 3, mode="edge"), np.ones(7) / 7, "valid"); d_ = np.zeros((r_ * c_, 3)); d_[:, 2] = np.repeat(go_, c_); k_.p = k_.p + sw.layers(d_, k_.grid); k_.firm = near_neck; end = k_.p[k_.t][:, :, 1].max(1) > J["neck"][1] - (vee + .100) * S; k_.t, k_.lab = k_.t[end], k_.lab[end]; parts.append(k_)  # what the buttoned front covers is not there
     shirt_.p = sw.behind_(q, shirt_, .010, 3); shirt_.p = sw.behind_(over_, shirt_, .010, 3)
     if not tie_ and look["tint2"] != look["tint3"] or name == "blazer_fitted":  # a shirt without a tie shows its front
-        s.p = shirt_.p; front_ = s_front(full, s); low_ = J["neck"][1] - (vee + .02) * S; parts += [sw.placket(front_, low_), sw.buttons(front_, np.arange(J["neck"][1] - .055 * S, low_, -.075 * S), 0, .0055, 1)]
+        s.p = shirt_.p; high_ = sw.neck_line(full)[0][1]; front_ = s_front(full, s); low_ = J["neck"][1] - (vee + .02) * S; parts += [sw.placket(front_, low_, high=high_ - .002), sw.buttons(front_, np.arange(high_ - .045 * S, low_, -.070 * S), 0, .0055, 1)]
     if name != "coat":
         parts += sw.cuffs(q)
     return finished(name, q, "top", look, parts=parts, target=6200, target_parts=5600)

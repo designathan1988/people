@@ -295,7 +295,7 @@ def tongue(st, f, fr):
     for i in range(m):
         q, n = f.skin.on(p); u = np.linspace(-1, 1, 7); t = np.float64(i / (m - 1)); half = w0 * (.94 + .10 * t) * (1 - ((t - .70) / .30).clip(0) ** 3 * .42); r, nr = f.skin.on(q + f.ax * (u * half)[:, None]); rows.append(r + nr * (st.gap * .55 + .0012 + .0010 * k * step(.45, .8, t))); ways.append(nr)
         w = unit(up - n * (up @ n)); way = unit(way * .55 + w * .45); p = q + way * long / (m - 1)
-    a, n = np.stack(rows), np.stack(ways); back = (a - n * .0042 * k)[::-1][:4]; edge = a[-1:] * .5 + back[:1] * .5 + way * .0014 * k; return ("tongue", np.concatenate([a, edge, back]), np.concatenate([n, way[None, None] + 0 * edge, -n[::-1][:4]]))
+    a, n = np.stack(rows), np.stack(ways); back = (a - n * .0021 * k)[::-1][:4]; edge = a[-1:] * .5 + back[:1] * .5 + way * .0014 * k; return ("tongue", np.concatenate([a, edge, back]), np.concatenate([n, way[None, None] + 0 * edge, -n[::-1][:4]]))
 
 
 def sock(st, f, x, kind):

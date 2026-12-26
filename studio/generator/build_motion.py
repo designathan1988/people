@@ -9,6 +9,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.ndimage import minimum_filter1d
 
 import acting
 import calm
@@ -60,13 +61,13 @@ BOOK = {
 
 def laps(R, hip, who, w=None):
     """Hands of who sits, by the share w of every frame: a man's lie on his thighs, a woman's one on the other in her lap, above a skirt too."""
-    ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); skins = touch.dressed(ref)[1]; w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
+    ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); skins = touch.dressed(ref, True)[1]; w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
     for c, sg in (("l", 1), ("r", -1)):
         hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; V = skins["thigh_" + c][0]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
         steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); fold = lady and steep < .55; first = (.47 if c == "l" else .53) if fold else (.60 if c == "l" else .67)
         for f in np.linspace(first, .16, 24):
-            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .022]) if not fold else np.array([sg * .058, at[1], top + .060 + (.026 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]
-            if np.linalg.norm(want - P[:, sh], axis=1)[on].max() < reach * .90:
+            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .022]) if not fold else np.array([sg * .058, at[1], top + .044 + (.026 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]
+            if np.linalg.norm(want - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
         way = r.unit(kn - th); go = np.array([-sg * .60, 0, .02]) + way * .80 if fold else way - np.array([sg * (.22 + .10 * steep), 0, .06]); along = r.unit(np.einsum("tij,j->ti", Rt, r.unit(go))); down = np.einsum("tij,j->ti", Rt, np.array([sg * .18 * (not fold), 0, -1.0])); a0, n0, _ = palm(J, c); y = r.unit(down - along * (down * along).sum(1, keepdims=True)); turn = np.stack([along, y, np.cross(along, y)], 2) @ np.stack([a0, n0, np.cross(a0, n0)], 1).T
         pole = (P[:, sh] + want) / 2 + np.array([sg * (.16 if fold else .10), -.10, -.12]); old = R[:, [hand] + fingers_of(c)]; R = r.two_bones(R, J, hip, sh, el, hand, P[:, hand] * (1 - W) + want * W, P[:, el] * (1 - W) + pole * W); R[:, hand] = acting.slerp(old[:, 0], turn, W); rests = hands.resting(J, c, hands.LAID)
@@ -185,6 +186,26 @@ def at_ease(R, hip, who, lower=3.0, walks=False):
     return R
 
 
+def hung(R, hip, who, walks=False):
+    """The hand of an arm that hangs is two or three centimetres from the thigh, and the whole arm brings it there: a forearm that stands off by itself seems to carry a bucket."""
+    ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); _, skins, arms = touch.dressed(ref, touch.seated(R)); front = r.unit(r.smooth(R[:, I["pelvis"], :, 2] * [1, 0, 1], 4)); left = np.cross([0, 1.0, 0], front)
+    for c, sg in (("l", 1), ("r", -1)):
+        sh, el, wr = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); u, f = r.unit(el - sh), r.unit(wr - el); A, B = np.linalg.norm(J[I["forearm_" + c]] - J[I["upperarm_" + c]]), np.linalg.norm(J[I["hand_" + c]] - J[I["forearm_" + c]]); k = footing.ramp(-u[:, 1], .80, .93) * footing.ramp(-f[:, 1], .80, .93)
+        if k.max() < .3:
+            continue
+        a0, n0, _ = palm(J, c); tip = r.unit(P[:, I["middle_03_" + c]] - P[:, I["middle_02_" + c]]); H = R[:, I["hand_" + c]]
+        if np.degrees(np.median(np.arctan2((tip * (H @ n0)).sum(1), (tip * (H @ a0)).sum(1))[k > .29])) > 90:  # it carries something
+            continue
+        x = touch.posed(R, P, J, *arms["hand_" + c]); gap = np.full(len(R), 9.0)
+        for name in ("thigh_" + c, "pelvis"):
+            V, N, tree = skins[name]; b = I[name]; y = np.einsum("tij,tpi->tpj", R[:, b], x - P[:, b][:, None]) + J[b]; d, i = tree.query(y.reshape(-1, 3)); d = d * np.sign(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1)); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
+        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .022, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
+        for _ in range(4):
+            a2 -= (A * np.sin(a2) + B * np.sin(a2 + lean) - want) / (A * np.cos(a2) + B * np.cos(a2 + lean))
+        a2 = np.maximum(a2, np.minimum(a, np.radians(3))); k = r.smooth(k, 2); R[:, I["upperarm_" + c]] = around(front, (a2 - a) * k * sg) @ R[:, I["upperarm_" + c]]; low = [I["forearm_" + c], I["hand_" + c]] + fingers_of(c); R[:, low] = around(front, (a2 + lean - b) * k * sg)[:, None] @ R[:, low]
+    return R
+
+
 def bent(R, hip, who, c):
     """An arm that rises or sinks does it with the elbow bent: stretched out flat it would salute."""
     J = r.joints(BODY[who]); P = r.places(R, J, hip); a, e, h = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); full = np.linalg.norm(e - a, axis=1) + np.linalg.norm(h - e, axis=1); v = h - a; far = np.linalg.norm(v, axis=1); y = v[:, 1] / far; k = np.clip((far / full - .74) / .16, 0, 1) * np.clip((y + .80) / .35, 0, 1) * np.clip((.95 - y) / .35, 0, 1); k = r.smooth(k, 2)[:, None]
@@ -291,7 +312,7 @@ def make(who, clip):
     elif clip not in ("sitIdle", "eatIdle"):
         R = at_ease(R, p, who, walks=walks)
     R = r.globals_(square(r.locals_(R), p, who)); P = r.places(R, J, p); busy = .95 * np.clip((P[:, I["hand_r"], 1] - P[:, I["forearm_r"], 1]) / (.10 * size) + 1, 0, 1)  # the right hand holds something as long as it is up
-    if sex == "woman" and clip in SITS[:3]:  # seated, the hands come to the lap
+    if clip in SITS[:3]:  # seated, the hands come to the lap
         w = np.clip((p[:, 1].min() + .085 * size - p[:, 1]) / (.07 * size), 0, 1); lean = np.degrees(np.arccos(np.clip(R[:, I["spine_03"], 1, 1], -1, 1))); w = w * np.clip((lean[0] + 22 - lean) / 14, 0, 1) if clip == "standUp" else w; R = laps(R, p, who, r.smooth(w * w * (3 - 2 * w), 0 if loops else 5))
     if spec.get("bend"):
         R = bent(R, p, who, spec["bend"])
@@ -305,7 +326,9 @@ def make(who, clip):
         f = R[:, I["pelvis"]] @ np.array([0, 0, 1.0]); h = R[:, I["head"]] @ np.array([0, 0, 1.0]); away = r.smooth(np.abs(np.arctan2(h[:, 0], h[:, 2]) - np.arctan2(f[:, 0], f[:, 2])), 8); at = [time[a + int(np.argmin(away[a:b]))] for a, b in ((int(len(R) * .14), int(len(R) * .36)), (int(len(R) * .55), int(len(R) * .80)))]; R = hands.bites(R, J, p, "r", time, at)  # when the head looks at the plate
     if clip == "dance" and sex == "woman":
         R = hands.akimbo(R, J, p, "l")
-    R = hands.able(free_on(hands.able(R, J), p, who, sex == "woman" and clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
+    R = hands.able(free_on(hands.able(R, J), p, who, clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
+    if not runs and clip not in ("sitIdle", "eatIdle"):
+        R = hung(R, p, who, walks)
     return finished(R, p, time, loops, J)
 
 

@@ -287,6 +287,10 @@ def hood(q, zone=0):
         fold = sum(np.sin((a * (2.0 + .7 * j) + u * (1.2 - j) + ph[j]) * 6.28) * w for j, w in enumerate((.0042, .0034, .0024))) * (.30 + .95 * back) * ends * step(0, .3, a) * step(1.02, .75, a); rows.append(y + out * (fold * S)[:, None])
     p = np.stack(rows); r = len(rows); cross = step(.10, .0, f) * np.where(u < .5, -1.0, 1.0) * S; p[:, :, 0] += .016 * cross * step(0, 3, np.arange(r))[:, None]; p[:, :, 2] += np.where(u < .5, .0045, 0) * step(.10, .0, f) * step(0, 3, np.arange(r))[:, None]  # one side lies over the other at the throat
     p[4:] = smooth_above(q, p[4:], .0035)
+    # the border lies down on the shoulders and the back, and draws what is above it after it
+    from scipy.ndimage import gaussian_filter1d
+    qp, nn = outer(q); d, i = cKDTree(qp).query(p[-1], k=12); w = 1 / (d + 4e-3) ** 2; w /= w.sum(1, keepdims=True); m = unit((nn[i] * w[..., None]).sum(1)); g = np.maximum(((p[-1] - (qp[i] * w[..., None]).sum(1)) * m).sum(1) - .0045, 0); down = gaussian_filter1d(m * g[:, None], 2.5, axis=0, mode="nearest"); p -= down[None] * (step(.25, 1.0, np.linspace(0, 1, r)) ** .8)[:, None, None]
+    p[4:] = smooth_above(q, p[4:], .0035)
     T0 = grid_faces(r, n)[:, ::-1]
     P, T = thick(p.reshape(-1, 3), T0, r, n, .003)
     return Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p))
@@ -318,7 +322,7 @@ def tie(q, zone=2, length=.40, width=.036, start=None, over=None):
     top = (x[0] if start is None else start) + np.array([0, .024 * S, .006])
     m = (q.p[:, 2] > q.d.J["spine_02"][2]); tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]; u = np.linspace(-1, 1, 13); knot = .037
     # how far down, half the breadth, how high the middle and the borders stand above the cloth
-    prof = [(-.002, .0190, .002, .0), (.001, .0200, .0085, .003), (.006, .0202, .0118, .005), (.014, .0190, .0130, .0055), (.022, .0168, .0128, .0055), (.029, .0145, .0118, .005), (.034, .0132, .0098, .004), (knot, .0126, .0066, .002), (knot + .0006, .0112, .0030, .001), (.041, .0118, .0036, .0016), (.048, .0136, .0046, .0024), (.058, .0160, .0052, .0026)]
+    prof = [(-.002, .0160, -.0060, -.0070), (.0, .0184, .0030, -.0010), (.002, .0196, .0088, .003), (.006, .0202, .0118, .005), (.014, .0190, .0130, .0055), (.022, .0168, .0128, .0055), (.029, .0145, .0118, .005), (.034, .0132, .0098, .004), (knot, .0126, .0066, .002), (knot + .0006, .0112, .0030, .001), (.041, .0118, .0036, .0016), (.048, .0136, .0046, .0024), (.058, .0160, .0052, .0026)]
     ds = np.arange(.070, length, .014); prof = np.concatenate([prof, np.stack([ds, np.interp(ds, [.058, .12, .22, length], [.0160, .0205, .027, width]), 0 * ds + .0050, 0 * ds + .0026], 1)]); far = []
     for d, w, _, _ in prof:  # what lies highest under it
         y = top[1] - max(d, 0) * S; r = []
@@ -347,13 +351,13 @@ def zipper(q, low, zone=1):
 
 def placket(q, low, zone=1, half=.015, lift=.0018, metal=0.0, high=None):
     """The buttoned strip down a shirt's front, from the neck to `low`: one more layer of cloth with an edge that shows."""
-    x = neck_line(q, 0, 64)[0]; x = x if high is None else np.array([x[0], high, x[2]]); m = q.p[:, 2] > q.d.J["spine_02"][2]; tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]; ys = np.arange(x[1] - .002, low, -.010); u = np.linspace(-1, 1, 5); z = np.array([[qp[tree.query([v * half, y], k=4)[1]][:, 2].max() for v in u] for y in ys])
+    high = neck_line(q, 0, 64)[0][1] - .002 if high is None else high; m = q.p[:, 2] > q.d.J["spine_02"][2]; tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]; ys = np.arange(high, low, -.010); u = np.linspace(-1, 1, 5); z = np.array([[qp[tree.query([v * half, y], k=4)[1]][:, 2].max() for v in u] for y in ys])
     for _ in range(2):
         z[1:-1] = np.maximum(z[1:-1], .25 * z[:-2] + .5 * z[1:-1] + .25 * z[2:])
     p = np.stack([np.broadcast_to(u * half, z.shape), np.broadcast_to(ys[:, None], z.shape), z + lift], 2); r, c = z.shape; T0 = grid_faces(r, c)[:, ::-1]; T0 = T0 if normals(p.reshape(-1, 3), T0)[:, 2].mean() > 0 else T0[:, ::-1]; P, T = thick(p.reshape(-1, 3), T0, r, c, .0016, True); a = Part(P, T, zone, metal, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.hold = held(p); return a
 
 
-def cuffs(q, show=.012, zone=1, deep=.035):
+def cuffs(q, show=.012, zone=1, deep=.016):
     """The shirt's cuffs, which show a finger's breadth below the sleeves of a jacket."""
     out = []; S = q.d.S
     for s in "lr":
@@ -363,7 +367,7 @@ def cuffs(q, show=.012, zone=1, deep=.035):
         x = q.p[max(ls, key=lambda l: ((q.p[l] - H) @ way).mean())]; c = x.mean(0); at = ((x - c) @ way).max(); side = unit(np.cross(way, [0, 0, 1.0])); up = np.cross(side, way); v = x - c; g = np.arctan2(v @ up, v @ side); r = np.linalg.norm(v - (v @ way)[:, None] * way, axis=1); a = np.linspace(-np.pi, np.pi, 25)[:-1]; o = np.argsort(g); r = np.interp(a, np.r_[g[o] - 2 * np.pi, g[o], g[o] + 2 * np.pi], np.tile(r[o], 3))
         for _ in range(6):
             r = .25 * np.roll(r, 1) + .5 * r + .25 * np.roll(r, -1)
-        r = np.minimum(r, r.mean() * 1.08) - .0035; ring = (np.cos(a)[:, None] * side + np.sin(a)[:, None] * up) * r[:, None]; rows = np.array([-deep, -.6 * deep, -.2 * deep, .3 * show, .75 * show, show]) * S; p = np.stack([c + way * (at + k) + ring for k in rows]); h, away = q.d.off(p.reshape(-1, 3)); p += (away * np.maximum(.004 - h, 0)[:, None]).reshape(p.shape); p = np.concatenate([p, p[:, :1]], 1); n, m = p.shape[:2]; T0 = grid_faces(n, m); T0 = T0 if ((p.reshape(-1, 3) - c) * normals(p.reshape(-1, 3), T0)).sum(1).mean() > 0 else T0[:, ::-1]
+        r = np.minimum(r, r.mean() * 1.08) - .0035; ring = (np.cos(a)[:, None] * side + np.sin(a)[:, None] * up) * r[:, None]; rows = np.array([-deep, -.6 * deep, -.2 * deep, .3 * show, .75 * show, show]) * S; p = np.stack([c + way * (at + k) + ring * (.94 if k < 0 else 1) for k in rows]); h, away = q.d.off(p.reshape(-1, 3)); p += (away * np.maximum(.004 - h, 0)[:, None]).reshape(p.shape); p = np.concatenate([p, p[:, :1]], 1); n, m = p.shape[:2]; T0 = grid_faces(n, m); T0 = T0 if ((p.reshape(-1, 3) - c) * normals(p.reshape(-1, 3), T0)).sum(1).mean() > 0 else T0[:, ::-1]
         P, T = thick(p.reshape(-1, 3), T0, n, m, .0022, True); b = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); b.hold = held(p); out.append(b)
     return out
 
