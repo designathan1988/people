@@ -1,0 +1,1361 @@
+{
+ "version": 1,
+ "levels": {
+  "close": 3.2,
+  "near": 9,
+  "medium": 40
+ },
+ "bodies": [
+  {
+   "id": "f_adult_casual",
+   "sex": "f",
+   "age": "adult",
+   "wear": "casual",
+   "height_m": 1.618,
+   "reference_body": 0,
+   "counts": {
+    "close": {
+     "triangles": 64376,
+     "points": 46772,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 22196,
+     "points": 14654,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5773,
+     "points": 4022,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1394,
+     "points": 1146,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_adult_sport",
+   "sex": "f",
+   "age": "adult",
+   "wear": "sport",
+   "height_m": 1.622,
+   "reference_body": 1,
+   "counts": {
+    "close": {
+     "triangles": 66790,
+     "points": 49254,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 22908,
+     "points": 15119,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5948,
+     "points": 4039,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1458,
+     "points": 1165,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_adult_smart",
+   "sex": "f",
+   "age": "adult",
+   "wear": "smart",
+   "height_m": 1.605,
+   "reference_body": 2,
+   "counts": {
+    "close": {
+     "triangles": 65840,
+     "points": 49511,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 22488,
+     "points": 14895,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5777,
+     "points": 3868,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1375,
+     "points": 1089,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_adult_business",
+   "sex": "f",
+   "age": "adult",
+   "wear": "business",
+   "height_m": 1.622,
+   "reference_body": 3,
+   "counts": {
+    "close": {
+     "triangles": 67258,
+     "points": 48123,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21596,
+     "points": 14736,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5658,
+     "points": 3787,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1328,
+     "points": 1059,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_young_casual",
+   "sex": "f",
+   "age": "young",
+   "wear": "casual",
+   "height_m": 1.505,
+   "reference_body": 4,
+   "counts": {
+    "close": {
+     "triangles": 66488,
+     "points": 52616,
+     "pieces": 11
+    },
+    "near": {
+     "triangles": 21322,
+     "points": 14560,
+     "pieces": 11
+    },
+    "medium": {
+     "triangles": 5729,
+     "points": 3957,
+     "pieces": 6
+    },
+    "far": {
+     "triangles": 1402,
+     "points": 1165,
+     "pieces": 6
+    }
+   }
+  },
+  {
+   "id": "f_elder_casual",
+   "sex": "f",
+   "age": "elder",
+   "wear": "casual",
+   "height_m": 1.614,
+   "reference_body": 5,
+   "counts": {
+    "close": {
+     "triangles": 58848,
+     "points": 41803,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21310,
+     "points": 13873,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5673,
+     "points": 3758,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1339,
+     "points": 1054,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_child_casual",
+   "sex": "f",
+   "age": "child",
+   "wear": "casual",
+   "height_m": 1.375,
+   "reference_body": 6,
+   "counts": {
+    "close": {
+     "triangles": 60919,
+     "points": 43898,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 20849,
+     "points": 13811,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5310,
+     "points": 3712,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1310,
+     "points": 1110,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "f_child_sport",
+   "sex": "f",
+   "age": "child",
+   "wear": "sport",
+   "height_m": 1.327,
+   "reference_body": 7,
+   "counts": {
+    "close": {
+     "triangles": 61548,
+     "points": 42964,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21884,
+     "points": 14360,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5762,
+     "points": 4000,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1387,
+     "points": 1139,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_adult_casual",
+   "sex": "m",
+   "age": "adult",
+   "wear": "casual",
+   "height_m": 1.757,
+   "reference_body": 8,
+   "counts": {
+    "close": {
+     "triangles": 65892,
+     "points": 49704,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 22019,
+     "points": 14785,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5749,
+     "points": 3952,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1371,
+     "points": 1129,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_adult_sport",
+   "sex": "m",
+   "age": "adult",
+   "wear": "sport",
+   "height_m": 1.76,
+   "reference_body": 9,
+   "counts": {
+    "close": {
+     "triangles": 66825,
+     "points": 51820,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21972,
+     "points": 14919,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5678,
+     "points": 3947,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1394,
+     "points": 1154,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_adult_smart",
+   "sex": "m",
+   "age": "adult",
+   "wear": "smart",
+   "height_m": 1.741,
+   "reference_body": 10,
+   "counts": {
+    "close": {
+     "triangles": 66741,
+     "points": 50889,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21575,
+     "points": 14658,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5630,
+     "points": 3712,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1337,
+     "points": 1046,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_adult_business",
+   "sex": "m",
+   "age": "adult",
+   "wear": "business",
+   "height_m": 1.738,
+   "reference_body": 11,
+   "counts": {
+    "close": {
+     "triangles": 73537,
+     "points": 57242,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21628,
+     "points": 15477,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5628,
+     "points": 3892,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1336,
+     "points": 1098,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_young_casual",
+   "sex": "m",
+   "age": "young",
+   "wear": "casual",
+   "height_m": 1.628,
+   "reference_body": 12,
+   "counts": {
+    "close": {
+     "triangles": 65578,
+     "points": 49719,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 20576,
+     "points": 14042,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5492,
+     "points": 3826,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1316,
+     "points": 1114,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_elder_casual",
+   "sex": "m",
+   "age": "elder",
+   "wear": "casual",
+   "height_m": 1.727,
+   "reference_body": 13,
+   "counts": {
+    "close": {
+     "triangles": 62072,
+     "points": 42633,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21565,
+     "points": 14093,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5765,
+     "points": 3793,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1377,
+     "points": 1084,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_child_casual",
+   "sex": "m",
+   "age": "child",
+   "wear": "casual",
+   "height_m": 1.441,
+   "reference_body": 14,
+   "counts": {
+    "close": {
+     "triangles": 61916,
+     "points": 44047,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21656,
+     "points": 14300,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5676,
+     "points": 3916,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1400,
+     "points": 1142,
+     "pieces": 7
+    }
+   }
+  },
+  {
+   "id": "m_child_sport",
+   "sex": "m",
+   "age": "child",
+   "wear": "sport",
+   "height_m": 1.402,
+   "reference_body": 15,
+   "counts": {
+    "close": {
+     "triangles": 62663,
+     "points": 44740,
+     "pieces": 12
+    },
+    "near": {
+     "triangles": 21967,
+     "points": 14483,
+     "pieces": 12
+    },
+    "medium": {
+     "triangles": 5781,
+     "points": 3983,
+     "pieces": 7
+    },
+    "far": {
+     "triangles": 1408,
+     "points": 1162,
+     "pieces": 7
+    }
+   }
+  }
+ ],
+ "garments": {
+  "blazer": {
+   "slot": "top",
+   "name": "Paletó com gravata",
+   "colour": "#23283a",
+   "tint2": "#eef0f2",
+   "tint3": "#6b1f2a",
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "blazer_fitted": {
+   "slot": "top",
+   "name": "Blazer feminino",
+   "colour": "#39353a",
+   "tint2": "#f1ece4",
+   "tint3": "#f1ece4",
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "blouse": {
+   "slot": "top",
+   "name": "Blusa",
+   "colour": "#c9a7a0",
+   "tint2": "#c9a7a0",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "satin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "boot": {
+   "slot": "shoes",
+   "name": "Bota",
+   "colour": "#7a5230",
+   "tint2": "#2a211b",
+   "tint3": "#c9a35c",
+   "pattern": "none",
+   "weave": "leather",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "coat": {
+   "slot": "top",
+   "name": "Casaco longo",
+   "colour": "#a98d6a",
+   "tint2": "#2b2a2c",
+   "tint3": "#2b2a2c",
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "denim_jacket": {
+   "slot": "top",
+   "name": "Jaqueta jeans",
+   "colour": "#4a6486",
+   "tint2": "#9a7a4a",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "denim",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "dress_long": {
+   "slot": "full",
+   "name": "Vestido longo",
+   "colour": "#7a2f3f",
+   "tint2": "#7a2f3f",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "satin",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "dress_office": {
+   "slot": "full",
+   "name": "Vestido tubinho",
+   "colour": "#26354f",
+   "tint2": "#26354f",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "dress_summer": {
+   "slot": "full",
+   "name": "Vestido de verão",
+   "colour": "#d9a441",
+   "tint2": "#fff3d6",
+   "tint3": null,
+   "pattern": "flowers",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "flats": {
+   "slot": "shoes",
+   "name": "Sapatilha",
+   "colour": "#8d2f3c",
+   "tint2": "#221a17",
+   "tint3": "#d9bfa3",
+   "pattern": "none",
+   "weave": "leather",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "hightop": {
+   "slot": "shoes",
+   "name": "Tênis cano alto",
+   "colour": "#1f2126",
+   "tint2": "#efece4",
+   "tint3": "#f3f1ea",
+   "pattern": "none",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "hoodie": {
+   "slot": "top",
+   "name": "Moletom com capuz",
+   "colour": "#5c6470",
+   "tint2": "#cfd2d6",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "fleece",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "jeans": {
+   "slot": "bottom",
+   "name": "Jeans reto",
+   "colour": "#41597c",
+   "tint2": "#9a7440",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "denim",
+   "worn": 1,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "jeans_slim": {
+   "slot": "bottom",
+   "name": "Jeans justo",
+   "colour": "#2c3a55",
+   "tint2": "#8a6a3c",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "denim",
+   "worn": 0.7,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "jersey": {
+   "slot": "top",
+   "name": "Camisa esportiva",
+   "colour": "#1f6b45",
+   "tint2": "#e8c53a",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "mesh",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "joggers": {
+   "slot": "bottom",
+   "name": "Calça de moletom",
+   "colour": "#474c55",
+   "tint2": "#d5d7da",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "fleece",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "leggings": {
+   "slot": "bottom",
+   "name": "Legging",
+   "colour": "#1b1c22",
+   "tint2": "#1b1c22",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "mesh",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "loafer": {
+   "slot": "shoes",
+   "name": "Mocassim",
+   "colour": "#6b3f24",
+   "tint2": "#2a1b12",
+   "tint3": "#c9a47a",
+   "pattern": "none",
+   "weave": "leather",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "oxford": {
+   "slot": "shoes",
+   "name": "Sapato social",
+   "colour": "#2a1a12",
+   "tint2": "#17100c",
+   "tint3": "#1b120d",
+   "pattern": "none",
+   "weave": "leather",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "polo": {
+   "slot": "top",
+   "name": "Polo",
+   "colour": "#8c2f39",
+   "tint2": "#e6e0d6",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "pique",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "runner": {
+   "slot": "shoes",
+   "name": "Tênis de corrida",
+   "colour": "#2b4a7e",
+   "tint2": "#f1f0ec",
+   "tint3": "#e7692f",
+   "pattern": "none",
+   "weave": "mesh",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "shirt": {
+   "slot": "top",
+   "name": "Camisa social",
+   "colour": "#dfe5ee",
+   "tint2": "#f4f2ec",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "shirt_fitted": {
+   "slot": "top",
+   "name": "Camisa feminina",
+   "colour": "#eceae6",
+   "tint2": "#f4f2ec",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "shirt_short": {
+   "slot": "top",
+   "name": "Camisa estampada",
+   "colour": "#26706b",
+   "tint2": "#efe3c4",
+   "tint3": null,
+   "pattern": "leaves",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "shorts": {
+   "slot": "bottom",
+   "name": "Bermuda",
+   "colour": "#8a7a5e",
+   "tint2": "#8a7a5e",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "shorts_sport": {
+   "slot": "bottom",
+   "name": "Calção esportivo",
+   "colour": "#1c2433",
+   "tint2": "#e9e9e6",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "mesh",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "skirt_flared": {
+   "slot": "bottom",
+   "name": "Saia rodada",
+   "colour": "#c27a3e",
+   "tint2": "#f0dfc0",
+   "tint3": null,
+   "pattern": "flowers",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "skirt_midi": {
+   "slot": "bottom",
+   "name": "Saia midi plissada",
+   "colour": "#4f6b5a",
+   "tint2": "#4f6b5a",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "satin",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "skirt_pencil": {
+   "slot": "bottom",
+   "name": "Saia lápis",
+   "colour": "#2b2d36",
+   "tint2": "#2b2d36",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "g"
+   ]
+  },
+  "sneaker": {
+   "slot": "shoes",
+   "name": "Tênis casual",
+   "colour": "#e9e7e1",
+   "tint2": "#f3f1ea",
+   "tint3": "#f6f5f0",
+   "pattern": "none",
+   "weave": "leather",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "sweater": {
+   "slot": "top",
+   "name": "Suéter",
+   "colour": "#a8793e",
+   "tint2": "#a8793e",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "knit",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "tank": {
+   "slot": "top",
+   "name": "Regata",
+   "colour": "#e6e0d6",
+   "tint2": "#e6e0d6",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "knit",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "tee": {
+   "slot": "top",
+   "name": "Camiseta",
+   "colour": "#d9d5cc",
+   "tint2": "#d9d5cc",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "jersey",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "tee_fitted": {
+   "slot": "top",
+   "name": "Baby look",
+   "colour": "#b04a4f",
+   "tint2": "#b04a4f",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "jersey",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "tee_long": {
+   "slot": "top",
+   "name": "Camiseta manga longa",
+   "colour": "#3d4a5c",
+   "tint2": "#3d4a5c",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "jersey",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "tee_wide": {
+   "slot": "top",
+   "name": "Camiseta larga",
+   "colour": "#22242a",
+   "tint2": "#22242a",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "jersey",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "track_jacket": {
+   "slot": "top",
+   "name": "Jaqueta esportiva",
+   "colour": "#1d2b4a",
+   "tint2": "#e9e9e6",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "mesh",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "trousers": {
+   "slot": "bottom",
+   "name": "Calça social",
+   "colour": "#2a2f3d",
+   "tint2": "#2a2f3d",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "wool",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  },
+  "trousers_wide": {
+   "slot": "bottom",
+   "name": "Pantalona",
+   "colour": "#7c6a58",
+   "tint2": "#7c6a58",
+   "tint3": null,
+   "pattern": "none",
+   "weave": "poplin",
+   "worn": null,
+   "fits": [
+    "f",
+    "m",
+    "g",
+    "b"
+   ]
+  }
+ },
+ "haircuts": {
+  "long_straight": {
+   "name": "Longo liso",
+   "volume": true,
+   "partings": true,
+   "side": "long_straight_side",
+   "fringe": "long_straight_fringe"
+  },
+  "long_wavy": {
+   "name": "Longo ondulado",
+   "volume": true,
+   "partings": true,
+   "side": "long_wavy_side",
+   "fringe": "long_wavy_fringe"
+  },
+  "blowout": {
+   "name": "Ondas soltas",
+   "volume": true,
+   "partings": true,
+   "side": "blowout_side",
+   "fringe": "blowout_fringe"
+  },
+  "curly": {
+   "name": "Cacheado longo",
+   "volume": true,
+   "partings": true,
+   "side": "curly_side",
+   "fringe": "curly_fringe"
+  },
+  "shoulder": {
+   "name": "Médio ondulado",
+   "volume": true,
+   "partings": true,
+   "side": "shoulder_side",
+   "fringe": "shoulder_fringe"
+  },
+  "bob": {
+   "name": "Chanel",
+   "volume": true,
+   "partings": true,
+   "side": "bob_side",
+   "fringe": "bob_fringe"
+  },
+  "swept": {
+   "name": "Solto para trás",
+   "volume": true,
+   "partings": true
+  },
+  "bangs": {
+   "name": "Médio com franja reta",
+   "volume": true,
+   "partings": true
+  },
+  "ponytail": {
+   "name": "Rabo de cavalo",
+   "volume": true,
+   "partings": false,
+   "fringe": "ponytail_fringe"
+  },
+  "bun": {
+   "name": "Coque",
+   "volume": true,
+   "partings": false,
+   "fringe": "bun_fringe"
+  },
+  "braids": {
+   "name": "Tranças",
+   "volume": true,
+   "partings": true
+  },
+  "pixie": {
+   "name": "Curtinho repicado",
+   "volume": true,
+   "partings": true
+  },
+  "quiff": {
+   "name": "Topete",
+   "volume": true,
+   "partings": true
+  },
+  "side_part": {
+   "name": "Social de lado",
+   "volume": true,
+   "partings": true
+  },
+  "slick_back": {
+   "name": "Para trás",
+   "volume": true,
+   "partings": true
+  },
+  "curtains": {
+   "name": "Repartido ao meio",
+   "volume": true,
+   "partings": true
+  },
+  "mop": {
+   "name": "Desfiado",
+   "volume": true,
+   "partings": true
+  },
+  "fade": {
+   "name": "Degradê com volume",
+   "volume": true,
+   "partings": true
+  },
+  "buzz": {
+   "name": "Raspado",
+   "volume": true,
+   "partings": true
+  },
+  "afro": {
+   "name": "Black cacheado",
+   "volume": true,
+   "partings": true
+  },
+  "curls": {
+   "name": "Cachos médios",
+   "volume": true,
+   "partings": true
+  },
+  "curly_top": {
+   "name": "Cachos curtos",
+   "volume": true,
+   "partings": true
+  }
+ },
+ "beards": {
+  "moustache": "Bigode",
+  "goatee": "Cavanhaque",
+  "short": "Barba curta",
+  "full": "Barba cheia",
+  "long": "Barba longa"
+ },
+ "faces": [
+  "face_00",
+  "face_01",
+  "face_02",
+  "face_03",
+  "face_04",
+  "face_05",
+  "face_06",
+  "face_07",
+  "face_08",
+  "face_09",
+  "face_10",
+  "face_11",
+  "face_12",
+  "face_13",
+  "face_14",
+  "face_15"
+ ],
+ "crowd_views": {
+  "x": 0,
+  "y": 960,
+  "width": 32,
+  "height": 64,
+  "count": 8,
+  "turn": 45
+ },
+ "licences": [
+  {
+   "what": "Body shape, its targets (age, weight, muscle, origin), hands, feet and body skin layout: MakeHuman hm08 base mesh and the targets shipped with MPFB; reshaped to the game's skeleton",
+   "source": "https://github.com/makehumancommunity/mpfb2 and https://github.com/makehumancommunity/makehuman",
+   "licence": "CC0 1.0",
+   "holder": "MakeHuman Community (Data Collection AB, Joel Palmius, Jonas Hauquier and others)"
+  },
+  {
+   "what": "Face surface, mouth, teeth, eye shape and the 52 expression shapes: ICT-FaceKit light model; bent to the sixteen faces below",
+   "source": "https://github.com/ICT-VGL/ICT-FaceKit",
+   "licence": "MIT",
+   "holder": "USC Institute for Creative Technologies"
+  },
+  {
+   "what": "The sixteen faces, their form and the tint of their skin: people who do not exist, drawn by a trained network (StyleGAN2) and measured from three pictures each. NOT FOR SALE: the network learned from photographs under non-commercial licences; replace before the game is sold",
+   "source": "https://github.com/csbhr/FFHQ-UV and https://github.com/NVlabs/stylegan2-ada-pytorch",
+   "licence": "FFHQ-UV: non-commercial research; StyleGAN2: NVIDIA Source Code License, non-commercial; FFHQ pictures: CC BY-NC-SA 4.0",
+   "holder": "Haoran Bai and others; NVIDIA"
+  },
+  {
+   "what": "Measuring those faces: the head model HIFI3D++ and the network Deep3DFaceRecon; neither is in the delivery, only what was measured with them. NOT FOR SALE",
+   "source": "https://github.com/czh-98/REALY and https://github.com/sicxu/Deep3DFaceRecon_pytorch",
+   "licence": "Non-commercial research (HIFI3D++); MIT (Deep3DFaceRecon)",
+   "holder": "Tencent AI Lab and others; Yu Deng, Sicheng Xu and others"
+  },
+  {
+   "what": "Measures only: the proportions of the bodies were checked against ANSUR II (adults) and Snyder et al. 1977 (children); garments were cut to measures read from makers' specification sheets. No file of theirs is inside",
+   "source": "https://www.openlab.psu.edu/ansur2/ , https://math.nist.gov/~SRessler/anthrokids/ and the sheets named in studio/generator/specs.py",
+   "licence": "public data of the United States government; measures are facts",
+   "holder": "U.S. Army Natick; University of Michigan"
+  },
+  {
+   "what": "Whole performances: the movements talk, listen, argue, angry, laugh and nervous with their faces, and the acted faces of all other movements (library/acting.people). NOT FOR SALE: replace before the game is sold",
+   "source": "https://github.com/PantoMatrix/PantoMatrix and https://huggingface.co/datasets/haiyangliu0/BEAT",
+   "licence": "BEAT dataset, research and non-commercial use",
+   "holder": "Haiyang Liu and others (BEAT, ECCV 2022)"
+  },
+  {
+   "what": "Full recordings behind the other movements, 30 frames a second with fingers: Microsoft Rocketbox",
+   "source": "https://github.com/microsoft/Microsoft-Rocketbox",
+   "licence": "MIT",
+   "holder": "Microsoft Corporation"
+  },
+  {
+   "what": "Skeleton, reference joints and the names of the 61 movements; vehicles and walks as supplied, mended",
+   "source": "reference/ folder supplied with the order",
+   "licence": "Property of the game, supplied by its owner",
+   "holder": "The game's owner"
+  },
+  {
+   "what": "Haircuts afro, curls and curly_top: strands measured on real wigs, laid on these heads. NOT FOR SALE: replace before the game is sold",
+   "source": "https://github.com/facebookresearch/CT2Hair",
+   "licence": "CC BY-NC 4.0, no commercial use",
+   "holder": "Yuefan Shen, Shunsuke Saito and others, Meta"
+  },
+  {
+   "what": "All other loose and short haircuts, their side partings and fringes: strands drawn after real haircuts, laid on these heads. NOT FOR SALE and not to be passed on: research and personal experiments only; replace before the game leaves this house",
+   "source": "http://www-scf.usc.edu/~liwenhu/SHM/database.html (USC-HairSalon)",
+   "licence": "Non-commercial research and evaluation, no redistribution",
+   "holder": "Liwen Hu, Chongyang Ma, Linjie Luo, Hao Li; University of Southern California"
+  },
+  {
+   "what": "Haircut braids: braided strands laid on these heads. Named author and the same licence for what is made from them",
+   "source": "https://download.blender.org/demo/geometry-nodes/hair_nodes-female_hair_styles.blend",
+   "licence": "CC BY-SA",
+   "holder": "Daniel Bystedt, Blender Studio"
+  },
+  {
+   "what": "Pores, fine lines and shine of the face skin, and the iris of the eyes: a free photographed head, bent onto the neutral face; its shape is not used. NOT FOR SALE: replace before the game is sold",
+   "source": "https://www.3dscanstore.com/blog/Free-3D-Head-Model",
+   "licence": "Free for personal use only",
+   "holder": "3D Scan Store"
+  },
+  {
+   "what": "Photographs behind the body skins: aksel_skin and skin_male_african_middleage by Mindfront (pack skins02), and the skins shipped with MakeHuman; toned to each person",
+   "source": "https://static.makehumancommunity.org/assets/assetpacks/skins02.html",
+   "licence": "CC0",
+   "holder": "Mindfront and the MakeHuman community"
+  },
+  {
+   "what": "Weaves of the clothes: scanned cloth and leather from Poly Haven, and Fabric070 from ambientCG for the mesh",
+   "source": "https://polyhaven.com and https://ambientcg.com",
+   "licence": "CC0",
+   "holder": "Poly Haven and ambientCG"
+  },
+  {
+   "what": "How hair moves: written for this delivery after a published method; no code of others is inside",
+   "source": "M. Mueller, T.-Y. Kim, N. Chentanez, Fast Simulation of Inextensible Hair and Fur, 2012: https://matthias-research.github.io/pages/publications/FTLHairFur.pdf",
+   "licence": "Made for the game",
+   "holder": "The game's owner"
+  },
+  {
+   "what": "Body skin layout and garment pictures, the haircuts ponytail, bun and buzz, beards, garments, shoes, shaders, addon and studio",
+   "source": "Made for this delivery by the generators in studio/generator",
+   "licence": "Made for the game, handed over to its owner",
+   "holder": "The game's owner"
+  }
+ ]
+}
