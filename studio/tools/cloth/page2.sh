@@ -1,0 +1,1 @@
+cd /home/user/audit/work_clothes/h; python3 page.py cl_w1_0,1,body,0,.42,0,.30,idle,1 cl_w2_35,2,body,35,.42,0,.30,idle,1 cl_w4_25,4,body,25,.55,0,.05,idle,1 cl_w3_0,3,body,0,.42,0,.30,idle,1 cl_w5_35,5,body,35,.42,0,.30,idle,1 cl_w0_35,0,body,35,.42,0,.30,idle,1

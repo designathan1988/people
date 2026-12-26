@@ -1,0 +1,1 @@
+cd /home/user/audit/work_clothes; export NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1; for n in "$@"; do f=/home/user/audit/made/$n; g=$f; if [ ! -e $f.people ]; then f=/home/user/audit/bako/$n; g=/home/user/audit/keep_clothes/$n; fi; cp $f.people ${g}_fold.png ${g}_info.png new/; done; cd h; python3 fit.py "$@"

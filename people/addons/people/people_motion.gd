@@ -14,8 +14,8 @@ class Clip:
 const BONES: int = 53
 const STOOPS: Array[int] = [41, 42, 5, 6, 26, 11]  # spine_02, spine_03, both clavicles, neck, head
 const STOOP_PARTS: Array[float] = [0.45, 0.55, -1.0, -1.0, 0.3, -1.3]
-const LOFT: Dictionary[String, float] = {"trousers_wide": 0.017, "shorts": 0.012, "shorts_sport": 0.014}  # how much higher hands lie on loose trousers, metres (studio/generator/ways.py)
-const LOFT_WOMEN: Dictionary[String, float] = {"trousers_wide": 0.017, "shorts": 0.012, "shorts_sport": 0.014, "jeans": 0.010, "trousers": 0.010, "joggers": 0.012}  # theirs were laid on slim jeans
+const LOFT: Dictionary[String, float] = {"trousers_wide": 0.017, "shorts": 0.012, "shorts_sport": 0.014, "skirt_midi": 0.045, "skirt_flared": 0.045, "skirt_pencil": 0.045, "dress_summer": 0.045, "dress_long": 0.045, "dress_office": 0.045}  # how much higher hands lie on loose trousers, metres (studio/generator/ways.py)
+const LOFT_WOMEN: Dictionary[String, float] = {"trousers_wide": 0.017, "shorts": 0.012, "shorts_sport": 0.014, "jeans": 0.010, "trousers": 0.010, "joggers": 0.012, "skirt_midi": 0.045, "skirt_flared": 0.045, "skirt_pencil": 0.045, "dress_summer": 0.045, "dress_long": 0.045, "dress_office": 0.045}  # theirs were laid on slim jeans
 
 var rest_height: float
 var _d: PeoplePack

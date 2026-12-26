@@ -84,7 +84,8 @@ func setup(library: PeopleLibrary, appearance_: PersonAppearance) -> void:
 	_neck_tilt = Quaternion(Vector3.BACK, h[6] * 0.022) * Quaternion(Vector3.UP, h[7] * 0.015)
 	_head_tilt = Quaternion(Vector3.BACK, h[6] * 0.030) * Quaternion(Vector3.UP, h[7] * 0.022)
 	var lofts: Dictionary[String, float] = PeopleMotion.LOFT_WOMEN if library.is_woman(appearance.body) and not library.is_child(appearance.body) else PeopleMotion.LOFT
-	_loft = lofts.get(str(appearance.garment("bottom").get("name", "")), 0.0)
+	var below: Dictionary = appearance.garment("full")
+	_loft = lofts.get(str((below if not below.is_empty() else appearance.garment("bottom")).get("name", "")), 0.0)
 	_refresh()
 
 

@@ -16,7 +16,7 @@ SITS = ("sitDown", "sitIdle", "standUp", "chairSit", "carRide", "carRearRide", "
 
 
 # how much higher than on close trousers hands lie on loose ones (metres, on a grown-up); the hands of women were laid on slim jeans, those of the others on straight ones
-LOFT = dict(trousers_wide=.017, shorts=.012, shorts_sport=.014); LOFT_F = dict(LOFT, jeans=.010, trousers=.010, joggers=.012)
+LOFT = dict(trousers_wide=.017, shorts=.012, shorts_sport=.014, skirt_midi=.045, skirt_flared=.045, skirt_pencil=.045, dress_summer=.045, dress_long=.045, dress_office=.045);  LOFT_F = dict(LOFT, jeans=.010, trousers=.010, joggers=.012)
 
 
 def lies(lap, bottom, sex, age, J):
