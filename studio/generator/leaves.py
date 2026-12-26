@@ -123,6 +123,22 @@ def even(a, h, body, fits, use):
     return told
 
 
+def tongue(f):
+    """The tongue of a high shoe lies crumpled in the closed shaft, where nobody sees it, and came through its rim: it goes."""
+    h, a = pack.read(f)
+    if h.get("tongue"):
+        return
+    a = dict(a); b = compose.Body(compose.cast()[WHO["m"]]["appearance"]); P = np.asarray(compose.garment_points(a, h, "m", b.p)); T = a["index"].astype(int); c, _ = pieces(P, T); info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n = len(info); uv = a["uv"] / 65535; zone = info[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)]; gone = np.zeros(len(P), bool)
+    for k in np.unique(c):  # a piece of the shoe's own cloth that lies high and reaches neither toe nor sole
+        v = np.unique(T[c == k])
+        if (c == k).sum() < 400 and np.median(zone[v]) <= 64 and P[v, 1].max() > .13 and P[v, 1].min() > .06:
+            gone[v] = True
+    told = []
+    for k in [k for k in a if k.startswith("index")]:
+        g = gone[a[k].astype(int)].all(1); a[k] = a[k][~g]; told.append(int(g.sum()))
+    h.pop("arrays"); pack.write(f, a, tongue=True, **h); print(h["garment"], "faces of the tongue taken away, by level:", told)
+
+
 def leaves(f):
     h, a = pack.read(f); name = h["garment"]
     if name in JACKETS + ("denim_jacket",) and not h.get("even"):
@@ -150,5 +166,7 @@ def leaves(f):
 
 
 if __name__ == "__main__":
+    for n in ("hightop", "boot"):
+        tongue(os.path.join(paths.PEOPLE, "outfits", n + ".people"))
     for f in [os.path.join(paths.PEOPLE, "outfits", n + ".people") for n in sys.argv[1:]] or sorted(glob.glob(os.path.join(paths.PEOPLE, "outfits", "*.people"))):
         leaves(f)
