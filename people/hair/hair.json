@@ -1,0 +1,126 @@
+{
+ "long_straight": {
+  "name": "Longo liso",
+  "volume": true,
+  "partings": true,
+  "side": "long_straight_side",
+  "fringe": "long_straight_fringe"
+ },
+ "long_wavy": {
+  "name": "Longo ondulado",
+  "volume": true,
+  "partings": true,
+  "side": "long_wavy_side",
+  "fringe": "long_wavy_fringe"
+ },
+ "blowout": {
+  "name": "Ondas soltas",
+  "volume": true,
+  "partings": true,
+  "side": "blowout_side",
+  "fringe": "blowout_fringe"
+ },
+ "curly": {
+  "name": "Cacheado longo",
+  "volume": true,
+  "partings": true,
+  "side": "curly_side",
+  "fringe": "curly_fringe"
+ },
+ "shoulder": {
+  "name": "Médio ondulado",
+  "volume": true,
+  "partings": true,
+  "side": "shoulder_side",
+  "fringe": "shoulder_fringe"
+ },
+ "bob": {
+  "name": "Chanel",
+  "volume": true,
+  "partings": true,
+  "side": "bob_side",
+  "fringe": "bob_fringe"
+ },
+ "swept": {
+  "name": "Solto para trás",
+  "volume": true,
+  "partings": true
+ },
+ "bangs": {
+  "name": "Médio com franja reta",
+  "volume": true,
+  "partings": true
+ },
+ "ponytail": {
+  "name": "Rabo de cavalo",
+  "volume": true,
+  "partings": false,
+  "fringe": "ponytail_fringe"
+ },
+ "bun": {
+  "name": "Coque",
+  "volume": true,
+  "partings": false,
+  "fringe": "bun_fringe"
+ },
+ "braids": {
+  "name": "Tranças",
+  "volume": true,
+  "partings": true
+ },
+ "pixie": {
+  "name": "Curtinho repicado",
+  "volume": true,
+  "partings": true
+ },
+ "quiff": {
+  "name": "Topete",
+  "volume": true,
+  "partings": true
+ },
+ "side_part": {
+  "name": "Social de lado",
+  "volume": true,
+  "partings": true
+ },
+ "slick_back": {
+  "name": "Para trás",
+  "volume": true,
+  "partings": true
+ },
+ "curtains": {
+  "name": "Repartido ao meio",
+  "volume": true,
+  "partings": true
+ },
+ "mop": {
+  "name": "Desfiado",
+  "volume": true,
+  "partings": true
+ },
+ "fade": {
+  "name": "Degradê com volume",
+  "volume": true,
+  "partings": true
+ },
+ "buzz": {
+  "name": "Raspado",
+  "volume": true,
+  "partings": true
+ },
+ "afro": {
+  "name": "Black cacheado",
+  "volume": true,
+  "partings": true
+ },
+ "curls": {
+  "name": "Cachos médios",
+  "volume": true,
+  "partings": true
+ },
+ "curly_top": {
+  "name": "Cachos curtos",
+  "volume": true,
+  "partings": true
+ }
+}
