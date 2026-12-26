@@ -147,7 +147,7 @@ void fragment() {
 	if (is_face && u.y > 0.2) { // light comes through what is thin, the ears; more of it through fair skin
 		vec2 o = (UV2 - 0.5) * 20.0;
 		float thin = smoothstep(7.4, 8.6, abs(o.x)) * (1.0 - smoothstep(4.8, 6.2, o.y)) * smoothstep(-3.2, -1.6, o.y);
-		BACKLIGHT = vec3(0.45, 0.085, 0.04) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
+		BACKLIGHT = vec3(0.13, 0.034, 0.02) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
 	}
 	SSS_STRENGTH = (is_face ? 0.40 : 0.30) * smoothstep(0.1, 0.55, r.z);
 }

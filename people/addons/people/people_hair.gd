@@ -171,7 +171,8 @@ func _share_out() -> void:
 		_strands.multimesh.mesh = _bunch(points)
 		_material.set_shader_parameter("bends", points)
 	var full: float = _all * _share
-	var n: float = minf(full, clampf(_most * pow(0.00031 / _point, 1.0 if not _is_beard else 0.75), _most * 0.07, _most * 2.2) / (2 * points - 2)) * _asked
+	var most: float = _most * (1.0 if _is_beard else lerpf(2.6, 1.0, smoothstep(0.0005, 0.0010, _point)))  # a face that fills the picture has all the hair the page gives it; at arm's length the street's measure holds
+	var n: float = minf(full, clampf(most * pow(0.00031 / _point, 1.0 if not _is_beard else 0.75), _most * 0.07, most * 2.2) / (2 * points - 2)) * _asked
 	var bunches: int = maxi(1, int(n / BUNCH))
 	if _strands.multimesh.visible_instance_count != bunches:
 		_strands.multimesh.visible_instance_count = bunches

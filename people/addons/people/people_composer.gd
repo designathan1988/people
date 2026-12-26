@@ -1182,7 +1182,7 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 		for i: int in p.size():
 			n[i] = n[i].normalized()
 			p[i] += n[i] * 0.016 * smoothstep(neck + 0.01, neck - 0.07, p[i].y)  # it lies on the clothes, not in them
-			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, 0.988)))
+			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, lerpf(0.988, 0.66, smoothstep(neck, _model.joints[11].y + 0.02, p[i].y)))))  # tips are open below the ears only: a hole in the crown would be a dark ring
 			var low: float = smoothstep(neck + 0.02, neck - 0.10, p[i].y) * 0.65
 			bones.append_array([11, 42, 0, 0])
 			weights.append_array([1.0 - low, low, 0.0, 0.0])

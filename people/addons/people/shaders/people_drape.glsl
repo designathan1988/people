@@ -96,7 +96,8 @@ void main() {
 		if (first == 1) { state[i] = state[count + i] = state[count * 2 + i] = vec4(aim, 0.0); return; }
 		vec3 now = state[i].xyz, old = state[count + i].xyz; now = mix(now, (hop * vec4(now, 1.0)).xyz, 0.8); old = mix(old, (hop * vec4(old, 1.0)).xyz, 0.8);
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
-		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055)) * free;
+		float sat = smoothstep(0.85, 0.35, (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5); // on a lap cloth lies by its weight, not as the thigh would carry it
+		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * sat : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * sat)) * free;
 		vec3 gust = air.xyz * kind.w * free * (0.5 + 0.5 * sin(air.w * 2.1 + p.rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + p.rest.y * 13.0)) / 3600.0;
 		vec3 x = now + v + (up - vec3(0.0, 1.0, 0.0)) * lean + gust; x += (aim - x) * pull * pull;
 		state[count + i] = vec4(now, 0.0); state[count * 2 + i] = vec4(x, 0.0); return;

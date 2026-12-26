@@ -1,5 +1,6 @@
 """Data the game's graphics card reads directly: the crowd's movements by bone, and the hair strands' constants.
 Usage: python3 build_crowd.py [motion strands paint]"""
+import glob
 import json
 import os
 
@@ -85,6 +86,17 @@ def strands():
     print(pack.write(os.path.join(compose.LIB, "strands.people"), out, kind="strands", width=1000, many=many) / 1e6, "MB")
 
 
+def same_strands():
+    """Every measured cut holds its strands twice, as the page reads them and as the game does. Comb.py and sleek.py change the first; here the second is made from it, so both draw the same hair."""
+    for f in sorted(glob.glob(os.path.join(paths.PEOPLE, "hair", "*.people"))):
+        h, a = pack.read(f)
+        if "strands_game" not in a:
+            continue
+        t = pack_strands(a["strand_guide"], a["strand_share"] / 65535, a["strand_normal"] / 127, a["strand_seed"] / 255, a["big_seed"] / 255)
+        if not np.array_equal(t, a["strands_game"]):
+            off = (t != a["strands_game"]).any(1).sum(); h.pop("arrays"); a = dict(a, strands_game=t); pack.write(f + ".new", a, **h); os.replace(f + ".new", f); print(os.path.basename(f), "brought up to date,", off, "of", len(t))
+
+
 def paint():
     """Small copies of the pictures, from which the game paints a whole person's own small picture (people_paint.gd)."""
     small = lambda name, w, h: np.round(picture_of(name, (w, h)) * 255).astype("u1"); out = {}
@@ -103,5 +115,5 @@ def paint():
 
 if __name__ == "__main__":
     import sys
-    for k in sys.argv[1:] or ("motion", "strands", "paint"):
+    for k in sys.argv[1:] or ("motion", "strands", "same_strands", "paint"):
         globals()[k]()

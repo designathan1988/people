@@ -224,7 +224,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			sum += of_bone[kept[k]]
 		var q: PackedInt32Array = bones.slice(v * 4, v * 4 + 4)
 		var held: PackedFloat32Array = weights.slice(v * 4, v * 4 + 4)
-		if o.top or name.begins_with("dress"):
+		if o.top:
 			_between(q, held)
 		for k: int in 4:
 			raw[a + 48 + k] = q[k]

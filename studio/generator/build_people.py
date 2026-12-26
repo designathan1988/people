@@ -173,6 +173,7 @@ def cards(b, level):
         return None
     d = read("hair/" + hair_file(k))[1]; P = warp(b, d, d["hull_%d" % level].astype(float), "hull_tie_%d" % level, "hull_share_%d" % level); t = d["hull_index_%d" % level].astype(int); uv = d["hull_uv_%d" % level].astype(float); uv = np.stack([uv[:, 0], 1 - np.minimum(uv[:, 1] / min(1, k["length"]), .999)], 1)
     t = t[(uv[:, 1][t] > .03).any(1)] if k["length"] < .97 else t; uv[:, 1] = np.maximum(uv[:, 1], .012)  # what is cut off is not there
+    neck, ears = b.joints[26, 1], b.joints[11, 1] + .02; h = np.clip((P[:, 1] - neck) / (ears - neck), 0, 1); uv[:, 1] = np.maximum(uv[:, 1], .012 + .328 * h * h * (3 - 2 * h))  # tips are open below the ears only: a hole in the crown would be a dark ring
     if k["part"] == "right":
         P, t = P * [-1, 1, 1], t[:, [0, 2, 1]]
     N = compose.gather(P, t, len(P)); P = P + N * (.016 * step(b.joints[26, 1] + .01, b.joints[26, 1] - .07, P[:, 1]))[:, None]  # it lies on the clothes, not in them

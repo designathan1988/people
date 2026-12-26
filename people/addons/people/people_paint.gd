@@ -175,7 +175,7 @@ func _lock(out: Image, rect: Rect2i) -> void:
 	dice.seed = 4
 	for y: int in h:
 		for x: int in w:
-			var c: Color = root.lerp(tip, float(y) / h).linear_to_srgb()
+			var c: Color = root.lerp(tip, float(y) / h).lerp(Color(0.24, 0.234, 0.224), clampf(grey * 1.4, 0.0, 1.0)).linear_to_srgb()  # what lies under white hair is not black
 			out.set_pixel(rect.position.x + x, rect.position.y + y, Color(c.r, c.g, c.b, 1.0 if y < h * 0.70 else 0.0))
 	for s: int in 110:
 		var x0: float = w * (0.5 + 0.43 * clampf(dice.randfn(0.0, 0.55), -1.0, 1.0))
