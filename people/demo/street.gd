@@ -67,6 +67,9 @@ func _light() -> void:
 	sun.light_color = Color(1.0, 0.93, 0.83)
 	sun.light_energy = 1.9
 	sun.shadow_enabled = true
+	sun.shadow_blur = 0.5  # more of it also widens the gap that Godot leaves round what casts a shadow, and hair loses its own on the forehead
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 45.0
 	sun.directional_shadow_split_1 = 0.07

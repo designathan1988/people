@@ -91,7 +91,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 		_material.set_shader_parameter("head_box", _data.solid.head_box)
 		_material.set_shader_parameter("worn_box", _data.solid.body_box)
 	_shadow_material = _material.duplicate()
-	_shadow_material.set_shader_parameter("width", 0.00050 if is_beard else 0.00042)
+	_shadow_material.set_shader_parameter("width", 0.00050 if is_beard else 0.0010)
 	_width = 0.000092 if is_beard else 0.000105 * str(style["width"]).to_float()
 	_shadow_material.set_shader_parameter("least", 0.5)
 	_strands = _bundle(_points, _all, _material, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
