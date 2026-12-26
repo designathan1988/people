@@ -504,6 +504,7 @@
    "sex": "f",
    "age": "adult",
    "wear": "casual",
+   "makeup": true,
    "fit": "f"
   },
   {
@@ -511,6 +512,7 @@
    "sex": "f",
    "age": "adult",
    "wear": "sport",
+   "makeup": true,
    "fit": "f"
   },
   {
@@ -518,6 +520,7 @@
    "sex": "f",
    "age": "adult",
    "wear": "smart",
+   "makeup": true,
    "fit": "f"
   },
   {
@@ -525,6 +528,7 @@
    "sex": "f",
    "age": "adult",
    "wear": "business",
+   "makeup": true,
    "fit": "f"
   },
   {
@@ -532,6 +536,7 @@
    "sex": "f",
    "age": "young",
    "wear": "casual",
+   "makeup": false,
    "fit": "f"
   },
   {
@@ -539,6 +544,7 @@
    "sex": "f",
    "age": "elder",
    "wear": "casual",
+   "makeup": true,
    "fit": "f"
   },
   {
@@ -546,6 +552,7 @@
    "sex": "f",
    "age": "child",
    "wear": "casual",
+   "makeup": false,
    "fit": "g"
   },
   {
@@ -553,6 +560,7 @@
    "sex": "f",
    "age": "child",
    "wear": "sport",
+   "makeup": false,
    "fit": "g"
   },
   {
@@ -560,6 +568,7 @@
    "sex": "m",
    "age": "adult",
    "wear": "casual",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -567,6 +576,7 @@
    "sex": "m",
    "age": "adult",
    "wear": "sport",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -574,6 +584,7 @@
    "sex": "m",
    "age": "adult",
    "wear": "smart",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -581,6 +592,7 @@
    "sex": "m",
    "age": "adult",
    "wear": "business",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -588,6 +600,7 @@
    "sex": "m",
    "age": "young",
    "wear": "casual",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -595,6 +608,7 @@
    "sex": "m",
    "age": "elder",
    "wear": "casual",
+   "makeup": false,
    "fit": "m"
   },
   {
@@ -602,6 +616,7 @@
    "sex": "m",
    "age": "child",
    "wear": "casual",
+   "makeup": false,
    "fit": "b"
   },
   {
@@ -609,6 +624,7 @@
    "sex": "m",
    "age": "child",
    "wear": "sport",
+   "makeup": false,
    "fit": "b"
   }
  ]

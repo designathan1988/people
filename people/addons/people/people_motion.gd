@@ -12,6 +12,8 @@ class Clip:
 
 
 const BONES: int = 53
+const STOOPS: Array[int] = [41, 42, 5, 6, 26, 11]  # spine_02, spine_03, both clavicles, neck, head
+const STOOP_PARTS: Array[float] = [0.45, 0.55, -1.0, -1.0, 0.3, -1.3]
 
 var rest_height: float
 var _d: PeoplePack
@@ -72,3 +74,34 @@ func sample(name: StringName, seconds: float, turns: Array[Quaternion]) -> Vecto
 	for b: int in BONES:
 		turns[b] = c.turns[i * BONES + b].slerp(c.turns[j * BONES + b], k)
 	return c.hips[i].lerp(c.hips[j], k)
+
+
+## What a body adds to every movement (studio/generator/ways.py, the same in the page's person.js): fuller people let their arms hang farther out, as long as they do hang;
+## old people stoop, their knees a little bent. Changes `turns` and gives back where the hips are. `joints` are the body's own, `arms` and `stoop` degrees.
+func lived(name: StringName, turns: Array[Quaternion], hip: Vector3, joints: PackedVector3Array, arms: float, stoop: float) -> Vector3:
+	if arms != 0.0:
+		for side: int in 2:
+			var up: int = 51 + side
+			var fore: int = 18 + side
+			var hand: int = 9 + side
+			var u: Quaternion = turns[up]
+			var hangs: float = smoothstep(0.75, 0.93, -(u * (joints[fore] - joints[up]).normalized()).y) * smoothstep(0.55, 0.85, -((u * turns[fore]) * (joints[hand] - joints[fore]).normalized()).y)
+			var a: float = deg_to_rad(arms) * hangs * (1.0 if side == 0 else -1.0)
+			turns[fore] = u.inverse() * Quaternion(Vector3.BACK, -0.5 * a) * u * turns[fore]
+			turns[up] = Quaternion(Vector3.BACK, a) * u
+	var held: String = str(name)
+	if stoop == 0.0 or held.begins_with("car") or held.begins_with("cab") or held.begins_with("moto") or held.begins_with("bike"):
+		return hip
+	for i: int in STOOPS.size():
+		turns[STOOPS[i]] = Quaternion(Vector3.RIGHT, deg_to_rad(stoop) * STOOP_PARTS[i]) * turns[STOOPS[i]]
+	var drop: float = 0.0
+	for side: int in 2:
+		var thigh: int = 43 + side
+		var calf: int = 3 + side
+		var foot: int = 7 + side
+		var f: float = deg_to_rad(stoop) * (1.0 - smoothstep(18.0, 48.0, rad_to_deg(2.0 * acos(minf(1.0, absf(turns[calf].w))))))
+		turns[thigh] = Quaternion(Vector3.RIGHT, -f) * turns[thigh]
+		turns[calf] = Quaternion(Vector3.RIGHT, 2.0 * f) * turns[calf]
+		turns[foot] = Quaternion(Vector3.RIGHT, -f) * turns[foot]
+		drop = maxf(drop, (joints[thigh].distance_to(joints[calf]) + joints[calf].distance_to(joints[foot])) * (1.0 - cos(f)))
+	return hip - Vector3(0.0, drop * rest_height / joints[27].y, 0.0)

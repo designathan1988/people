@@ -253,11 +253,6 @@
     },
     "brows": {
      "density": 0.7
-    },
-    "makeup": {
-     "lips": 0.2,
-     "lip_color": "#8a4040",
-     "mascara": 0.4
     }
    }
   },

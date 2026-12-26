@@ -1,5 +1,5 @@
 // One person's geometry: body shape, face, expression and movement. The shape is worked out here; the drawing cards only bend it by the bones.
-import { readPack } from './pack.js'; import { M, slerp, clamp } from './math.js';
+import { readPack } from './pack.js'; import { M, V, slerp, clamp, smooth } from './math.js';
 const LIB = '../people/library/', kept = new Map(), get = url => { if (!kept.has(url)) kept.set(url, readPack(url)); return kept.get(url); };
 
 export class Person {
@@ -116,7 +116,13 @@ export class Person {
   sample(name, seconds) {
     const { m, c } = this.clip(name); let t = c.loops ? ((seconds % c.seconds) + c.seconds) % c.seconds : clamp(seconds, 0, c.seconds), lo = c.start, hi = c.start + c.frames - 1; while (hi - lo > 1) { const q = lo + hi >> 1; if (m.time[q] <= t) lo = q; else hi = q; }
     if (c.frames < 2) hi = lo; const k = hi > lo ? clamp((t - m.time[lo]) / (m.time[hi] - m.time[lo] || 1)) : 0, q = [], r = m.rotation; for (let b = 0; b < 53; b++) { const i = (lo * 53 + b) * 4, j = (hi * 53 + b) * 4; q.push(slerp([r[i] / 32767, r[i + 1] / 32767, r[i + 2] / 32767, r[i + 3] / 32767], [r[j] / 32767, r[j + 1] / 32767, r[j + 2] / 32767, r[j + 3] / 32767], k)); }
-    return { q, hip: [0, 1, 2].map(e => m.pelvis[lo * 3 + e] * (1 - k) + m.pelvis[hi * 3 + e] * k - m.pelvis_rest[e]), rest: m.pelvis_rest[1] };
+    const hip = [0, 1, 2].map(e => m.pelvis[lo * 3 + e] * (1 - k) + m.pelvis[hi * 3 + e] * k - m.pelvis_rest[e]); this.own(name, q, hip, m.pelvis_rest[1]); return { q, hip, rest: m.pelvis_rest[1] };
+  }
+  // What this body adds to every movement (generator/ways.py): fuller people let their arms hang farther out, as long as they do hang; old people stoop, their knees a little bent. The same in people_motion.gd
+  own(name, q, hip, rest) {
+    const { arms = 0, stoop = 0 } = this.shape, J = this.joints; if (!arms && !stoop) return; const at = i => [J[i * 3], J[i * 3 + 1], J[i * 3 + 2]], mul = ([a, b, c, d], [x, y, z, w]) => [d * x + a * w + b * z - c * y, d * y - a * z + b * w + c * x, d * z + a * y - b * x + c * w, d * w - a * x - b * y - c * z], back = ([x, y, z, w]) => [-x, -y, -z, w], about = (e, deg) => { const h = deg * Math.PI / 360, o = [0, 0, 0, Math.cos(h)]; o[e] = Math.sin(h); return o; }, down = (t, a, b) => -mul(mul(t, [...V.unit(V.sub(at(b), at(a))), 0]), back(t))[1], add = (i, deg) => { q[i] = mul(about(0, deg), q[i]); };
+    if (arms) for (const [sg, up, fo, ha] of [[1, 51, 18, 9], [-1, 52, 19, 10]]) { const u = q[up], a = sg * arms * smooth(.75, .93, down(u, up, fo)) * smooth(.55, .85, down(mul(u, q[fo]), fo, ha)); q[fo] = mul(mul(mul(back(u), about(2, -a / 2)), u), q[fo]); q[up] = mul(about(2, a), u); }
+    if (stoop && !/^(car|cab|moto|bike)/.test(name)) { for (const [i, part] of [[41, .45], [42, .55], [5, -1], [6, -1], [26, .3], [11, -1.3]]) add(i, stoop * part); let drop = 0; for (const [th, ca, fo] of [[43, 3, 7], [44, 4, 8]]) { const f = stoop * (1 - smooth(18, 48, 2 * Math.acos(Math.min(1, Math.abs(q[ca][3]))) * 180 / Math.PI)); add(th, -f); add(ca, 2 * f); add(fo, -f); drop = Math.max(drop, (Math.hypot(...V.sub(at(ca), at(th))) + Math.hypot(...V.sub(at(fo), at(ca)))) * (1 - Math.cos(f * Math.PI / 180))); } hip[1] -= drop * rest / J[27 * 3 + 1]; }
   }
   // clip null is the rest pose
   pose(clip, seconds, next, nextSeconds, blend = 0) {

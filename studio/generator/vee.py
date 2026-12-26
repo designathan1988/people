@@ -45,13 +45,26 @@ def hem(name, who, fit, wide=.052, soft=.022):
     if near is None:
         return
     cut = rims(T); k = e[cut]; ends = (sleeve_end | hanging)[k].all(1) & (near.query(P[k].mean(1))[0] < .013) & (np.linalg.norm(uv[k[:, 0]] - uv[k[:, 1]], axis=1) * h["metres"] < .12); way = P[k[:, 1]] - P[k[:, 0]]; way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
-    ends &= np.where(on_arm[k[:, 0]], np.abs((way * (Q - U)[k[:, 0]]).sum(1)) / np.linalg.norm((Q - U)[k[:, 0]], axis=1) < .6, np.abs(way[:, 1]) < (.75 if h["slot"] == "top" else .6)); k = k[ends]
+    ends &= np.where(on_arm[k[:, 0]], np.abs((way * (Q - U)[k[:, 0]]).sum(1)) / np.linalg.norm((Q - U)[k[:, 0]], axis=1) < .6, np.abs(way[:, 1]) < (.75 if h["slot"] == "top" else .6)); turn = uv[k[:, 1]] - uv[k[:, 0]]; turn /= np.maximum(np.linalg.norm(turn, axis=1, keepdims=True), 1e-9)
+    for _ in range(6 if ends.any() else 0):  # small gaps in it: an edge goes on where the next one runs the same way
+        by = np.full((n, 2), 9.0); by[k[ends].ravel()] = np.repeat(turn[ends], 2, 0); ends |= np.maximum((by[k[:, 0]] * turn).sum(1) * (by[k[:, 0], 0] < 5), (by[k[:, 1]] * turn).sum(1) * (by[k[:, 1], 0] < 5)) > .97
+    k = k[ends]
     if not len(k):
         return
     t_ = np.linspace(0, 1, 9)[:, None]; q = (uv[k[:, 0]][:, None] * (1 - t_[None]) + uv[k[:, 1]][:, None] * t_[None]).reshape(-1, 2); fold, info = (cv2.imread(f + p, cv2.IMREAD_UNCHANGED).astype("f4") for p in ("_fold.png", "_info.png")); size = fold.shape[0]; m = h["metres"]; yy, xx = np.mgrid[:size, :size]; px = np.stack([(xx + .5) / size, 1 - (yy + .5) / size], -1).reshape(-1, 2)
-    d, i = cKDTree(q).query(px, distance_upper_bound=(wide + soft) / m); ok = np.isfinite(d); at = np.flatnonzero(ok); d = d[ok] * m; out = px[at] - q[i[ok]]; out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9); w = np.clip((wide + soft - d) / soft, 0, 1); w = w * w * (3 - 2 * w); F = fold.reshape(-1, 3); I = info.reshape(-1, 4); v = F[at][:, [2, 1]] / 127.5 - 1; up = (v * out).sum(1); side = v[:, 0] * out[:, 1] - v[:, 1] * out[:, 0]
+    # only on the edge's own flat piece: what lies beside it in the picture is another part of the garment
+    c, label = connected(q, k, uv, T); own = np.zeros((size, size), "i4")
+    for tri, z in zip(np.round(np.stack([uv[T][..., 0], 1 - uv[T][..., 1]], 2) * size * 16 - 8).astype("i4"), c[T[:, 0]]):
+        cv2.fillConvexPoly(own, tri, int(z) + 1, shift=4)
+    grow = own.astype("f4")
+    for _ in range(4):
+        grow = np.where(grow > 0, grow, cv2.dilate(grow, np.ones((3, 3))))
+    own = grow.reshape(-1).astype(int) - 1; d = np.full(size * size, np.inf); i = np.zeros(size * size, int)
+    for z in np.unique(label):
+        g, there = np.flatnonzero(label == z), np.flatnonzero(own == z); d[there], j = cKDTree(q[g]).query(px[there], distance_upper_bound=(wide + soft) / m); i[there] = g[np.minimum(j, len(g) - 1)]
+    ok = np.isfinite(d); at = np.flatnonzero(ok); d = d[ok] * m; out = px[at] - q[i[ok]]; out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9); w = np.clip((wide + soft - d) / soft, 0, 1); w = w * w * (3 - 2 * w); F = fold.reshape(-1, 3); I = info.reshape(-1, 4); v = F[at][:, [2, 1]] / 127.5 - 1; up = (v * out).sum(1); side = v[:, 0] * out[:, 1] - v[:, 1] * out[:, 0]
     # what is common to one stretch of edge at one distance: its seam
-    lab = connected(q, k, uv, T)[i[ok]] * 1000 + np.minimum(999, (d / m * size).astype(int)); order = np.argsort(lab, kind="stable"); ls = lab[order]; cuts = np.flatnonzero(np.r_[True, ls[1:] != ls[:-1]]); mid = np.empty(len(lab)); shade = np.empty(len(lab)); r = I[at, 2]
+    lab = label[i[ok]] * 1000 + np.minimum(999, (d / m * size).astype(int)); order = np.argsort(lab, kind="stable"); ls = lab[order]; cuts = np.flatnonzero(np.r_[True, ls[1:] != ls[:-1]]); mid = np.empty(len(lab)); shade = np.empty(len(lab)); r = I[at, 2]
     for s, z in zip(cuts, np.r_[cuts[1:], len(ls)]):
         g = order[s:z]; mid[g] = np.median(up[g]); shade[g] = np.median(r[g])
     grid = np.full(size * size, 0.0); hold = np.zeros(size * size); hold[at] = 1; grid[at] = mid; big = cv2.GaussianBlur(grid.reshape(size, size), (0, 0), .007 / m * size) / np.maximum(cv2.GaussianBlur(hold.reshape(size, size), (0, 0), .007 / m * size), 1e-6); thin = mid - big.reshape(-1)[at]  # a seam is thin; a slope of the whole band is what the lost strip left
@@ -60,10 +73,10 @@ def hem(name, who, fit, wide=.052, soft=.022):
 
 
 def connected(q, k, uv, T):
-    """Which flat piece each place along the edges belongs to."""
+    """Which flat piece each point of the garment and each place along the edges belongs to."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    c = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (len(uv),) * 2), directed=False)[1]; return np.repeat(c[k[:, 0]], 9)
+    c = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (len(uv),) * 2), directed=False)[1]; return c, np.repeat(c[k[:, 0]], 9)
 
 
 WHO = dict(f=(2, "f"), m=(8, "m"))

@@ -59,9 +59,9 @@ def ground_speed(U, step):
     v = np.gradient(gaussian_filter1d(U, .7, axis=0), axis=0) / step; h = U[..., 1].min(2); near = h < np.percentile(h.min(1), 30) + .012; low = U[..., 1].argmin(2); t, e = np.nonzero(near); w = v[t, e, low[t, e]] * [1, 0, 1]; many = (np.linalg.norm(w[:, None] - w[None], axis=2) < .13).sum(1) * (.4 + np.minimum(np.linalg.norm(w, axis=1), .4)); return np.median(w[np.linalg.norm(w - w[many.argmax()], axis=1) < .13], 0)
 
 
-def holds(W, h, yaw, step, V, walk, gap):
-    """The stretches in which a foot carries: frames, and the way it points."""
-    v = np.linalg.norm(np.gradient(gaussian_filter1d(W, 1.0, axis=0), axis=0)[..., [0, 2]], axis=2) / step; still = .30 * np.linalg.norm(V) + .10 if walk else .16; on = ((h < (.014 if walk else .035)) & (v < still)).any(1)
+def holds(W, h, yaw, step, V, walk, gap, low=None):
+    """The stretches in which a foot carries. low: how near the ground it is by then."""
+    v = np.linalg.norm(np.gradient(gaussian_filter1d(W, 1.0, axis=0), axis=0)[..., [0, 2]], axis=2) / step; still = .30 * np.linalg.norm(V) + .10 if walk else .16; on = ((h < (low or (.014 if walk else .035))) & (v < still)).any(1)
     on = binary_opening(binary_closing(on, iterations=1), iterations=1) if walk else binary_opening(binary_closing(on, iterations=4), iterations=2); lab, n = label(on); out = [np.flatnonzero(lab == k) for k in range(1, n + 1)]; k = 0; mid = lambda s: (np.median(W[s].mean(1), 0)[[0, 2]], np.median(yaw[s]))
     while not walk and k + 1 < len(out):  # a foot that hardly went anywhere never left
         (a, ya), (b, yb) = mid(out[k]), mid(out[k + 1])
@@ -72,10 +72,10 @@ def holds(W, h, yaw, step, V, walk, gap):
     return out
 
 
-def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout=None, inwards=0.0, stride=1.0, over=None, seat=False, pin=True, gap=.05, least=6.0, straight=3.2, lift=.016):
+def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout=None, inwards=0.0, stride=1.0, over=None, seat=False, pin=True, gap=.05, least=6.0, straight=3.2, lift=.016, low=None):
     """World turns and hips with feet that carry. step: seconds a frame. walk: the ground goes by. flat: soles lie flat where they carry. apart: feet no wider than this at a stand.
     turnout: degrees feet turn out at most. inwards: both feet nearer to the middle, metres. stride: length of the steps against the recorded ones. over: how far the hips stand before
-    the ankles. seat: the hips stay where they are. pin: no, where the body turns round over its feet: then the lower one just touches the ground. least: degrees a knee stays bent at a stand; straight: in walking. lift: how far a foot that goes by clears the ground."""
+    the ankles. seat: the hips stay where they are. pin: no, where the body turns round over its feet: then the lower one just touches the ground. least: degrees a knee stays bent at a stand; straight: in walking. lift: how far a foot that goes by clears the ground. low: see holds; some feet never quite get down in the recording, here they do."""
     J = r.joints(ref); n = len(R) - 1
     if loop:  # thrice round; the middle one counts
         R, hip = np.concatenate([R[:-1]] * 3), np.concatenate([hip[:-1]] * 3)
@@ -85,7 +85,7 @@ def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout
         A += ((stride - 1) * ((A - np.median(hip, 0)) @ ahead))[..., None] * ahead; A[..., 1] -= (A[..., 1] - A[..., 1].min(0)) * (1 - stride) * .8
     A[:, 0] -= left * inwards; A[:, 1] += left * inwards; U = under(F, T, A, ref); V = ground_speed(U, step) if walk else np.zeros(3); drift = (np.arange(N) * step)[:, None] * V; off, carry = np.zeros((N, 2, 3)), np.zeros((N, 2), bool)
     for e, sg in enumerate((1, -1)):
-        way = F[:, e, :, 2]; yaw = np.unwrap(np.arctan2(way[:, 0], way[:, 2])); segs = holds(U[:, e] - drift[:, None], U[:, e, :, 1], yaw, step, V, walk, gap) if pin else []; tilt = np.degrees(np.arccos(np.clip(F[:, e, 1, 1], -1, 1))); turn, lie = np.zeros(N), np.zeros(N)
+        way = F[:, e, :, 2]; yaw = np.unwrap(np.arctan2(way[:, 0], way[:, 2])); segs = holds(U[:, e] - drift[:, None], U[:, e, :, 1], yaw, step, V, walk, gap, low) if pin else []; tilt = np.degrees(np.arccos(np.clip(F[:, e, 1, 1], -1, 1))); turn, lie = np.zeros(N), np.zeros(N)
         for s in segs:
             carry[s, e] = True; lie[s] = 1 if flat else 0 if walk else 1 - ramp(np.median(tilt[s]), 9, 16); turn[s] = 0 if walk else np.median(yaw[s]) - yaw[s]
         on = carry[:, e]; turn = bridge(turn, on); on = on if pin else np.ones(N, bool); lie = np.stack([np.roll(lie, k) * (1 - abs(k) / 6) for k in range(-5, 6)]).max(0); lie = ramp(lie, 0, 1)
@@ -112,6 +112,9 @@ def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout
                 k = np.arange(a, b + 1); want = min(.030, .3 * np.linalg.norm((B[b, e] - B[a, e])[[0, 2]])) * np.sin(np.pi * (k - a) / (b - a)); B[k, e, 1] += np.maximum(0, want - np.maximum(under(F, T, B, ref)[k, e, :, 1].min(1), 0))
         near = distance_transform_edt(~carry[:, e]) if carry[:, e].any() else np.full(N, 9.0); fast = np.linalg.norm(np.gradient(gaussian_filter1d(B[:, e] - drift, 1.0, axis=0, mode="nearest"), axis=0)[:, [0, 2]], axis=1) / step; free = lift * ramp(near, 0, 3.5) * ramp(fast, .08, .40) if pin else 0; more = np.maximum(free - under(F, T, B, ref)[:, e, :, 1].min(1), 0)
         B[:, e, 1] += np.maximum(gaussian_filter1d(more, 1.0, mode="nearest") * ~carry[:, e], np.maximum(more - free, 0))
+    if not walk and pin:  # up on the ball of a foot a shoe bends before the toes, not at their joint: the ball lies on the ground and so does the tip
+        for e, (S, a, t) in enumerate(sole(ref)):
+            sunk = np.maximum(0, -(B[:, e] + F[:, e] @ ((S[1] + S[2]) / 2 - [0, 0, .012] - a))[:, 1]); B[:, e, 1] += sunk; T[:, e] = T[:, e] @ r.about("X", np.arcsin(np.minimum(sunk / (S[3] - t)[2], .5)))
     if not walk:  # the body goes with its feet; who sits only as far as he has risen
         up = ramp(hip[:, 1], .72 * J[I["pelvis"]][1], .95 * J[I["pelvis"]][1])[:, None] if seat else 1.0; hip += gaussian_filter1d(off.mean(1) * [1, 0, 1], 6, axis=0, mode="nearest") * up
     if over is not None:

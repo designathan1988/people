@@ -283,7 +283,7 @@ def make(who, clip):
         R, p = toned(R, p, trunk, arms)
     stands = clip in STANDS; R = R if walks else pass_by(R, p, who)
     if clip != "walkRest":
-        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2, lift=.005 if clip == "walkShuffle" else .016)
+        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2, lift=.005 if clip == "walkShuffle" else .016, low=.040 if clip == "runInjured" and sex == "woman" else .090 if clip.startswith("crouch") else None)
         R = pass_by(R, p, who) if walks else R
     time = time * longer
     if runs:

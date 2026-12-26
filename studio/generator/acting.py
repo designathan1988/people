@@ -42,19 +42,3 @@ def looped(R, hip, face, pad=20):
 def steady(face):
     """Evens the camera's tremble, not the blinks and not the lips."""
     s = r.smooth(face, .8); lips = [ICT.index(x) for x in ("jawOpen", "eyeBlink_L", "eyeBlink_R", "mouthClose")]; s[:, lips] = face[:, lips]; return s
-
-
-def moment(take, a, b, sex, seat=None, loop=True, clear=True):
-    R, hip, face = recorded(take, a, b, sex); J = r.joints(REF[sex]); R, hip = r.grounded(R, J, hip, 30) if seat is None else seated(R, J, hip, seat)
-    if loop:
-        R, hip, face = looped(R, hip, face)
-    else:
-        R, hip, face = R[20:], hip[20:], face[20:]
-    if clear:
-        R = touch.freed(R, hip, REF[sex])
-    return R, hip, steady(face)
-
-
-def seated(R, J, hip, height):
-    """On a chair: the hips rest at `height`, the thighs lie, the feet stand flat before it."""
-    hip = hip.copy(); hip[:, 1] += height - np.median(hip[:, 1]); return r.grounded(R, J, hip, 30)

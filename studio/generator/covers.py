@@ -16,8 +16,8 @@ WEARERS = dict(f=range(0, 6), g=(6, 7), m=range(8, 14), b=(14, 15)); k_ = np.ara
 
 @nb.njit(cache=True)
 def escapes(o, n, ways, A, E1, E2, near, start, far):
-    """How many of the ways out of each face meet no cloth."""
-    out = np.zeros(len(o), np.int64); last = 0
+    """How many of the ways out of each face meet no cloth: of all, and of those that go rather straight out."""
+    out = np.zeros((2, len(o)), np.int64); last = 0
     for i in range(len(o)):
         a, b, c = n[i]; s = np.array([0., 1., 0.]) if abs(b) < .9 else np.array([1., 0., 0.]); u = np.cross(s, n[i]); u /= np.sqrt((u * u).sum()); v = np.cross(n[i], u)
         for w in range(len(ways)):
@@ -35,7 +35,7 @@ def escapes(o, n, ways, A, E1, E2, near, start, far):
                 d = (e2[0] * kx + e2[1] * ky + e2[2] * kz) / det
                 if -.004 < d < far:
                     hit = True; last = t; break
-            out[i] += not hit
+            out[0, i] += not hit; out[1, i] += not hit and ways[w, 2] > .62
     return out
 
 
@@ -45,8 +45,8 @@ def hides(name, folder=None):
         if "fit_" + k not in a or name in ("tank", "tee_fitted", "blouse", "shirt_fitted", "blazer_fitted") and k != "f" or name.startswith("dress") and k in "mb":
             continue
         for w in who:
-            b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); X = b.p[quads]; mid = X.mean(1); n = np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 1]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); A = P[T[:, 0]]; E1, E2 = P[T[:, 1]] - A, P[T[:, 2]] - A; C = P[T].mean(1); tree = cKDTree(C); d0 = tree.query(mid)[0]; at = np.flatnonzero(d0 < .12); lists = tree.query_ball_point(mid[at], .22)
-            order = [np.asarray(l, int)[np.argsort(((C[l] - mid[i]) ** 2).sum(1))] for i, l in zip(at, lists)]; start = np.r_[0, np.cumsum([len(x) for x in order])]; open_ = escapes(mid[at] - n[at] * .001, n[at], WAYS, A, E1, E2, np.concatenate(order), start, .30); ahead = escapes(mid[at] - n[at] * .001, n[at], WAYS[z_ > .62], A, E1, E2, np.concatenate(order), start, .30)
+            b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); X = b.p[quads]; mid = X.mean(1); n = np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 1]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); A = P[T[:, 0]]; E1, E2 = P[T[:, 1]] - A, P[T[:, 2]] - A; C = P[T].mean(1); tree = cKDTree(C); d0 = tree.query(mid)[0]; at = np.flatnonzero(d0 < .12); lists = tree.query_ball_point(mid[at], .16)
+            order = [np.asarray(l, int)[np.argsort(((C[l] - mid[i]) ** 2).sum(1))] for i, l in zip(at, lists)]; start = np.r_[0, np.cumsum([len(x) for x in order])]; open_, ahead = escapes(mid[at] - n[at] * .001, n[at], WAYS, A, E1, E2, np.concatenate(order), start, .30)
             e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1)[T]; g = np.sort(np.stack([e, np.roll(e, -1, 1)], 2).reshape(-1, 2), 1); _, inv, c = np.unique(g, axis=0, return_inverse=True, return_counts=True); rim = P[np.unique(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2)[c[inv.reshape(-1)] == 1])]; ok = np.zeros(len(quads), bool); edge = cKDTree(rim).query(mid[at])[0]; ok[at] = (open_ == 0) & (edge > .014) | (ahead == 0) & (edge > .024) | (open_ <= 6) & (edge > .065);  # deep under the cloth nothing is ever seen, whatever a ray finds
             all_ += ok; many += 1
     new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more

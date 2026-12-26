@@ -1,6 +1,6 @@
 """The eyes: they turn, they look at one place, and they are open as far as eyes are. The scan's own movements lower the lids for a look but leave the ball as it is. Here the balls get their turn (as far as the lids
 give way for it, 30 degrees sideways), and the core learns which points tell where an eye looks and how far it is open: Person.eyes (person.js), Body.eyes (compose.py) and _eyes (people_composer.gd) set them right.
-It also closes the pupil, which is a hole in the scan's ball, and learns the edges of the lids, so that a blink closes every eye (Person.closeEyes in person.js).
+It also closes the pupil, which is a hole in the scan's ball, and learns the edges of the lids, so that a blink closes every eye (Person.closeEyes in person.js); lashes get the width of lashes without mascara.
 Runs after build_core.py, once: it marks what it has done."""
 import os
 
@@ -18,6 +18,7 @@ MIXED = {"look_left": {"eyeLookOutLeft": .8, "eyeLookInRight": .8}, "look_right"
 EDGE = ([3742, 3743, 3744, 3745, 3746, 3747, 3748, 3749, 3750, 3751, 4130, 3752, 4190, 4162, 3754, 3755, 3756, 3757, 3758, 4133, 3759, 3760, 3721],
         [3742, 3741, 3740, 3739, 3738, 3737, 3736, 3735, 3734, 3733, 3732, 3731, 3730, 3729, 3728, 3727, 3726, 3725, 3724, 3723, 3722, 3721])
 BACK = .15  # centimetres a ball draws back in a whole blink, as living ones do
+CORNER = [3774, 3775, 3776, 3777, 3778, 3779, 4432, 3780, 3781, 3782, 3783, 3784, 3785]  # the inner edge of the lids round the corner of the nose
 LID = .85  # centimetres above the edge up to which the lid yields to what its edge has to do
 
 
@@ -47,6 +48,21 @@ def pupil(h, a):
         if r["start"] > p["start"]:
             r["start"] -= gone
     p["count"] = len(out); h["pupil"] = "closed"
+
+
+def nose_corner(h, a):
+    """A band of skin from the inner edge of the lids to the ball, in the corner of the nose: past the ball of a wide eye one looked into the head, and saw the hair behind it."""
+    index = a["index"].reshape(-1); b = h["body_points"]; own = a["own"].astype(float); face, eye = (next(p for p in h["pieces"] if p["name"] == n) for n in ("skin_face", "eye")); of = lambda p: {int(a["point"][c]): int(c) for c in index[p["start"]:p["start"] + p["count"]]}; skin, ball = of(face), of(eye); out = []
+    for e, side in enumerate((1, -1)):
+        near = np.array([k for k in ball if h["eye_points"][e][0] <= k < h["eye_points"][e][1] and own[k, 2] > 8.0]); row = [int(np.linalg.norm(own[b:b + 11144] - own[i + b] * [side, 1, 1], axis=1).argmin()) + b for i in CORNER]; back = [int(near[np.linalg.norm(own[near] - [1.93 * side, own[i, 1], 8.6], axis=1).argmin()]) for i in row]
+        for i in range(len(row) - 1):
+            for t in ((row[i], row[i + 1], back[i]), (row[i + 1], back[i + 1], back[i])):
+                if len(set(t)) == 3:
+                    n = np.cross(own[t[1]] - own[t[0]], own[t[2]] - own[t[0]]); t = t if n @ [.5 * side, 0, 1] > 0 else t[::-1]; out.append([skin.get(k, ball.get(k)) for k in t])
+    at = face["start"] + face["count"]; new = np.array(out, index.dtype).reshape(-1); a["index"] = np.concatenate([index[:at], new, index[at:]]).reshape(-1, 3); face["count"] += len(new); print("corner", len(out), "faces")
+    for p in h["pieces"]:
+        if p["start"] >= at:
+            p["start"] += len(new)
 
 
 def edges(h, a):
@@ -131,7 +147,7 @@ def main():
             clear = ~np.isin(p, extra[n][0]); assert clear.all(), n; p, v = np.concatenate([p, extra[n][0]]), np.concatenate([v, extra[n][1]]); o = np.argsort(p, kind="stable"); p, v = p[o], v[o]
         P.append(p); V.append(v); A.append(A[-1] + len(p))
     V = np.concatenate(V); top = np.abs(V).max(); k = max(1.0, top / 32700); a["expression_move"] = np.round(V / k).astype("i2"); h["expression_step"] *= k; print("step grows by", round(k, 2), "points", a["expression_point"].shape, "->", A[-1])
-    a["expression_point"] = np.concatenate(P).astype("<u4"); a["expression_at"] = np.array(A, "<u4"); pupil(h, a); edges(h, a); h.pop("arrays", None); pack.write(f, a, **h)
+    a["expression_point"] = np.concatenate(P).astype("<u4"); a["expression_at"] = np.array(A, "<u4"); pupil(h, a); nose_corner(h, a); edges(h, a); lash = next(p for p in h["pieces"] if p["name"] == "lash"); thin = np.unique(a["point"][a["index"].reshape(-1)[lash["start"]:lash["start"] + lash["count"]]]).astype(int) - len(own); a["hair_width"][thin] *= .78; h.pop("arrays", None); pack.write(f, a, **h)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ var _idle: Array[String] = []  # composed, held by nobody
 var _crowd_picks: Dictionary[int, Array] = {}
 var _motions: Dictionary[String, PeopleMotion] = {}
 var _crowd_motion: PeoplePack
+var _ways: Dictionary[int, Vector2] = {}
 var _strands: Dictionary[String, WeakRef] = {}  # they live as long as somebody close wears them
 var _weaves: Dictionary = {}
 var _far_hair: Dictionary[String, ImageTexture] = {}  # what a cut looks like from afar; they are small and stay
@@ -173,6 +174,14 @@ func motion_of(body: int) -> PeopleMotion:
 	if not _motions.has(who):
 		_motions[who] = PeopleMotion.new(_store.pack("library/motion_" + who))
 	return _motions[who]
+
+
+## What this body adds to every movement, degrees: how much farther out its arms hang, and how much it stoops.
+func ways_of(body: int) -> Vector2:
+	if not _ways.has(body):
+		var head: Dictionary = _store.shape(body).head
+		_ways[body] = Vector2(str(head.get("arms", 0.0)).to_float(), str(head.get("stoop", 0.0)).to_float())
+	return _ways[body]
 
 
 func is_woman(body: int) -> bool:

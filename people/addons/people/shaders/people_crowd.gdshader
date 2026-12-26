@@ -116,6 +116,9 @@ void vertex() {
 			v = outside_legs(v, normalize(out_), on, legs, CUSTOM0.w - 2.0);
 		}
 	}
+	if (IN_SHADOW_PASS && !hair) {
+		v -= normalize(n) * 0.010; // the simpler body that throws the shadow stays inside the one that is seen: where it stands out it would stain it
+	}
 	VERTEX = v;
 	NORMAL = normalize(n + (UV.x < 0.75 && UV.y < 0.4375 && CUSTOM0.w != 1.0 ? vec3(0.0, 0.22, 0.0) : vec3(0.0))); // light goes round in skin: no hard shade below a chin
 	is_hair = hair ? 1.0 : 0.0;
@@ -169,7 +172,7 @@ float printed(vec2 m, float soft) {
 float print_here(vec2 m) {
 	float wide = max(length(dFdx(m)), length(dFdy(m)));
 	float far = pattern == 4 ? 0.10 : 0.30; // from far away a print is its own average
-	float gone = smoothstep(0.012, 0.024, wide);
+	float gone = smoothstep(0.017, 0.034, wide);
 	if (gone >= 1.0) {
 		return far;
 	}
@@ -240,7 +243,7 @@ void fragment() {
 	} else {
 		// an eye is two or three points of the screen: read sharper, or its iris melts into the skin
 		bool eye = UV.x > 0.875 && UV.y > 0.4375 && UV.y < 0.5625;
-		vec4 c = texture(picture, UV, eye ? -1.2 : UV.y > 0.4375 ? -0.5 : -0.4);
+		vec4 c = texture(picture, UV, eye ? -1.2 : mix(-0.5, 0.2, smoothstep(1.2, 3.0, length(fwidth(UV)) * 256.0)));
 		ALBEDO = c.rgb;
 		if (pattern > 3) {
 			vec2 m = (UV - print_box.xy) / print_box.zw;

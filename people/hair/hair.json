@@ -18,8 +18,7 @@
   "volume": true,
   "partings": true,
   "side": "blowout_side",
-  "fringe": "blowout_fringe",
-  "turned": true
+  "fringe": "blowout_fringe"
  },
  "curly": {
   "name": "Cacheado longo",
@@ -46,13 +45,13 @@
  "swept": {
   "name": "Solto para trás",
   "volume": true,
-  "partings": true,
+  "partings": false,
   "fringe": "swept_fringe"
  },
  "bangs": {
   "name": "Médio com franja reta",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "ponytail": {
   "name": "Rabo de cavalo",
@@ -69,7 +68,7 @@
  "braids": {
   "name": "Tranças",
   "volume": true,
-  "partings": true,
+  "partings": false,
   "fringe": "braids_fringe"
  },
  "pixie": {
@@ -80,7 +79,7 @@
  "quiff": {
   "name": "Topete",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "side_part": {
   "name": "Social de lado",
@@ -90,7 +89,7 @@
  "slick_back": {
   "name": "Para trás",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "curtains": {
   "name": "Repartido ao meio",
@@ -105,26 +104,26 @@
  "fade": {
   "name": "Degradê com volume",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "buzz": {
   "name": "Raspado",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "afro": {
   "name": "Black cacheado",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "curls": {
   "name": "Cachos médios",
   "volume": true,
-  "partings": true
+  "partings": false
  },
  "curly_top": {
   "name": "Cachos curtos",
   "volume": true,
-  "partings": true
+  "partings": false
  }
 }
