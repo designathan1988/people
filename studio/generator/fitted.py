@@ -1,9 +1,9 @@
-"""fitted.py [garment ...] : the cut that shows a figure. What a pattern takes out of a tube at its side seams and darts is taken out here of the cloth that has already fallen.
+"""fitted.py [garment ...] : the cut that shows a figure. What a pattern takes out of a tube at its side seams and darts is taken out here of the cloth that has already fallen, and every top and dress is
+tied anew: finely, and to the form cloth feels (compose.worn), so that the bust, the waist and the hips of each person show in it.
 
-The trunk of a garment is looked at as a radius by height and direction. Its slow part goes to where a garment of that kind lies: the body's outline, bridged over its hollows, and the ease of the
-kind. Its folds stay, shallower where the cloth is taken in. Cloth taken out is taken out of the picture too: the flat pieces grow narrower there, and prints and weave keep their size. Garments that
-men and children share keep one picture, so they are taken in no further than cloth gives. Joints never move, nor sleeves, collars and what lies on a leg.
-May run again after a body has changed: then only the place of the cloth is worked out anew."""
+The trunk of a garment is looked at as a radius by height and direction. Its slow part goes to where a garment of that kind lies: that form and the ease of the kind. Its folds stay, shallower where cloth
+is taken in. Cloth taken out is taken out of the picture too: the flat pieces grow narrower there, and prints and weave keep their size. Garments that men and children share keep one picture. Sleeves,
+collars and what lies on a leg keep their shape. A body may change later: nothing here has to run again, the form is worked out from the person. Once a file."""
 import os
 import sys
 
@@ -12,95 +12,98 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.spatial import ConvexHull, cKDTree
+from scipy.spatial import cKDTree
 
 import compose
 import pack
 import paths
+from compose import step
 
-ARM = [9, 10, *range(12, 26), *range(28, 40), *range(45, 53)]  # arms, hands, fingers
-# ease, metres off the outline of the body: at the bust, the waist, the hips; how much of its folds stays at the waist; whether only women wear it
+REF = dict(f=0, m=8, g=6, b=14)
+# how steeply it may come in below the bust (metres in for a metre down); ease, metres off the form: bust, waist, hips; how much of its folds stays; whether only women wear it
 KIND = dict(
-    tee_fitted=(.002, .006, .005, .12, True), tank=(.002, .006, .006, .15, True), blouse=(.007, .018, .014, .30, True), shirt_fitted=(.005, .012, .012, .22, True),
-    blazer_fitted=(.013, .017, .020, .22, True), dress_office=(.004, .006, .008, .20, True), dress_summer=(.004, .006, .010, .25, True), dress_long=(.004, .006, .010, .20, True),
-    tee_long=(.005, .013, .010, .35, False), tee=(.007, .020, .016, .60, False), sweater=(.010, .024, .018, .60, False), track_jacket=(.013, .024, .018, .50, False),
-    denim_jacket=(.014, .022, .016, .45, False), hoodie=(.018, .032, .020, .70, False), shirt=(.010, .024, .018, .55, False), shirt_short=(.010, .026, .020, .60, False),
-    polo=(.007, .021, .017, .55, False), jersey=(.010, .026, .020, .65, False), coat=(.022, .026, .030, .50, False))
-BINS = 96
+    tee_fitted=(.55, .003, .005, .005, .15, True), tank=(.55, .002, .005, .006, .15, True), blouse=(.27, .006, .012, .012, .35, True), shirt_fitted=(.40, .005, .009, .011, .25, True),
+    blazer_fitted=(.42, .013, .015, .018, .22, True), dress_office=(.50, .004, .005, .008, .20, True), dress_summer=(.50, .004, .005, .010, .25, True), dress_long=(.50, .003, .005, .010, .20, True),
+    tee_long=(.34, .005, .010, .010, .35, False), tee=(.16, .007, .014, .014, .60, False), tee_wide=(.10, .016, .026, .022, .80, False), sweater=(.20, .010, .017, .016, .55, False), track_jacket=(.22, .013, .017, .016, .45, False),
+    denim_jacket=(.24, .014, .017, .016, .40, False), hoodie=(.12, .018, .026, .020, .70, False), shirt=(.18, .010, .018, .016, .55, False), shirt_short=(.16, .010, .020, .018, .60, False), polo=(.18, .007, .016, .015, .55, False),
+    jersey=(.14, .010, .020, .018, .65, False), coat=(.22, .020, .022, .026, .45, False), blazer=(.30, .013, .018, .018, .40, False))
 
 
-def step(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-
-
-def outline(b, ys, z0):
-    """The trunk as a tape goes round it: radius by height and direction."""
-    c = b.c; n = b.b; P = b.p[:n]; W = c["shares"][:n] / 65535; arm = np.where(np.isin(c["bones"][:n], ARM + [5, 6]), W, 0).sum(1); arm = np.where(np.abs(P[:, 0]) < .10, 0, arm); P = P[arm < .45]; R = np.zeros((len(ys), BINS)); th = (np.arange(BINS) + .5) / BINS * 2 * np.pi - np.pi
-    for i, y in enumerate(ys):
-        q = P[np.abs(P[:, 1] - y) < .010][:, [0, 2]] - [0, z0]
-        if len(q) < 12:
-            continue
-        h = q[ConvexHull(q).vertices]; k = np.stack([h, np.roll(h, -1, 0)], 1); d = np.stack([np.sin(th), np.cos(th)], 1); e = k[:, 1] - k[:, 0]; det = d[:, None, 0] * e[None, :, 1] - d[:, None, 1] * e[None, :, 0]; det = np.where(np.abs(det) < 1e-12, 1e-12, det); t = (k[None, :, 0, 0] * e[None, :, 1] - k[None, :, 0, 1] * e[None, :, 0]) / det; u = (k[None, :, 0, 0] * d[:, None, 1] - k[None, :, 0, 1] * d[:, None, 0]) / det
-        R[i] = np.where((t > 0) & (u > -1e-6) & (u < 1 + 1e-6), t, 0).max(1)
-    R = np.where(R <= 0, np.nan, R)
-    for j in range(BINS):
-        ok = np.isfinite(R[:, j]); R[:, j] = np.interp(ys, ys[ok], R[ok, j])
-    return gaussian_filter1d(gaussian_filter1d(R, 1.6, axis=0), 1.0, axis=1, mode="wrap")
-
-
-def read_off(R, ys, y, th):
-    a = (th + np.pi) / (2 * np.pi) * BINS - .5; i = np.floor(a).astype(int); k = a - i; i %= BINS; j = (i + 1) % BINS; h = np.clip((y - ys[0]) / (ys[1] - ys[0]), 0, len(ys) - 1.001); g = h.astype(int); t = h - g
-    return (R[g, i] * (1 - k) + R[g, j] * k) * (1 - t) + (R[g + 1, i] * (1 - k) + R[g + 1, j] * k) * t
+def read_off(R, y0, dy, y, t):
+    N, A = R.shape; f = (t / np.pi + 1) * A / 2 - .5; a = np.floor(f).astype(int); k = f - a; a %= A; c = (a + 1) % A; h = np.clip((y - y0) / dy, 0, N - 1.001); g = h.astype(int); u = h - g; return (R[g, a] * (1 - k) + R[g, c] * k) * (1 - u) + (R[g + 1, a] * (1 - k) + R[g + 1, c] * k) * u
 
 
 def panels(uv, T, trunk, P):
-    """The large flat pieces of the trunk: (points, left, right edge) for each."""
-    n = len(uv); c = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (n, n)), directed=False)[1]; used = np.zeros(n, bool); used[T] = True; out = []
-    for k in np.unique(c[used & trunk]):
-        m = np.flatnonzero((c == k) & used)
-        if len(m) > 250 and trunk[m].mean() > .6 and np.ptp(P[m, 1]) > .25 and np.ptp(P[m, 0]) > .25:
-            out.append(m)
-    return out
+    """The large flat pieces of the trunk."""
+    n = len(uv); c = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (n, n)), directed=False)[1]; used = np.zeros(n, bool); used[T] = True
+    return [m for m in (np.flatnonzero((c == k) & used) for k in np.unique(c[used & trunk])) if len(m) > 250 and trunk[m].mean() > .6 and np.ptp(P[m, 1]) > .25 and np.ptp(P[m, 0]) > .25]
 
 
-def take_in(name, folder=None, fit="f", who=0):
-    f = os.path.join(folder or os.path.join(paths.PEOPLE, "outfits"), name + ".people"); h, a = pack.read(f); a = {k: np.array(v) for k, v in a.items()}; again = bool(h.get("fitted")); bust, waist, hip, keep, own = KIND[name]
-    b = compose.Body(compose.cast()[who]["appearance"]); J = b.joints; S = J[43, 1] / .84; P = np.asarray(compose.garment_points(a, h, fit, b.p)); T = a["index"].astype(int); W = a["shares"] / a["shares"].sum(1, keepdims=True); arm = np.where(np.isin(a["bones"], ARM), W, 0).sum(1)
-    dress = name.startswith("dress"); z0 = J[27, 2] + .010; y_bust = J[27, 1] + (J[51, 1] - J[27, 1]) * .735; y_waist = J[27, 1] + .185 * S; y_hip = J[43, 1] - .02 * S; low = P[np.unique(T)][:, 1].min()
-    ys = np.arange(min(low, y_hip) - .03, J[26, 1] + .02, .010); H = outline(b, ys, z0)
-    # the ease of the kind; under the bust and in the hollow of the back cloth spans
-    ease = np.interp(ys, [y_hip, y_waist + .015, y_bust - .055 * S, y_bust], [hip, waist, (waist + bust) / 2, bust]); R = H + ease[:, None]; th = (np.arange(BINS) + .5) / BINS * 2 * np.pi - np.pi; front = np.cos(th) > .2; iy = lambda v: int(np.clip(round((v - ys[0]) / .010), 0, len(ys) - 1)); a0, a1 = iy(y_waist - .02), iy(y_bust - .01)
-    slack = .5 if keep < .3 else .8 if own else .9
-    for j in range(BINS):
-        k = np.linspace(0, 1, a1 - a0 + 1); line = R[a0, j] * (1 - k) + R[a1, j] * k; R[a0:a1 + 1, j] = np.maximum(R[a0:a1 + 1, j], line * slack + R[a0:a1 + 1, j] * (1 - slack)) if front[j] else R[a0:a1 + 1, j]
-        if np.cos(th[j]) < -.2:
-            c0, c1 = iy(y_hip + .06), iy(y_bust + .03); k = np.linspace(0, 1, c1 - c0 + 1); line = R[c0, j] * (1 - k) + R[c1, j] * k; R[c0:c1 + 1, j] = np.maximum(R[c0:c1 + 1, j], line * slack * .7 + R[c0:c1 + 1, j] * (1 - slack * .7))
-    R = gaussian_filter1d(R, 2.4, axis=0); trunk = arm < .5; x, y, z = P.T; r = np.hypot(x, z - z0); t = np.arctan2(x, z - z0)
-    # its slow part: what the places round it have in common, layer by layer alike
-    used = np.zeros(len(P), bool); used[T] = True; e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); c = connected_components(coo_matrix((np.ones(3 * len(T)), (e[T].ravel(), np.roll(e[T], -1, 1).ravel())), (e.max() + 1,) * 2), directed=False)[1][e]; shell = c == np.bincount(c[used]).argmax()  # what is sewn on it goes along
-    src = np.flatnonzero(used & shell & (arm < .25)); q = np.stack([np.sin(t) * .15, np.cos(t) * .15, y], 1); near, i = cKDTree(q[src]).query(q, k=min(160, len(src))); w = np.exp(-(near / .034) ** 2) + 1e-9; slow = (w * r[src][i]).sum(1) / w.sum(1); fold = r - slow
-    on = step(y_bust + .085 * S, y_bust - .055 * S, y) * (1 - step(.10, .45, arm)); on *= (1 - step(y_waist - .012, y_waist - .03, y)) if dress else 1.0
-    if name == "coat":
-        on *= step(y_hip - .30 * S, y_hip - .05 * S, y)
-    goal = read_off(R, ys, y, t); left = 1.0 if again else keep; new = slow + (goal - slow) * on + fold * (1 - (1 - left) * on)
-    skin = read_off(H, ys, y, t); new = np.where(on > .01, np.maximum(new, np.minimum(skin + .0025, r)), r); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1)); was = P.copy(); P = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new
-    a["fit_" + fit] = np.clip(np.round(a["fit_" + fit].astype(float) + (P - was) / h["step"]), -32767, 32767).astype("i2")
-    if own and not again:  # the pieces grow narrower, and their picture with them
-        uv = a["uv"].astype(float) / 65535; m = h["metres"]; pics = {e: cv2.imread(f[:-7] + e, cv2.IMREAD_UNCHANGED) for e in ("_fold.png", "_info.png")}; size = pics["_fold.png"].shape[0]; row = 1 - (np.arange(size) + .5) / size
-        for k in panels(uv, T, trunk, P):
-            v = uv[k, 1]; lo, hi = uv[k, 0].min(), uv[k, 0].max(); mid = (lo + hi) / 2; bins = np.linspace(v.min(), v.max(), 41); g = np.clip(np.digitize(v, bins) - 1, 0, 39); ratio = np.where(r[k] > 1e-3, slow[k] + (goal[k] - slow[k]) * on[k], 1) / np.maximum(slow[k], 1e-3); mean = np.array([ratio[g == e].mean() if (g == e).any() else np.nan for e in range(40)]); ok = np.isfinite(mean); at = (bins[1:] + bins[:-1]) / 2; mean = np.interp(at, at[ok], mean[ok]); mean = gaussian_filter1d(mean, 1.2, mode="nearest")
-            narrow = lambda q_: np.interp(q_, at, mean); uv[k, 0] = mid + (uv[k, 0] - mid) * narrow(v); y0, y1 = v.min() - .004 / m, v.max() + .004 / m; rows = np.flatnonzero((row > y0) & (row < y1)); c0, c1 = max(0, int((lo - .004 / m) * size)), min(size - 1, int((hi + .004 / m) * size)); X = np.arange(c0, c1 + 1); s = narrow(row[rows])[:, None]; from_x = np.clip(mid * size + (X[None] + .5 - mid * size) / s - .5, c0, c1).astype("f4"); from_y = np.repeat(rows[:, None], len(X), 1).astype("f4")
-            for e, I in pics.items():
-                I[rows[0]:rows[-1] + 1, c0:c1 + 1] = cv2.remap(I.copy(), from_x, from_y, cv2.INTER_LINEAR)
-            # folds that became shallower turn the light less
-            I = pics["_fold.png"].astype("f4"); calm = 1 - .55 * (1 - keep) * np.interp(row[rows], np.sort(v), gaussian_filter1d(on[k][np.argsort(v)], 9)); part = I[rows[0]:rows[-1] + 1, c0:c1 + 1]; part[..., 1:3] = 127.5 + (part[..., 1:3] - 127.5) * calm[:, None, None]; pics["_fold.png"] = np.clip(np.round(I), 0, 255).astype("u1")
-        a["uv"] = np.clip(np.round(uv * 65535), 0, 65535).astype("u2")
-        for e, I in pics.items():
-            cv2.imwrite(f[:-7] + e, I)
-    h.pop("arrays"); h.pop("figure", None); h["fitted"] = True; pack.write(f, a, **h); print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), "again" if again else "", flush=True)
+def nearest(P, X, tri):
+    """For each place the face of the skin beneath it, and where on it."""
+    mid = X[tri].mean(1); _, near = cKDTree(mid).query(P, k=10); A, B, C = (X[tri[near, j]] for j in range(3)); u, v, w = B - A, C - A, P[:, None] - A; d00, d01, d11 = (u * u).sum(2), (u * v).sum(2), (v * v).sum(2); d20, d21 = (w * u).sum(2), (w * v).sum(2); q = np.maximum(d00 * d11 - d01 * d01, 1e-14); b = (d11 * d20 - d01 * d21) / q; c = (d00 * d21 - d01 * d20) / q
+    s = np.clip(np.stack([1 - b - c, b, c], 2), 0, None); s /= s.sum(2, keepdims=True); at = s[..., :1] * A + s[..., 1:2] * B + s[..., 2:] * C; best = np.linalg.norm(at - P[:, None], axis=2).argmin(1); n = np.arange(len(P)); return tri[near[n, best]], s[n, best]
+
+
+def take_in(name, folder=None):
+    f = os.path.join(folder or os.path.join(paths.PEOPLE, "outfits"), name + ".people"); h, a = pack.read(f); a = {k: np.array(v) for k, v in a.items()}
+    if "hang" in h:
+        return
+    hang, bust, waist, hip, keep, own = KIND[name]; bodies = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in REF.items() if "fit_" + k in a}; places = {k: np.asarray(compose.garment_points(a, h, k, b)).copy() for k, b in bodies.items()}
+    T = a["index"].astype(int); W = a["shares"] / a["shares"].sum(1, keepdims=True); arm = np.where(np.isin(a["bones"], compose.ARMS), W, 0).sum(1); used = np.zeros(len(arm), bool); used[T] = True; dress = name.startswith("dress")
+    if "f" in bodies:  # the women's cut
+        b = bodies["f"]; J = b.joints; S = J[43, 1] / .84; P = places["f"]; settle(P, T, a["uv"] / 65535 * h["metres"], arm, 1 - keep); R, y0, dy, z0 = compose.outline(b, hang); x, y, z = P.T; r = np.hypot(x, z - z0); t = np.arctan2(x, z - z0); y_bust = J[27, 1] + (J[51, 1] - J[27, 1]) * .735; y_waist = J[27, 1] + .185 * S; y_hip = J[43, 1] - .02 * S
+        e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); c = connected_components(coo_matrix((np.ones(3 * len(T)), (e[T].ravel(), np.roll(e[T], -1, 1).ravel())), (e.max() + 1,) * 2), directed=False)[1][e]; shell = c == np.bincount(c[used]).argmax()  # what is sewn on it goes along
+        src = np.flatnonzero(used & shell & (arm < .25)); q = np.stack([np.sin(t) * .15, np.cos(t) * .15, y], 1); near, i = cKDTree(q[src]).query(q, k=min(160, len(src))); w = np.exp(-(near / .034) ** 2) + 1e-9; slow = (w * r[src][i]).sum(1) / w.sum(1); fold = r - slow
+        on = step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * (1 - step(.10, .45, arm)) * step(y0 + .02 * S, y0 + .09 * S, y); on *= (1 - step(y_waist - .012, y_waist - .035, y)) if dress else 1.0; goal = read_off(R, y0, dy, y, t) + np.interp(y, [y_hip, y_waist, y_bust - .04 * S, y_bust], [hip, waist, (waist + bust) / 2, bust])
+        new = slow + (goal - slow) * on + fold * (1 - (1 - keep) * on); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1)); was = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new; print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
+        if name in ("tank", "dress_long"):
+            bare(P, T, arm, b, (R, y0, dy, z0))
+        if own:
+            narrower(f, h, a, T, P, r, slow, goal, on, keep, arm < .5)
+    # tied to the skin right beneath, on the form cloth feels
+    k0 = "f" if "f" in bodies else next(iter(bodies)); b = bodies[k0]; n = b.b; X = b.worn(hang); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; sw = b.c["shares"][:n] / 65535; sa = np.where(np.isin(b.c["bones"][:n], compose.ARMS), sw, 0).sum(1); tri = tri[sa[tri].mean(1) < .4]
+    at = np.flatnonzero(arm < .35); idx, s = nearest(places[k0][at], X, tri); tie = a["tie"].astype(int); share = a["tie_share"] / 65535.0; tie[at] = np.c_[idx, idx[:, :1]]; share[at] = np.c_[s, np.zeros(len(at))]; share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
+    off = {k: places[k] - (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) for k, b in bodies.items()}; h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
+    for k, v in off.items():
+        a["fit_" + k] = np.round(v / h["step"]).astype("i2")
+    h.pop("arrays"); h.pop("figure", None); pack.write(f, a, hang=hang, **h)
+
+
+def settle(P, T, uv, arm, much):
+    """Where a cloth is taken in its crumples go: each place comes to where the places round it on the flat piece say it is, `much` of the way. Hems become even lines by it."""
+    one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); go = np.zeros((one.max() + 1, 3)); many = np.zeros(one.max() + 1)
+    for k in panels(uv, T, arm < .5, P):
+        near, i = cKDTree(uv[k]).query(uv[k], k=48); w = np.exp(-(near / .020) ** 2) * (near < .055); M = np.concatenate([np.ones((*near.shape, 1)), uv[k][i] - uv[k][:, None]], 2); N = np.einsum("pi,pia,pib->pab", w, M, M) + np.eye(3) * 1e-7; q = np.linalg.solve(N, np.einsum("pi,pia,pic->pac", w, M, P[k][i]))[:, 0]; on = (1 - step(.02, .20, arm[k]))[:, None]; np.add.at(go, one[k], (q - P[k]) * on * much); np.add.at(many, one[k], 1)
+    have = many[one] > 0; move = go[one] / np.maximum(many[one], 1)[:, None]; near, i = cKDTree(P[have]).query(P[~have], k=6); w = 1 / (near + 1e-3) ** 2; move[~have] = (w[..., None] * move[have][i]).sum(1) / w.sum(1, keepdims=True) * step(.05, .015, near[:, 0])[:, None]; P += move
+
+
+def bare(P, T, arm, b, form):
+    """Without sleeves: the armhole ends a finger below the armpit, its border and the straps lie on the skin."""
+    J = b.joints; n = b.b; X = b.p[:n]; w = np.where(np.isin(b.c["bones"][:n], compose.ARMS), b.c["shares"][:n] / 65535, 0).sum(1); pit = X[(w > .35) & (w < .65) & (np.abs(X[:, 0]) > .08) & (X[:, 1] < J[51, 1])][:, 1].min(); one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); e = np.sort(np.stack([one[T], np.roll(one[T], -1, 1)], 2).reshape(-1, 2), 1); _, inv, c = np.unique(e, axis=0, return_inverse=True, return_counts=True)
+    rim = np.isin(one, e[c[inv.reshape(-1)] == 1]) & (np.abs(P[:, 0]) > .075) & (P[:, 1] > J[51, 1] - .26) & (P[:, 1] < J[51, 1] + .09); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p)
+    for s in (1, -1):
+        r = np.flatnonzero(rim & (P[:, 0] * s > 0)); y = P[r, 1]; up = max(0, pit - .012 - y.min()); lift = up * step(y.min() + .16, y.min(), y); d, i = cKDTree(P[r]).query(P, k=4); k = 1 / (d + 1e-3) ** 2; P[:, 1] += (k * lift[i]).sum(1) / k.sum(1) * step(.11, .0, d[:, 0]) * (P[:, 0] * s > 0)
+        R, y0, dy, z0 = form; t = np.arctan2(P[:, 0], P[:, 2] - z0); far = np.hypot(P[:, 0], P[:, 2] - z0); m = (d[:, 0] < .12) & (P[:, 0] * s > 0) & (P[:, 1] < J[51, 1] - .05); need = np.where(m, np.maximum(far, read_off(R, y0, dy, P[:, 1], t) + .004), far); P[:, 0] = np.sin(t) * need; P[:, 2] = z0 + np.cos(t) * need
+        d = cKDTree(P[r]).query(P)[0]; m = np.flatnonzero((P[:, 0] * s > 0) & ((d < .05) | (P[:, 1] > J[51, 1] - .02))); idx, q = nearest(P[m], b.p, tri); skin = (b.p[idx] * q[..., None]).sum(1); out = (N[idx] * q[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[m] - skin) * out).sum(1); k = np.maximum(step(.05, .012, d[m]), step(J[51, 1] - .02, J[51, 1] + .03, P[m, 1])); near, j = cKDTree(P[m]).query(P[m], k=16); level = np.where(near < .012, g[j], -9).max(1)  # of its two layers the outer one lies at 5 mm, the turned one stays beneath it
+        want = .0055 + np.clip(g - level, -.0030, 0); P[m] += out * ((np.minimum(g, want) - g) * k + np.maximum(0, want - .0008 - g))[:, None]
+
+
+def narrower(f, h, a, T, P, r, slow, goal, on, keep, trunk):
+    """The pieces grow narrower where cloth was taken out, and their picture with them."""
+    uv = a["uv"].astype(float) / 65535; m = h["metres"]; pics = {e: cv2.imread(f[:-7] + e, cv2.IMREAD_UNCHANGED) for e in ("_fold.png", "_info.png")}; size = pics["_fold.png"].shape[0]; row = 1 - (np.arange(size) + .5) / size
+    for k in panels(uv, T, trunk, P):
+        v = uv[k, 1]; lo, hi = uv[k, 0].min(), uv[k, 0].max(); mid = (lo + hi) / 2; bins = np.linspace(v.min(), v.max(), 41); g = np.clip(np.digitize(v, bins) - 1, 0, 39); ratio = (slow[k] + (goal[k] - slow[k]) * on[k]) / np.maximum(slow[k], 1e-3); mean = np.array([ratio[g == e].mean() if (g == e).any() else np.nan for e in range(40)]); ok = np.isfinite(mean); at = (bins[1:] + bins[:-1]) / 2; mean = np.minimum(1, gaussian_filter1d(np.interp(at, at[ok], mean[ok]), 1.2, mode="nearest"))
+        narrow = lambda q_: np.interp(q_, at, mean); uv[k, 0] = mid + (uv[k, 0] - mid) * narrow(v); rows = np.flatnonzero((row > v.min() - .004 / m) & (row < v.max() + .004 / m)); c0, c1 = max(0, int((lo - .004 / m) * size)), min(size - 1, int((hi + .004 / m) * size)); X = np.arange(c0, c1 + 1); s = narrow(row[rows])[:, None]; from_x = np.clip(mid * size + (X[None] + .5 - mid * size) / s - .5, c0, c1).astype("f4"); from_y = np.repeat(rows[:, None], len(X), 1).astype("f4")
+        for I in pics.values():
+            I[rows[0]:rows[-1] + 1, c0:c1 + 1] = cv2.remap(I.copy(), from_x, from_y, cv2.INTER_LINEAR)
+        # folds that became shallower turn the light less
+        o = np.argsort(v); calm = 1 - .8 * (1 - keep) * np.interp(row[rows], v[o], gaussian_filter1d(on[k][o], 9)); part = pics["_fold.png"][rows[0]:rows[-1] + 1, c0:c1 + 1]; part[..., 1:3] = np.clip(np.round(127.5 + (part[..., 1:3].astype(float) - 127.5) * calm[:, None, None]), 0, 255)
+    a["uv"] = np.clip(np.round(uv * 65535), 0, 65535).astype("u2")
+    for e, I in pics.items():
+        cv2.imwrite(f[:-7] + e, I)
 
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or KIND:
-        if os.path.exists(os.path.join(paths.PEOPLE, "outfits", name + ".people")):
-            take_in(name)
+        take_in(name)

@@ -98,7 +98,7 @@ def spare(P, T, white, neck):
 
 def even(a, h, body, fits, use):
     """Single points of a hem that stand a centimetre off the line of their neighbours, as teeth, return to it. A hem's folded band runs level across the picture: that gives their order."""
-    P = np.asarray(compose.garment_points(a, h, use, body[use].p)); T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1); used = np.zeros(len(P), bool); used[np.unique(T)] = True; uv = a["uv"] / 65535 * h["metres"]; low = used & (P[:, 1] < body[use].joints[43, 1] + .06) & (np.abs(P[:, 0]) < .28); rows = np.round(uv[:, 1] * 1000).astype(int); told = 0
+    P = np.asarray(compose.garment_points(a, h, use, body[use])); T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1); used = np.zeros(len(P), bool); used[np.unique(T)] = True; uv = a["uv"] / 65535 * h["metres"]; low = used & (P[:, 1] < body[use].joints[43, 1] + .06) & (np.abs(P[:, 0]) < .28); rows = np.round(uv[:, 1] * 1000).astype(int); told = 0
     move = {k: np.zeros((one.max() + 1, 3)) for k in fits}
     for r in np.unique(rows[low]):
         i = np.flatnonzero(low & (rows == r)); i = i[np.argsort(uv[i, 0])]
@@ -106,7 +106,7 @@ def even(a, h, body, fits, use):
             if len(run) < 9:
                 continue
             for k in fits:
-                X = np.asarray(compose.garment_points(a, h, k, body[k].p))[run]; n = len(X); m = np.array([np.median(np.delete(X[max(0, j - 3):j + 4], min(j, 3), 0)[:, 1]) for j in range(n)]); off = X[:, 1] - m; bad = np.abs(off) > .006; bad[[0, 1, -2, -1]] = False
+                X = np.asarray(compose.garment_points(a, h, k, body[k]))[run]; n = len(X); m = np.array([np.median(np.delete(X[max(0, j - 3):j + 4], min(j, 3), 0)[:, 1]) for j in range(n)]); off = X[:, 1] - m; bad = np.abs(off) > .006; bad[[0, 1, -2, -1]] = False
                 if not bad.any() or bad.mean() > .3:
                     continue
                 g = np.flatnonzero(~bad); new = np.stack([np.interp(np.arange(n), g, X[g, c]) for c in range(3)], 1); move[k][one[run[bad]]] = (new - X)[bad]; told += int(bad.sum())
@@ -128,7 +128,7 @@ def tongue(f):
     h, a = pack.read(f)
     if h.get("tongue"):
         return
-    a = dict(a); b = compose.Body(compose.cast()[WHO["m"]]["appearance"]); P = np.asarray(compose.garment_points(a, h, "m", b.p)); T = a["index"].astype(int); c, _ = pieces(P, T); info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n = len(info); uv = a["uv"] / 65535; zone = info[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)]; gone = np.zeros(len(P), bool)
+    a = dict(a); b = compose.Body(compose.cast()[WHO["m"]]["appearance"]); P = np.asarray(compose.garment_points(a, h, "m", b)); T = a["index"].astype(int); c, _ = pieces(P, T); info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n = len(info); uv = a["uv"] / 65535; zone = info[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)]; gone = np.zeros(len(P), bool)
     for k in np.unique(c):  # a piece of the shoe's own cloth that lies high and reaches neither toe nor sole
         v = np.unique(T[c == k])
         if (c == k).sum() < 400 and np.median(zone[v]) <= 64 and P[v, 1].max() > .13 and P[v, 1].min() > .06:
@@ -145,14 +145,14 @@ def leaves(f):
         a = dict(a); fits = [k[4:] for k in a if k.startswith("fit_")]; body = {k: compose.Body(compose.cast()[WHO[k]]["appearance"]) for k in fits}; n = even(a, h, body, fits, "m" if name in ("blazer", "coat") else "f"); print(name, "points of the hem put in line:", n); h.pop("arrays"); pack.write(f, a, even=True, **h); h, a = pack.read(f)
     if h.get("leaves") or h["slot"] == "shoes":
         return
-    a = dict(a); fits = [k[4:] for k in a if k.startswith("fit_")]; use = "f" if "f" in fits else fits[0]; body = {k: compose.Body(compose.cast()[WHO[k]]["appearance"]) for k in fits}; P = np.asarray(compose.garment_points(a, h, use, body[use].p)); told = []
+    a = dict(a); fits = [k[4:] for k in a if k.startswith("fit_")]; use = "f" if "f" in fits else fits[0]; body = {k: compose.Body(compose.cast()[WHO[k]]["appearance"]) for k in fits}; P = np.asarray(compose.garment_points(a, h, use, body[use])); told = []
     for k in [k for k in a if k.startswith("index")]:
         t = a[k].copy(); turn = bands(P, t.astype(int)); t[turn] = t[turn][:, ::-1]; a[k] = t; told.append(int(turn.sum()))
     if name in JACKETS:
         info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); s = len(info); T = a["index"].astype(int); uv = a["uv"] / 65535; zone = info[np.clip(((1 - uv[:, 1]) * s).astype(int), 0, s - 1), np.clip((uv[:, 0] * s).astype(int), 0, s - 1)]; c, _ = pieces(P, T); white = np.zeros(len(T), bool)
         for k in np.unique(c):
             white[c == k] = (zone[T[c == k]] > 64).mean() > .4
-        move = {k: jacket(np.asarray(compose.garment_points(a, h, k, body[k].p)), T, white, body[k].joints[26]) for k in fits}
+        move = {k: jacket(np.asarray(compose.garment_points(a, h, k, body[k])), T, white, body[k].joints[26]) for k in fits}
         for k in [k for k in a if k.startswith("index")][:2]:
             t = a[k].astype(int); c, _ = pieces(P, t); w = np.zeros(len(t), bool)
             for q in np.unique(c):

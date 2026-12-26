@@ -15,7 +15,7 @@ def tie(name, who, fit):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a)
     if h.get("tied"):
         return
-    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n = len(info); T = a["index_1"].astype(int); uv = a["uv"][T].mean(1) / 65535
+    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b)); info = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n = len(info); T = a["index_1"].astype(int); uv = a["uv"][T].mean(1) / 65535
     T = T[info[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)] > 192]; used, t = np.unique(T, return_inverse=True); t = t.reshape(-1, 3); m = len(P); move = np.zeros((len(used), 3)); move[:, 2] = .012
     for k in ("uv", "tie", "tie_share", "bones", "shares"):
         a[k] = np.concatenate([a[k], a[k][used]])

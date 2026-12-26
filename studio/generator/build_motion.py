@@ -169,7 +169,7 @@ def at_ease(R, hip, who, lower=3.0, walks=False):
             continue
         rest = k > .6 if (k > .6).sum() > 8 else k >= np.sort(k)[-min(9, len(k))]; new = []
         for v, (side, fwd) in ((u, EASE[who]["upper"]), (f, EASE[who]["fore"])):
-            a, b = (np.degrees(np.arctan2((v * w).sum(1), np.maximum(-v[:, 1], .2))) for w in (out, front)); a = np.radians(side + (.35 if walks else .5) * np.clip(a - np.median(a[rest]), -25, 25)); b = np.radians(b if walks else fwd + .5 * np.clip(b - np.median(b[rest]), -25, 25)); w = r.unit(out * np.tan(a)[:, None] + front * np.tan(b)[:, None] - up); new.append(r.unit(v * (1 - k[:, None]) + w * k[:, None]))
+            a, b = (np.degrees(np.arctan2((v * w).sum(1), np.maximum(-v[:, 1], .2))) for w in (out, front)); a = np.radians(side + (.35 if walks else .5) * np.clip(a - np.median(a[rest]), -25, 25)); b = np.radians(b if walks else fwd + .5 * np.clip(b - np.median(b[rest]), -25, 25)); b = r.smooth(np.maximum(b, last + .24), 1.0) if walks and new else b; last = b; w = r.unit(out * np.tan(a)[:, None] + front * np.tan(b)[:, None] - up); new.append(r.unit(v * (1 - k[:, None]) + w * k[:, None]))
         u2, f2 = new; h, h2 = np.cross(u, f), np.cross(u2, f2); firm = np.clip((np.minimum(np.linalg.norm(h, axis=1), np.linalg.norm(h2, axis=1)) - .05) / .10, 0, 1)[:, None]
         frame = lambda v, h: np.stack([v, r.unit(h - v * (h * v).sum(1, keepdims=True)), np.cross(v, r.unit(h - v * (h * v).sum(1, keepdims=True)))], 2)
         h = r.unit(h) * firm - out * (1 - firm); h2 = r.unit(h2) * firm - out * (1 - firm); A, B = (frame(b, h2) @ np.swapaxes(frame(a, h), 1, 2) for a, b in ((u, u2), (f, f2))); far = lambda M: np.arccos(np.clip((np.trace(M, axis1=1, axis2=2) - 1) / 2, -1, 1)); lim = np.radians(40)
@@ -281,9 +281,10 @@ def make(who, clip):
         p[:-1, 1] = np.fft.irfft(np.fft.rfft(p[:-1, 1]) * np.exp(-.5 * (2 * np.pi * np.fft.rfftfreq(len(p) - 1) * 1.2) ** 2), len(p) - 1); p[-1] = p[0]
     if trunk != 1 or arms != 1:
         R, p = toned(R, p, trunk, arms)
-    R = pass_by(R, p, who); stands = clip in STANDS
+    stands = clip in STANDS; R = R if walks else pass_by(R, p, who)
     if clip != "walkRest":
-        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2)
+        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2, lift=.005 if clip == "walkShuffle" else .016)
+        R = pass_by(R, p, who) if walks else R
     time = time * longer
     if runs:
         R = tucked(R, p, who, 17.0 if sex == "man" else 15.0) if clip == "run" else hands.shaped(hands.shaped(R, J, "l", hands.CURL, .8), J, "r", hands.CURL, .8)

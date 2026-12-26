@@ -13,16 +13,13 @@
      "melanin": 0.85,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
     "face": {
      "base": "face_00",
-     "traits": {
-      "jaw_width": -0.7,
-      "face_width": -0.25
-     }
+     "traits": {}
     },
     "hair": {
      "style": "long_wavy",
@@ -43,11 +40,16 @@
      "accessory": null
     },
     "brows": {
-     "density": 0.75
+     "density": 0.6
     },
     "eyes": {
      "dark": "#241609",
      "light": "#553c22"
+    },
+    "makeup": {
+     "lips": 0.25,
+     "lip_color": "#a8505a",
+     "mascara": 0.5
     }
    }
   },
@@ -64,7 +66,7 @@
      "melanin": 2.3,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -93,7 +95,12 @@
      "accessory": null
     },
     "brows": {
-     "density": 0.7
+     "density": 0.55
+    },
+    "makeup": {
+     "lips": 0.3,
+     "lip_color": "#7a2f35",
+     "mascara": 0.6
     },
     "eyes": {
      "dark": "#0c0604",
@@ -114,7 +121,7 @@
      "melanin": 0.42,
      "age": 0.15,
      "freckles": 0.5,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -140,6 +147,14 @@
      },
      "accessory": null
     },
+    "brows": {
+     "density": 0.6
+    },
+    "makeup": {
+     "lips": 0.2,
+     "lip_color": "#b0605c",
+     "mascara": 0.5
+    },
     "eyes": {
      "dark": "#1e2416",
      "light": "#525a40"
@@ -159,7 +174,7 @@
      "melanin": 0.75,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -189,7 +204,8 @@
     "makeup": {
      "lips": 0.55,
      "lip_color": "#8a2f35",
-     "eyes": 0.3
+     "eyes": 0.35,
+     "mascara": 0.7
     },
     "brows": {
      "density": 0.5
@@ -209,7 +225,7 @@
      "melanin": 1.7,
      "age": 0.03,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -236,7 +252,12 @@
      "accessory": null
     },
     "brows": {
-     "density": 0.9
+     "density": 0.7
+    },
+    "makeup": {
+     "lips": 0.2,
+     "lip_color": "#8a4040",
+     "mascara": 0.4
     }
    }
   },
@@ -253,7 +274,7 @@
      "melanin": 0.55,
      "age": 0.85,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -305,7 +326,7 @@
      "melanin": 1.0,
      "age": 0,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.4,
      "blood": 0.85
     },
@@ -337,7 +358,7 @@
      "accessory": null
     },
     "brows": {
-     "density": 0.5
+     "density": 0.35
     }
    }
   },
@@ -354,7 +375,7 @@
      "melanin": 2.4,
      "age": 0,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.4,
      "blood": 0.85
     },
@@ -405,7 +426,7 @@
      "melanin": 0.65,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -453,7 +474,7 @@
      "melanin": 1.9,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -510,7 +531,7 @@
      "melanin": 2.8,
      "age": 0.15,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -562,9 +583,9 @@
     "body": 11,
     "skin": {
      "melanin": 0.7,
-     "age": 0.15,
+     "age": 0.35,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -594,7 +615,7 @@
     "beard": {
      "style": "none",
      "length": 1,
-     "shadow": 0.45
+     "shadow": 0.8
     },
     "brows": {
      "density": 1
@@ -618,7 +639,7 @@
      "melanin": 1.3,
      "age": 0.03,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -667,7 +688,7 @@
      "melanin": 1.1,
      "age": 0.85,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.3,
      "pores": 0.8,
      "blood": 0.85
     },
@@ -701,7 +722,7 @@
      "shadow": 0.2
     },
     "brows": {
-     "density": 0.9
+     "density": 1
     }
    }
   },
@@ -718,7 +739,7 @@
      "melanin": 0.5,
      "age": 0,
      "freckles": 0.4,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.4,
      "blood": 0.85
     },
@@ -770,7 +791,7 @@
      "melanin": 2.7,
      "age": 0,
      "freckles": 0,
-     "oil": 0.35,
+     "oil": 0.2,
      "pores": 0.4,
      "blood": 0.85
     },

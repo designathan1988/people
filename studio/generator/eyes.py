@@ -17,7 +17,7 @@ MIXED = {"look_left": {"eyeLookOutLeft": .8, "eyeLookInRight": .8}, "look_right"
 # the edges of the lids of the left eye from the nose outwards, points of the scan: the upper one and the lower one, from corner to corner
 EDGE = ([3742, 3743, 3744, 3745, 3746, 3747, 3748, 3749, 3750, 3751, 4130, 3752, 4190, 4162, 3754, 3755, 3756, 3757, 3758, 4133, 3759, 3760, 3721],
         [3742, 3741, 3740, 3739, 3738, 3737, 3736, 3735, 3734, 3733, 3732, 3731, 3730, 3729, 3728, 3727, 3726, 3725, 3724, 3723, 3722, 3721])
-BACK = .09  # centimetres a ball draws back in a whole blink, as living ones do
+BACK = .15  # centimetres a ball draws back in a whole blink, as living ones do
 LID = .85  # centimetres above the edge up to which the lid yields to what its edge has to do
 
 

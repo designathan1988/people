@@ -19,7 +19,7 @@ def unlined(f):
     h, a = pack.read(f); name = h["garment"]
     if h.get("unlined") or h["slot"] == "shoes":
         return
-    who, fit = WHO["m" if "fit_m" in a else "f"]; b = compose.Body(compose.cast()[who]["appearance"]); a = dict(a); P = np.asarray(compose.garment_points(a, h, fit, b.p)); share = a["tie_share"] / 65535.0
+    who, fit = WHO["m" if "fit_m" in a else "f"]; b = compose.Body(compose.cast()[who]["appearance"]); a = dict(a); P = np.asarray(compose.garment_points(a, h, fit, b)); share = a["tie_share"] / 65535.0
     zone = np.array(Image.open(f[:-7] + "_info.png"))[..., 2].astype(int); n_ = len(zone); shirted = name in ("blazer", "blazer_fitted", "coat")
     def plain(T):
         uv = a["uv"][T].mean(1) / 65535; return np.full(len(T), not shirted) | (zone[np.clip(((1 - uv[:, 1]) * n_).astype(int), 0, n_ - 1), np.clip((uv[:, 0] * n_).astype(int), 0, n_ - 1)] <= 64)
@@ -37,13 +37,13 @@ def unlined(f):
     for fit_, w in (("f", 2), ("m", 8), ("g", 6), ("b", 14)):  # each body has its own cut
         if "fit_" + fit_ not in a:
             continue
-        c = compose.Body(compose.cast()[w]["appearance"]); X = np.asarray(compose.garment_points(a, h, fit_, c.p))[first]; start = X.copy(); band = used & (deg > 2) & (cKDTree(X[hem & used]).query(X)[0] < .05) & (X[:, 1] < c.joints[26, 1] - .15)
+        c = compose.Body(compose.cast()[w]["appearance"]); X = np.asarray(compose.garment_points(a, h, fit_, c))[first]; start = X.copy(); band = used & (deg > 2) & (cKDTree(X[hem & used]).query(X)[0] < .05) & (X[:, 1] < c.joints[26, 1] - .15)
         for _ in range(12):
             fn = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); n = np.stack([np.bincount(T.ravel(), np.repeat(fn[:, c_], 3), m) for c_ in range(3)], 1); n = n + mean(n) * deg[:, None]; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
             off = ((mean(X) - X) * n).sum(1); far = band & (np.abs(off) > .0035); X[far] += n[far] * (off[far] - np.sign(off[far]) * .0025)[:, None] * .6
         move = X - start; l = np.linalg.norm(move, axis=1, keepdims=True); move *= np.minimum(1, .018 / np.maximum(l, 1e-9)); moved = max(moved, int((l > .001).sum())); a["fit_" + fit_] = np.clip(a["fit_" + fit_].astype(int) + np.round(move[one] / h["step"]).astype(int), -32767, 32767).astype("i2")
     # the picture is laid on those points anew, as it runs over the cloth round them
-    T = a["index"].astype(int); m = len(one); e = np.unique(np.sort(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2), 1), axis=0); near = [[] for _ in range(m)]; uv = a["uv"].astype(float) / 65535; X = np.asarray(compose.garment_points(a, h, fit, b.p)); laid = 0
+    T = a["index"].astype(int); m = len(one); e = np.unique(np.sort(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2), 1), axis=0); near = [[] for _ in range(m)]; uv = a["uv"].astype(float) / 65535; X = np.asarray(compose.garment_points(a, h, fit, b)); laid = 0
     for i, j in e:
         near[i].append(j); near[j].append(i)
     close = np.zeros(m, bool); close[np.unique(T)] = True; close &= cKDTree(P[hem[one]]).query(P)[0] < .05

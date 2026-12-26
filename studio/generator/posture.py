@@ -76,6 +76,10 @@ def upright(name, r):
     out = w.copy()
     for bone, deg in (("spine_01", a * .4), ("spine_02", a * .75), ("spine_03", a), ("clavicle_l", a), ("clavicle_r", a), ("neck", n), ("head", h)):
         out[:, I[bone]] = times(by(-deg), w[:, I[bone]])
+    if name == "runInjured":  # arms that hold the belly go with it
+        for i, n_ in enumerate(NAMES):
+            if n_.startswith(("upperarm", "forearm", "hand", "thumb", "index", "middle", "ring", "pinky")):
+                out[:, i] = times(by(-a), w[:, i])
     new = r.copy()
     for b in ORDER:
         if PARENTS[b] >= 0:

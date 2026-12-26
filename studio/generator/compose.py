@@ -64,6 +64,12 @@ class Body:
         self.p = self.uneven(p, a["seed"]); f = np.sin(a["seed"] * 12.9898 + np.arange(8) * 78.233) * 43758.5453; self.habit = (f - np.floor(f)) * 2 - 1
         self.old, self.asian = max(0.0, a["shape"]["age"]), w["asian"]; self.base = self.straighten(self.p); self.lids = self.shuts = None; self.p = self.express({}); self.lids = self.open_eyes(); self.p = self.express({}); self.shuts = self.close_eyes(); self.n = self.normals(self.p)
 
+    def worn(self, hang):
+        kept = self.__dict__.setdefault("kept", {}); kept.setdefault(hang, None)
+        if kept[hang] is None:
+            kept[hang] = worn(self, hang)
+        return kept[hang]
+
     def uneven(self, p, seed):
         o = self.c["own"][self.b:].astype(float); x, y = o[:, 0], o[:, 1]; k = (1 - self.c["give"][self.b:]) * .0013 * np.minimum(1, np.abs(x) / 3)
         s = np.sin(y * .31 + seed * 1.7) * np.sign(x) * k; e = np.exp(-(((np.abs(x) - 3.1) / 2.6) ** 2 + ((y - 3.6) / 2.4) ** 2))
@@ -106,7 +112,7 @@ class Body:
                 q = R.copy(); q[1:-1] = (R[:-2] + 2 * R[1:-1] + R[2:]) / 4; q[:, 0] = np.minimum(q[:, 0], R[:, 0]); R = q
             n = h["lid_count"][e]; k = slice(from_, from_ + n); from_ += n; at = c["lid_at"][k]; i = np.minimum(at.astype(int), len(U) - 2); g = (at - i)[:, None]; m *= far; m[c["lid_point"][k].astype(int), 1:] += (R[i] * (1 - g) + R[i + 1] * g) * c["lid_share"][k][:, None]
             # the lid lies over the ball and over the clear skin that stands out before it
-            belt = h["eye_belt"][e]; mid = p[belt].mean(0); R = np.linalg.norm(p[belt] - mid, axis=1).mean(); mid = mid + m[belt].mean(0); q = c["lid_point"][k].astype(int); q = q[c["scan_skin"][q - self.b] > 0]; v = p[q] + m[q] - mid; r = np.linalg.norm(v, axis=1); want = R * (1 + h["cornea"] * np.maximum(0, (v[:, 2] / r - .87) / .13)) + .0007; m[q] += v * (np.maximum(want / r - 1, 0) * (v[:, 2] > 0))[:, None]; out.append(m)
+            belt = h["eye_belt"][e]; mid = p[belt].mean(0); R = np.linalg.norm(p[belt] - mid, axis=1).mean(); mid = mid + m[belt].mean(0); q = c["lid_point"][k].astype(int); q = q[c["scan_skin"][q - self.b] > 0]; v = p[q] + m[q] - mid; r = np.linalg.norm(v, axis=1); t = np.clip((v[:, 2] / r - .84) / .16, 0, 1); lack = R * (1 + h["cornea"] * t * t * (3 - 2 * t)) + .0007 - r; m[q] += v * ((lack + np.sqrt(lack * lack + 2.5e-7)) / 2 / r * (v[:, 2] > 0) * (lack > -.003))[:, None]; out.append(m)
         return out
 
     def express(self, w):
@@ -141,9 +147,53 @@ class Body:
         return n
 
 
+ARMS = (9, 10, *range(12, 26), *range(28, 40), *range(45, 53))  # arms, hands, fingers
+
+
+def outline(b, hang):
+    """(radius by height and direction, lowest height, its step, the axis' depth) of the form worn() describes."""
+    return worn(b, hang, True)
+
+
+def worn(b, hang, only=False):
+    """The trunk as cloth feels it, one smooth form: a tape round it at every height, which spans from breast to breast and over the hollow of the back; below what stands out cloth comes in no steeper than
+    `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. The same as worn in outfit.js and in people_composer.gd."""
+    n = b.b; J = b.joints; S = J[43, 1] / .84; P = b.p.copy(); Q = b.p[:n]; W = b.c["shares"][:n] / 65535; arm = np.where(np.isin(b.c["bones"][:n], ARMS), W, 0).sum(1); N, A = 56, 72; y0, y1 = J[43, 1] - .18 * S, J[51, 1] + .02 * S; dy = (y1 - y0) / (N - 1); z0 = J[27, 2] + .010
+    x, y, z = Q[:, 0], Q[:, 1], Q[:, 2] - z0; t = np.arctan2(x, z); own = np.floor((t / np.pi + 1) * A / 2).astype(int) % A; phi = ((np.arange(A) + .5) / A * 2 - 1) * np.pi; sup = np.full((N, A), -9.0); ok = (arm < .30) & (y > y0 - .02) & (y < y1 + .02); i = np.flatnonzero(ok)
+    for k in range(-12, 13):
+        a = (own[i] + k) % A; v = x[i] * np.sin(phi[a]) + z[i] * np.cos(phi[a])
+        for d in (-1, 0, 1):
+            r = np.round((y[i] - y0) / dy).astype(int) + d; m = (r >= 0) & (r < N) & (np.abs(y[i] - y0 - r * dy) < .014 * S); np.maximum.at(sup, (r[m], a[m]), v[m])
+    R = np.full((N, A), 9.0)
+    for k in range(-12, 13):
+        s = np.roll(sup, -k, 1); R = np.where(s > 0, np.minimum(R, s / np.cos(k * 2 * np.pi / A)), R)
+    for r in range(1, N):
+        R[r] = np.where(R[r] > 1, R[r - 1], R[r])
+    R = (R + R[:, ::-1]) / 2; top = int((J[51, 1] - .055 * S - y0) / dy)
+    for r in range(top - 1, -1, -1):
+        R[r] = np.maximum(R[r], R[r + 1] - hang * dy)
+    for r in range(1, top):
+        R[r] = np.maximum(R[r], R[r - 1] - dy)
+    for _ in range(3):
+        R[1:-1] = (R[:-2] + 2 * R[1:-1] + R[2:]) / 4
+    for _ in range(2):
+        R = (np.roll(R, 1, 1) + 2 * R + np.roll(R, -1, 1)) / 4
+    if only:
+        return R, y0, dy, z0
+    on = (1 - step(.15, .50, arm)) * step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * step(y0 + .02 * S, y0 + .09 * S, y); f = (t / np.pi + 1) * A / 2 - .5; a = np.floor(f).astype(int); k = f - a; a %= A; h = np.clip((y - y0) / dy, 0, N - 1.001); g = h.astype(int); u = h - g; c = (a + 1) % A
+    r = np.hypot(x, z); m = (R[g, a] * (1 - k) + R[g, c] * k) * (1 - u) + (R[g + 1, a] * (1 - k) + R[g + 1, c] * k) * u; q = 1 + (m / np.maximum(r, 1e-6) - 1) * on; P[:n, 0] = x * q; P[:n, 2] = z0 + z * q; return P
+
+
 def garment_points(d, h, fit, p):
+    """p: the body's points, or the body itself: what a garment with `hang` in its head is tied to is worked out from that."""
+    if isinstance(p, Body):
+        p = p.worn(h["hang"]) if "hang" in h else p.p
     F = d.get("fit_" + fit); F = d["fit_" + {"g": "f", "b": "m", "f": "m", "m": "f"}[fit]] if F is None else F
     return F * h["step"] + (p[d["tie"]] * (d["tie_share"] / 65535)[..., None]).sum(1)
+
+
+def garment_offsets(d, h, fit):
+    F = d.get("fit_" + fit); return (d["fit_" + {"g": "f", "b": "m", "f": "m", "m": "f"}[fit]] if F is None else F) * h["step"]
 
 
 def twins(d, fit_any):
@@ -151,13 +201,13 @@ def twins(d, fit_any):
     return i[r.reshape(-1)]
 
 
-def drum(P, joints, tri):
+def drum(P, joints, tri, most=False):
     """The top as a drum round the hips, measured along the edges of its faces too (see outfit.js)."""
     e = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1), axis=0); P = np.concatenate([P] + [P[e[:, 0]] + (P[e[:, 1]] - P[e[:, 0]]) * t for t in (.25, .5, .75)])
     H, A = 48, 96; y0, y1 = joints[27, 1] - .75, joints[27, 1] + .16; x0, z0 = joints[27, 0], joints[27, 2] + .01
     d = P[:, [0, 2]] - [x0, z0]; r = np.linalg.norm(d, axis=1); ok = (P[:, 1] <= y1) & (P[:, 1] >= y0) & (r <= .45)
     a = np.floor((np.arctan2(d[ok, 0], d[ok, 1]) / np.pi + 1) * A / 2).astype(int) % A; y = P[ok, 1]; h = np.minimum(H - 1, np.floor((y - y0) / (y1 - y0) * H).astype(int))
-    R = np.full((H, A), 9.0); np.minimum.at(R, (h, a), r[ok]); R[R > 1] = 0; hem = np.full(A, 9.0)
+    R = np.full((H, A), -9.0 if most else 9.0); (np.maximum if most else np.minimum).at(R, (h, a), r[ok]); R[(R > 1) | (R < 0)] = 0; hem = np.full(A, 9.0)
     for k in range(-3, 4):  # wider than the gaps between the points of a hem
         np.minimum.at(hem, (a + k) % A, y)
     for _ in range(40):
@@ -169,16 +219,24 @@ def drum(P, joints, tri):
     return R, hem, H, A, y0, y1, x0, z0
 
 
-def beneath(P, c, room):
+def beneath(P, c, room, made=None):
     """Pushes a bottom under the top that covers it; returns the points and which of them nobody can see."""
     R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz)
     f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); low = hem[a] * (1 - k) + hem[b] * k
-    gone = y > low + .035; way = .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
+    gone = y > low + (.035 if made is None else .045); way = .10 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
     h = np.clip((np.maximum(y, low) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
     m = (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - room
     on = (e > 0) & (y <= y1) & (r > m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1)
+    if made is not None:  # a skirt gives up its room, never the body's
+        q = np.maximum(q, 1 - np.maximum(0, np.hypot(made[:, 0], made[:, 2]) - .003) / np.maximum(r, 1e-9))
     P[:, 0] = x0 + dx * q; P[:, 2] = z0 + dz * q
     return P, gone, low
+
+
+def let_out(g, c, cover, joints):
+    """A top is let out over the skirt beneath it (c: its drum, measured outside), from a hand above its hem down."""
+    R, _, H, A, y0, y1, x0, z0 = c; hem = cover[1]; P = g["P"] = g["P"].copy(); arm = np.where(np.isin(g["bones"], [51, 52, 18, 19, 9, 10]), g["shares"], 0).sum(1); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz); f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; k = f - np.floor(f); e = np.clip((hem[a] * (1 - k) + hem[(a + 1) % A] * k + .15 - y) / .11, 0, 1)
+    h = np.floor(np.clip((y - y0) / (y1 - y0) * H - .5, 0, H - 1.001)).astype(int); m = np.max([np.maximum(R[h, (a + o) % A], R[h + 1, (a + o) % A]) for o in (-1, 0, 1, 2)], 0) + .006; on = (arm <= .3) & (y <= y1) & (e > 0) & (r < m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1); P[:, 0] = x0 + dx * q; P[:, 2] = z0 + dz * q; g["far"] = P; g["N"] = gather(P, g["index"], len(P), g["same"])
 
 
 def tucked(P, c, low):
@@ -258,12 +316,12 @@ def outfit(body):
         g = body.a["outfit"].get(slot)
         if not g:
             continue
-        h, d = read("outfits/" + g["name"]); P = garment_points(d, h, fit, body.p); gone = np.zeros(len(P), bool); far = None
+        h, d = read("outfits/" + g["name"]); P = garment_points(d, h, fit, body); gone = np.zeros(len(P), bool); far = None
         if slot == "top":
             cover = drum(P, body.joints, d["index"].astype(int).reshape(-1, 3))
         bones, shares = d["bones"], d["shares"] / 255
         if slot == "bottom" and cover is not None:
-            P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low)  # the fronts of a coat go with their own leg, as trousers do
+            skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit) if skirt else None); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); skirt and let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
         any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit)
         n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
         levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]

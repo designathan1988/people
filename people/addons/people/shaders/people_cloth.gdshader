@@ -26,52 +26,62 @@ float cell(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-float petal(vec2 q, float n, float r) {
-	return smoothstep(0.003, -0.001, length(q) - r * (0.62 + 0.38 * abs(cos(atan(q.y, q.x) * n * 0.5))));
+// one motif to a place, with sharp edges, none over another; e: metres of one point of the screen
+float edge(float d, float e) {
+	return clamp(0.5 - d / e, 0.0, 1.0);
 }
 
-float printed(vec2 m, int k) {
+float flower(vec2 q, float r, float e) {
+	float l = length(q);
+	float k = abs(cos(atan(q.y, q.x) * 2.5));
+	float f = edge(l - r * (0.50 + 0.50 * pow(k, 0.55)), e);
+	f *= 1.0 - 0.34 * edge(abs(k * l) - r * 0.055, e + r * 0.05) * step(r * 0.26, l) - 0.16 * smoothstep(r * 0.25, r * 0.6, l);
+	return mix(f, 0.12 + 0.88 * edge(l - r * 0.10, e), edge(l - r * 0.24, e));
+}
+
+float leaf(vec2 q, float r, float e) {
+	float t = q.x / r;
+	float y = abs(q.y);
+	float w = r * 0.34 * pow(max(1.0 - t * t, 0.0), 0.75) * (1.0 - 0.25 * t);
+	float f = edge(y - w + max(abs(t) - 0.97, 0.0) * r, e) * (1.0 - 0.70 * edge(y - r * 0.018, e));
+	float v = abs(fract((q.x - y * 0.9) / (r * 0.26)) - 0.5) * r * 0.26;
+	return max(f * (1.0 - 0.38 * edge(v - r * 0.012, e)), edge(max(y - r * 0.016, abs(t + 1.12) * r - r * 0.16), e));
+}
+
+vec2 turned(vec2 q, float a) {
+	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * q;
+}
+
+float printed(vec2 m, int k, float e) {
 	if (k == 1) {
-		return smoothstep(-0.12, 0.12, sin(m.y * TAU / 0.030));
+		return edge(-asin(sin(m.y * TAU / 0.030)) * 0.030 / TAU, e);
 	}
 	if (k == 2) {
-		return smoothstep(0.93, 0.99, cos(m.x * TAU / 0.016)) * 0.55;
+		return edge(abs(fract(m.x / 0.016) - 0.5) * 0.016 - 0.00045, e) * 0.6;
 	}
 	if (k == 3) {
-		vec2 s = smoothstep(-0.1, 0.1, sin(m * TAU / 0.055));
-		vec2 t = smoothstep(0.96, 0.99, cos(m * TAU / 0.055 + 0.9));
-		return clamp((s.x + s.y) * 0.36 + (t.x + t.y) * 0.3, 0.0, 1.0);
+		float s = edge(-asin(sin(m.x * TAU / 0.055)) * 0.055 / TAU, e) + edge(-asin(sin(m.y * TAU / 0.055)) * 0.055 / TAU, e);
+		float t = edge(abs(fract(m.x / 0.055 + 0.14) - 0.5) * 0.055 - 0.0016, e) + edge(abs(fract(m.y / 0.055 + 0.14) - 0.5) * 0.055 - 0.0016, e);
+		return clamp(s * 0.36 + t * 0.3, 0.0, 1.0);
 	}
 	if (k == 4) {
 		vec2 g = m / 0.022;
 		g.x += 0.5 * mod(floor(g.y), 2.0);
-		return smoothstep(0.0042, 0.0036, length((fract(g) - 0.5) * 0.022));
+		return edge(length((fract(g) - 0.5) * 0.022) - 0.0039, e);
 	}
-	float o = 0.0;
-	for (int layer = 0; layer < 2; layer++) {
-		float z = layer == 0 ? 0.052 : 0.031;
-		vec2 g = m / z + float(layer) * 3.7;
-		vec2 i = floor(g);
-		for (int y = -1; y <= 1; y++) {
-			for (int x = -1; x <= 1; x++) {
-				vec2 c = i + vec2(float(x), float(y));
-				float a = cell(c + float(layer) * 17.0);
-				float b = cell(c + 31.0 + float(layer) * 9.0);
-				vec2 q = (g - c - vec2(0.25 + 0.5 * a, 0.25 + 0.5 * b)) * z;
-				float t = a * TAU;
-				q = mat2(vec2(cos(t), sin(t)), vec2(-sin(t), cos(t))) * q;
-				if (k == 5) {
-					float f = petal(q, 5.0, z * (0.24 + 0.16 * b));
-					o = max(o, f * (1.0 - 0.75 * smoothstep(z * 0.075, z * 0.06, length(q))));
-				} else {
-					float w = z * 0.16 * sin(clamp((q.x / z + 0.42) / 0.84, 0.0, 1.0) * PI) * (0.75 + 0.5 * b);
-					float r = smoothstep(0.0006, -0.0004, abs(q.y) - w) * step(abs(q.x), z * 0.42);
-					o = max(o, r * (1.0 - 0.8 * smoothstep(0.0007, 0.0002, abs(q.y))));
-				}
-			}
-		}
-	}
-	return o;
+	float z = k == 5 ? 0.040 : 0.039;
+	vec2 g = m / z;
+	g.x += 0.5 * mod(floor(g.y), 2.0);
+	vec2 i = floor(g);
+	float a = cell(i);
+	float b = cell(i + 31.0);
+	vec2 q = (g - i - 0.5) * z - (vec2(b, cell(i + 57.0)) - 0.5) * z * 0.10;
+	q = turned(q, a * TAU);
+	float o = k == 5 ? flower(q, z * (0.27 + 0.09 * b), e) : leaf(q, z * (0.40 + 0.05 * b), e);
+	// small ones where four of them meet
+	vec2 h = vec2(m.x / z + 0.5 * mod(floor(m.y / z + 0.5), 2.0) + 0.25, m.y / z + 0.5);
+	vec2 p = turned((fract(h) - 0.5) * z, cell(floor(h) + 11.0) * TAU);
+	return max(o, k == 5 ? flower(p, z * 0.11, e) * 0.85 : leaf(p, z * 0.15, e) * 0.8);
 }
 
 // TANGENT is the way out of the body, turned with it; UV2.x how much the legs matter here.
@@ -98,59 +108,139 @@ void vertex() {
 float printed_far(vec2 m, int k) {
 	vec2 a = dFdx(m) * 0.25;
 	vec2 b = dFdy(m) * 0.25;
+	float e = max(length(fwidth(m)) * 0.8, 0.00025);
 	if (dot(a, a) + dot(b, b) < 0.0000003) {
-		return printed(m, k);
+		return printed(m, k, e);
 	}
-	return (printed(m + a + 0.4 * b, k) + printed(m - a - 0.4 * b, k) + printed(m + b - 0.4 * a, k) + printed(m - b + 0.4 * a, k)) * 0.25;
+	return (printed(m + a + 0.4 * b, k, e) + printed(m - a - 0.4 * b, k, e) + printed(m + b - 0.4 * a, k, e) + printed(m - b + 0.4 * a, k, e)) * 0.25;
 }
+
+// How much of the second and of the third colour: each of the four nearest points of the picture is read by itself,
+// so between the first and the third the second never shows as a fringe.
+vec2 zones(vec2 u) {
+	vec2 n = vec2(textureSize(info, 0));
+	vec2 p = u * n - 0.5;
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	vec2 r = vec2(0.0);
+	for (int k = 0; k < 4; k++) {
+		vec2 o = vec2(float(k & 1), float(k >> 1));
+		vec2 w = mix(1.0 - f, f, o);
+		float z = texelFetch(info, ivec2(clamp(i + o, vec2(0.0), n - 1.0)), 0).b * 2.0;
+		r += w.x * w.y * vec2(smoothstep(0.25, 0.75, z) * (1.0 - smoothstep(1.25, 1.75, z)), smoothstep(1.25, 1.75, z));
+	}
+	return clamp((r - 0.5) / clamp(length(fwidth(p)), 0.4, 1.0) + 0.5, 0.0, 1.0);
+}
+
+// A button: a rim, a shallow dish, four holes and two bars of thread. q in radii from its middle; the way its face leans, and how much of hole and thread there is.
+vec4 button(vec2 q, float e, bool metal) {
+	float l = length(q);
+	vec2 h = abs(q) - 0.25;
+	vec2 o = q / max(l, 0.001);
+	float lean = -1.1 * smoothstep(0.52, 0.64, l) * smoothstep(0.76, 0.68, l) + 1.3 * smoothstep(0.84, 0.98, l);
+	if (metal) {
+		return vec4(o * (lean + 1.2 * smoothstep(0.18, 0.26, l) * smoothstep(0.38, 0.30, l)), 0.0, 0.0);
+	}
+	float hole = smoothstep(0.125 + e, 0.125 - e, length(h));
+	float bar = max(abs(q.x) - 0.27, abs(abs(q.y) - 0.25) - 0.075);
+	float thread = smoothstep(e, -e, bar);
+	return vec4(o * lean + vec2(0.0, sign(h.y) * 1.4 * thread * smoothstep(0.02, 0.07, abs(h.y))), hole * (1.0 - thread), thread);
+}
+
+varying float mirroring; // how much the threads mirror, from sweatshirt (0) to leather (1)
+varying float loose; // loose fibres
 
 void fragment() {
 	vec2 u = vec2(UV.x, 1.0 - UV.y);
 	vec4 i = texture(info, UV);
+	vec2 zone = zones(UV);
+	vec3 flat_fold = textureLod(fold, UV, 0.0).xyz;
 	vec3 m = texture(fold, UV).xyz * 2.0 - 1.0;
 	m.z = sqrt(max(1.0 - dot(m.xy, m.xy), 0.04));
+	bool knob = flat_fold.z < 0.25; // a button: there two channels tell the place on it
+	vec2 q = (textureLod(info, UV, 0.0).ga - 0.5) * 3.0;
+	if (knob) {
+		i.g = 1.0;
+		i.a = step(0.75, flat_fold.x);
+	}
 	// a crease that folds over itself stays the outside: only what looks away from us is the inside
 	bool back = !FRONT_FACING && dot(NORMAL, VIEW) > -0.05;
 	vec3 way = FRONT_FACING || back ? NORMAL : -NORMAL;
+	vec2 metres = u * scale.y;
+	vec4 w = texture(weave, vec2(u.x, -u.y) * scale.x);
+	// the fourth channel: metal; below it on shoes what is a sock, on denim where it is washed out
+	float mark = i.a * (1.0 - smoothstep(0.20, 0.26, i.a));
+	float knit = is_shoe ? smoothstep(0.05, 0.09, mark) : 0.0;
+	float fade = is_shoe ? 0.0 : mark * 5.0;
+	float sole = is_shoe ? zone.x * (1.0 - knit) : 0.0;
+	float metal = smoothstep(0.25, 0.6, i.a);
+	float seam = i.g * 0.025;
+	float lace = is_shoe ? zone.y : 0.0;
+	float own = (1.0 - metal) * (1.0 - sole) * (1.0 - knit) * (1.0 - lace);
+	vec4 trim = vec4(0.0);
+	if (knob) {
+		float e = length(fwidth(q)) * 0.6;
+		trim = button(q, max(e, 0.02), i.a > 0.5) * (1.0 - smoothstep(0.25, 0.7, e));
+		m = vec3(trim.xy, 1.0);
+		own = 0.0;
+	}
+	float tilt = length(m.xy);
+	if (!is_shoe && !knob && tilt > 0.42) {
+		m.xy *= (0.42 + (tilt - 0.42) * 0.5) / tilt; // cloth leans no steeper in its small folds
+	}
 	if (back) {
 		m.xy = -m.xy;
 	}
-	vec2 metres = u * scale.y;
-	vec3 w = texture(weave, vec2(u.x, -u.y) * scale.x).xyz;
-	float z = textureLod(info, UV, 0.0).b * 2.0; // read sharp: from afar the white of a shirt would run over the edges of the jacket's pieces
-	float sole = is_shoe ? smoothstep(0.25, 0.75, z) * (1.0 - smoothstep(1.25, 1.75, z)) : 0.0;
-	float metal = smoothstep(0.25, 0.6, i.a);
-	float seam = i.g * 0.025;
 	float far = clamp(length(fwidth(u * scale.x)) * 1.6, 0.0, 1.0);
-	m.xy += (w.xy * 2.0 - 1.0) * (1.0 - metal) * (1.0 - sole) * (1.0 - far) * 1.15;
+	m.xy += (w.xy * 2.0 - 1.0) * own * (1.0 - far) * 1.15;
 	vec3 n = bumped(way, dFdx(VERTEX), dFdy(VERTEX), dFdx(u), dFdy(u), normalize(m));
-	vec3 c = pattern > 0 ? mix(colour, colour_print, printed_far(metres / print_size, pattern) * (1.0 - smoothstep(0.2, 0.6, z))) : colour;
-	c = mix(c, colour_2, smoothstep(0.25, 0.75, z) * (1.0 - smoothstep(1.25, 1.75, z)));
-	c = mix(c, colour_3, smoothstep(1.25, 1.75, z));
-	// worn cloth pales on what stands out and along its seams; the thread of the seams shows
+	vec3 c = pattern > 0 ? mix(colour, colour_print, printed_far(metres / print_size, pattern) * (1.0 - clamp(zone.x + zone.y, 0.0, 1.0))) : colour;
+	c = mix(mix(c, colour_2, zone.x), colour_3, zone.y);
+	// worn cloth pales on what stands out, along its seams and where it was washed out; the thread of the seams shows
+	float px = length(fwidth(metres));
+	if (stitched && !knob) { // no two threads took the same dye
+		c *= 1.0 + (1.0 - metal) * (1.0 - smoothstep(0.0004, 0.0030, px)) * 0.46 * fbm(vec3(metres.x * 900.0, metres.y * 28.0, 1.0), 2);
+	}
 	if (worn > 0.0) {
-		float k = worn * (smoothstep(-0.05, 0.22, i.r - 0.8) * 0.45 + 0.35 * smoothstep(0.0045, 0.001, abs(seam - 0.0035)) + 0.35 * (fbm(metres.xyy * vec3(9.0, 5.0, 3.0), 3) * 0.5 + 0.25));
-		c = mix(c, c * 1.7 + vec3(0.045, 0.05, 0.055), clamp(k, 0.0, 0.8));
+		float k = worn * (smoothstep(-0.02, 0.24, i.r - 0.8) * 0.24 + 0.35 * smoothstep(0.0045, 0.001, abs(seam - 0.0035)) + 0.24 * (fbm(metres.xyy * vec3(9.0, 5.0, 3.0), 3) * 0.5 + 0.12) + 0.86 * fade);
+		c = mix(c, c * 1.6 + vec3(0.075, 0.080, 0.085), clamp(k, 0.0, 0.94));
 	}
 	if (stitched) {
-		float px = length(fwidth(metres));
 		float k = smoothstep(0.0013 + px, 0.0004, abs(seam - 0.0050)) * mix(smoothstep(0.2, 0.4, fract((metres.x + metres.y) * 210.0)), 0.7, clamp(px * 300.0, 0.0, 1.0));
 		c = mix(c, colour_2 * 1.1, k * 0.6 * clamp(1.3 - px * 350.0, 0.0, 1.0));
 	}
-	c *= mix(1.0, w.z * 2.0, (1.0 - metal * 0.9) * (1.0 - sole)) * mix(0.72, 1.06, smoothstep(0.45, 0.95, i.r));
+	// what is pale stays pale in its hollows: light comes there off the cloth itself, not off sky and ground
+	float pale = smoothstep(0.22, 0.60, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+	c *= mix(1.0, w.z * 2.0, own) * mix(mix(0.76, 1.0, pale), mix(1.06, 1.0, pale), smoothstep(0.45, 0.95, i.r));
+	if (knob) {
+		if (zone.x + zone.y < 0.5 && metal < 0.5) {
+			c = c * 0.35 + vec3(0.016, 0.010, 0.007); // horn, where it has no colour of its own
+		}
+		c = mix(mix(c, c * 0.12, trim.z), colour * 0.82, trim.w);
+	}
+	// each cloth shines in its own way: the weave's fourth channel says how
+	mirroring = knob ? 0.7 : mix(mix(mix(w.a, 0.30, sole), 0.04, knit), 0.20, lace);
+	loose = mix(fuzz, 0.45, step(0.5, knit));
+	float r = mix(mix(rough * (1.10 - 0.38 * mirroring) + (0.5 - w.z) * 0.2 * own, 0.58, sole), 0.95, knit);
+	r = mix(r, 0.72, lace);
+	if (knob) {
+		r = mix(0.40, 0.8, trim.w);
+	}
+	float turn = length(fwidth(n));
+	r = sqrt(r * r + min(turn * turn * 0.6, 0.16)); // fine grain does not glitter
 	ALBEDO = mix(c, mix(vec3(0.62, 0.60, 0.56), colour_2, 0.35), metal);
 	METALLIC = metal;
-	ROUGHNESS = mix(clamp(mix(rough + (0.5 - w.z) * 0.2, 0.62, sole), 0.12, 1.0), 0.34, metal);
-	SPECULAR = 0.27 * (1.0 - 0.3 * fuzz); // for the sky alone: threads mirror little of it, even seen from the side; lamps are in light()
+	ROUGHNESS = mix(clamp(r, 0.12, 1.0), 0.34, metal);
+	SPECULAR = mix(0.18, 0.55, mirroring) * (1.0 - 0.3 * loose); // for the sky alone: lamps are in light()
 	LIGHT_VERTEX = VERTEX + way * 0.006; // so that a coarse collar does not lie in its own shadow
 	NORMAL = n;
-	AO = mix(0.55, 1.0, smoothstep(0.35, 0.85, i.r)) * (back ? 0.55 : 1.0);
+	AO = mix(mix(0.55, 0.74, pale), 1.0, smoothstep(0.35, 0.85, i.r)) * (back ? 0.55 : 1.0);
 	AO_LIGHT_AFFECT = 0.2;
 }
 
 void light() {
 	float facing = dot(NORMAL, LIGHT);
-	float wrap = 0.12 * fuzz * (1.0 - METALLIC);
+	float wrap = 0.12 * loose * (1.0 - METALLIC);
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * max((facing + wrap) / (1.0 + wrap), 0.0);
 	float nl = max(facing, 0.0);
 	float nv = max(dot(NORMAL, VIEW), 0.001);
@@ -158,8 +248,8 @@ void light() {
 	float a2 = max(pow(ROUGHNESS, 4.0), 0.0006);
 	float d = pow(max(dot(NORMAL, h), 0.0), 2.0) * (a2 - 1.0) + 1.0;
 	float gloss = a2 / (PI * d * d) * 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 0.00001) * nl;
-	vec3 mirrored = mix(vec3(0.034), ALBEDO, METALLIC);
+	vec3 mirrored = mix(vec3(0.018 + 0.030 * mirroring), ALBEDO, METALLIC);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * gloss * (mirrored + (1.0 - mirrored) * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0));
 	// loose fibres catch the light at the edges
-	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * 0.3 / PI * max(facing + 0.3, 0.0) * pow(1.0 - nv, 3.5) * fuzz * (1.0 - METALLIC) * (ALBEDO * 0.7 + 0.03);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * 0.3 / PI * max(facing + 0.3, 0.0) * pow(1.0 - nv, 3.5) * loose * (1.0 - METALLIC) * (ALBEDO * 0.7 + 0.03);
 }

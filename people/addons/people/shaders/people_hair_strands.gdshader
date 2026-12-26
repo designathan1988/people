@@ -366,6 +366,7 @@ void fragment() {
 	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.40 * smoothstep(6.0, 14.0, own.z))), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
 	c = mix(c, streak_colour, streaks * smoothstep(0.45, 0.75, fract(own.w * 5.3 + s * 0.3)) * smoothstep(0.5, 4.0, own.z));
 	c *= mix(0.74, 1.28, s) * mix(0.90, 1.10, fract(own.w * 9.1));
+	c *= mix(0.42, 0.66, smoothstep(0.06, 0.34, dot(c, vec3(0.4)))); // light goes from hair to hair and gathers colour: what is asked for is what is seen in the end
 	c = mix(c, mix(c, vec3(0.33, 0.322, 0.308), 0.40 + 0.60 * smoothstep(0.2, 0.8, grey)) * mix(0.74, 1.16, s) * mix(0.78, 1.12, fract(own.w * 13.7)), mix(grey, step(fract(own.y * 17.3 + own.w * 3.1) + 0.001, grey), near * 0.5)); // from afar white and dark hairs run together
 	ALBEDO = max(c, vec3(1e-4));
 	vec3 t = normalize(along);

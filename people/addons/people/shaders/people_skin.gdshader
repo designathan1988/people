@@ -150,8 +150,9 @@ void fragment() {
 		soft_lid = lid_of(place);
 		flesh = flesh_of(place);
 		// only the pores stay
-		a += (mix(textureLod(pigment_young, UV, 6.5).rgb, textureLod(pigment_old, UV, 6.5).rgb, aged) - mix(textureLod(pigment_young, UV, 1.6).rgb, textureLod(pigment_old, UV, 1.6).rgb, aged) * 0.8 - a * 0.2 + vec3(0.0, 0.04, 0.0)) * soft_lid * 0.9;
-		r.xy = mix(r.xy, 0.5 + (r.xy - mix(textureLod(relief_young, UV, 1.6).rg, textureLod(relief_old, UV, 1.6).rg, aged)) * 0.8, soft_lid);
+		a = mix(a, mix(textureLod(pigment_young, UV, 6.5).rgb, textureLod(pigment_old, UV, 6.5).rgb, aged) + (a - mix(textureLod(pigment_young, UV, 1.6).rgb, textureLod(pigment_old, UV, 1.6).rgb, aged)) * 0.5 + vec3(0.0, 0.04, 0.0), soft_lid * 0.9);
+		r.xy = mix(r.xy, 0.5 + (r.xy - mix(textureLod(relief_young, UV, 1.6).rg, textureLod(relief_old, UV, 1.6).rg, aged)) * 0.45, soft_lid);
+		r.z = mix(r.z, 1.0, soft_lid * 0.9);
 		r.z = min(r.z, 1.0 - 0.98 * nostril_of(u));
 	}
 	vec3 m = vec3((r.xy * 2.0 - 1.0) * pores, 1.0);

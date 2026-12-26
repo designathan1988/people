@@ -353,10 +353,11 @@ func _close_eyes() -> void:
 				continue
 			var v: Vector3 = _p[j] + m[j] - middle
 			var r: float = v.length()
-			var want: float = round_ball * (1.0 + core.number("cornea") * maxf(0.0, (v.z / r - 0.87) / 0.13)) + 0.0007
-			if v.z > 0.0 and want > r:
-				m[j] += v * (want / r - 1.0)
-				more[j] += v * (want / r - 1.0)
+			var lack: float = round_ball * (1.0 + core.number("cornea") * smoothstep(0.84, 1.0, v.z / r)) + 0.0007 - r
+			if v.z > 0.0 and lack > -0.003:
+				var out: Vector3 = v * (lack + sqrt(lack * lack + 2.5e-7)) / 2.0 / r
+				m[j] += out
+				more[j] += out
 		from += size
 		_shut.append(m)
 		_more.append(more)
@@ -420,12 +421,14 @@ func _outfit() -> Array[Dictionary]:
 		var name: String = g["name"]
 		var d: PeopleStore.Garment = _store.garment(name)
 		var fit: PackedVector3Array = d.fit(_store.fit_of(_a.body))
+		var hang: float = float(_store.pack("outfits/" + name).head.get("hang", -1.0))
+		var skin: PackedVector3Array = _p if hang < 0.0 else _worn(hang)  # what it is tied to
 		var p: PackedVector3Array = PackedVector3Array()
 		p.resize(d.count)
 		var wide: float = PeopleTailor.number(g, "wide", 1.0)
 		for i: int in d.count:
 			var j: int = i * 4
-			p[i] = (fit[i] if wide == 1.0 or slot == "shoes" else PeopleTailor.widened(fit[i], wide)) + _p[d.tie[j]] * d.tie_share[j] + _p[d.tie[j + 1]] * d.tie_share[j + 1] + _p[d.tie[j + 2]] * d.tie_share[j + 2] + _p[d.tie[j + 3]] * d.tie_share[j + 3]
+			p[i] = (fit[i] if wide == 1.0 or slot == "shoes" else PeopleTailor.widened(fit[i], wide)) + skin[d.tie[j]] * d.tie_share[j] + skin[d.tie[j + 1]] * d.tie_share[j + 1] + skin[d.tie[j + 2]] * d.tie_share[j + 2] + skin[d.tie[j + 3]] * d.tie_share[j + 3]
 		var cut: PeopleTailor = PeopleTailor.of(g, slot, p, _model.joints, d)
 		var placed: PackedByteArray = PackedByteArray()
 		if cut != null:
@@ -441,12 +444,14 @@ func _outfit() -> Array[Dictionary]:
 		if slot == "top":
 			cover = Drum.new(p, d.index, _model.joints[27])
 		elif slot == "bottom" and cover != null:
-			gone = cover.push(p, 0.010 if name.begins_with("shorts") else 0.016)  # bare thighs begin right under shorts
+			gone = cover.push(p, 0.010 if name.begins_with("shorts") else 0.016, fit if name.begins_with("skirt") else PackedVector3Array())  # bare thighs begin right under shorts
 			if _a.garment("top")["name"] != "coat":  # its fronts go with their own leg, as trousers do
 				bones = bones.duplicate()  # the garment's own are shared by everybody who wears it
 				weights = weights.duplicate()
 				_hem(p, cover.lows, d, bones, weights)
 			far = cover.tucked(p)
+			if name.begins_with("skirt"):
+				_let_out(list, Drum.new(p, d.index, _model.joints[27], true), cover)
 		var n: PackedVector3Array = PackedVector3Array()
 		n.resize(d.count)
 		for i: int in range(0, d.index.size(), 3):
@@ -466,7 +471,7 @@ func _outfit() -> Array[Dictionary]:
 		for i: int in d.hides.size():
 			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
 				hidden[d.hides[i]] = 1
-		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed})
+		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": _n if hang < 0.0 else _worn_n(skin)})
 	var trousers: PackedVector3Array = PackedVector3Array()
 	for w: Dictionary in list:
 		if w["slot"] == "bottom":
@@ -478,6 +483,126 @@ func _outfit() -> Array[Dictionary]:
 
 
 # Coarser faces reach further beyond a cut than fine ones: their own points move to it as well.
+const ARMS: PackedInt32Array = [9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50, 51, 52]
+
+
+## The trunk as cloth feels it, one smooth form: a tape round it at every height, which spans from breast to breast and over the hollow of the back; below what stands out cloth comes in no steeper than
+## `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin. The same as worn in outfit.js and in compose.py.
+func _worn(hang: float) -> PackedVector3Array:
+	const ROWS: int = 56
+	const A: int = 72
+	var j: PackedVector3Array = _model.joints
+	var s: float = j[43].y / 0.84
+	var y0: float = j[43].y - 0.18 * s
+	var dy: float = (j[51].y + 0.02 * s - y0) / (ROWS - 1)
+	var z0: float = j[27].z + 0.010
+	var out: PackedVector3Array = _p.duplicate()
+	var n: int = _store.body_points
+	var arm: PackedFloat32Array = PackedFloat32Array()
+	arm.resize(n)
+	var ways: PackedVector2Array = PackedVector2Array()
+	for a: int in A:
+		ways.append(Vector2.from_angle(PI / 2.0 - ((a + 0.5) / A * 2.0 - 1.0) * PI))
+	var reach: PackedFloat32Array = PackedFloat32Array()
+	reach.resize(ROWS * A)
+	reach.fill(-9.0)
+	for i: int in n:
+		for k: int in range(i * 4, i * 4 + 4):
+			if ARMS.has(_store.bones[k]):
+				arm[i] += _store.shares[k] / 65535.0
+		var v: Vector3 = _p[i]
+		if arm[i] >= 0.30 or v.y <= y0 - 0.02 or v.y >= y0 + dy * (ROWS - 1) + 0.02:
+			continue
+		var q: Vector2 = Vector2(v.x, v.z - z0)
+		var own: int = floori((atan2(q.x, q.y) / PI + 1.0) * A / 2.0)
+		var at: int = roundi((v.y - y0) / dy)
+		for r: int in range(maxi(0, at - 1), mini(ROWS - 1, at + 1) + 1):
+			if absf(v.y - y0 - r * dy) < 0.014 * s:
+				for k: int in range(-12, 13):
+					var a: int = (own + k + A) % A
+					reach[r * A + a] = maxf(reach[r * A + a], q.dot(ways[a]))
+	var tape: PackedFloat32Array = PackedFloat32Array()
+	tape.resize(ROWS * A)
+	tape.fill(9.0)
+	for r: int in ROWS:
+		for a: int in A:
+			for k: int in range(-12, 13):
+				var far: float = reach[r * A + (a + k + A) % A]
+				if far > 0.0:
+					tape[r * A + a] = minf(tape[r * A + a], far / cos(k * TAU / A))
+			if tape[r * A + a] > 1.0 and r > 0:
+				tape[r * A + a] = tape[r * A + a - A]
+	for r: int in ROWS:
+		for a: int in A / 2:
+			var even: float = (tape[r * A + a] + tape[r * A + A - 1 - a]) / 2.0
+			tape[r * A + a] = even
+			tape[r * A + A - 1 - a] = even
+	var top: int = floori((j[51].y - 0.055 * s - y0) / dy)
+	for i: int in range(top * A - 1, -1, -1):
+		tape[i] = maxf(tape[i], tape[i + A] - hang * dy)
+	for i: int in range(A, top * A):
+		tape[i] = maxf(tape[i], tape[i - A] - dy)
+	for turn: int in 5:
+		var was: PackedFloat32Array = tape.duplicate()
+		for i: int in range(A if turn < 3 else 0, (ROWS - 1) * A if turn < 3 else ROWS * A):
+			var row: int = i / A * A
+			tape[i] = (was[i - A] + 2.0 * was[i] + was[i + A]) / 4.0 if turn < 3 else (was[row + (i - row + A - 1) % A] + 2.0 * was[i] + was[row + (i - row + 1) % A]) / 4.0
+	for i: int in n:
+		var v: Vector3 = _p[i]
+		var on: float = (1.0 - smoothstep(0.15, 0.50, arm[i])) * smoothstep(0.0, 1.0, (j[51].y + 0.015 * s - v.y) / (0.085 * s)) * smoothstep(y0 + 0.02 * s, y0 + 0.09 * s, v.y)
+		if on <= 0.0:
+			continue
+		var q: Vector2 = Vector2(v.x, v.z - z0)
+		var f: float = (atan2(q.x, q.y) / PI + 1.0) * A / 2.0 - 0.5
+		var a: int = (floori(f) + A) % A
+		var b: int = (a + 1) % A
+		var h: float = clampf((v.y - y0) / dy, 0.0, ROWS - 1.001)
+		var g: int = int(h) * A
+		var m: float = lerpf(lerpf(tape[g + a], tape[g + b], f - floorf(f)), lerpf(tape[g + A + a], tape[g + A + b], f - floorf(f)), h - int(h))
+		q *= 1.0 + (m / maxf(q.length(), 1e-6) - 1.0) * on
+		out[i] = Vector3(q.x, v.y, z0 + q.y)
+	return out
+
+
+func _worn_n(skin: PackedVector3Array) -> PackedVector3Array:
+	var n: PackedVector3Array = _normals(skin)
+	for i: int in range(_store.body_points, n.size()):
+		n[i] = _n[i]
+	return n
+
+
+## A top is let out over the skirt beneath it, from a hand above its hem down.
+func _let_out(list: Array[Dictionary], skirt: Drum, cover: Drum) -> void:
+	for w: Dictionary in list:
+		if w["slot"] != "top":
+			continue
+		var d: PeopleStore.Garment = w["garment"]
+		var p: PackedVector3Array = w["p"]
+		var bones: PackedInt32Array = w["bones"]
+		var weights: PackedFloat32Array = w["weights"]
+		for i: int in d.count:
+			var arm: float = 0.0
+			for e: int in range(i * 4, i * 4 + 4):
+				if bones[e] in [51, 52, 18, 19, 9, 10]:
+					arm += weights[e]
+			if arm <= 0.3:
+				p[i] = skirt.outside(p[i], cover)
+		var n: PackedVector3Array = PackedVector3Array()
+		n.resize(d.count)
+		for i: int in range(0, d.index.size(), 3):
+			var f: Vector3 = (p[d.index[i + 1]] - p[d.index[i]]).cross(p[d.index[i + 2]] - p[d.index[i]])
+			for e: int in 3:
+				n[d.same[d.index[i + e]]] += f
+		for i: int in d.count:
+			if d.same[i] == i:
+				n[i] = n[i].normalized()
+		for i: int in d.count:
+			n[i] = n[d.same[i]]
+		w["p"] = p
+		w["far"] = p
+		w["n"] = n
+
+
 func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 	var out: Dictionary = w.duplicate()
 	var d: PeopleStore.Garment = w["garment"]
@@ -615,7 +740,7 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 	if level < 2:
 		for w: Dictionary in worn:
 			if w["slot"] == "bottom" and not str(_a.garment("bottom")["name"]).begins_with("skirt"):
-				beneath = PeopleDrape.beneath(w, _p, _n, _model.joints[43].y + 0.16)
+				beneath = PeopleDrape.beneath(w, w["skin"], w["skin_n"], _model.joints[43].y + 0.16)
 	for w: Dictionary in worn:
 		var g: PeopleStore.Garment = w["garment"]
 		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
@@ -635,7 +760,7 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if level < 2 and (slot == "top" or slot == "bottom" or slot == "full"):
 			var arrays: Array = piece["arrays"]
 			var use: PackedInt32Array = piece["use"]
-			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, _p, _n, slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]))
+			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, w["skin"], w["skin_n"], slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]), _model.leg_radii[1], str(_a.garment("bottom").get("name", "")).begins_with("skirt") or _a.garment("full").has("name"))
 		rest.append(piece)
 	if level < 2:
 		_model.face_pieces[level] = face
@@ -1411,7 +1536,10 @@ class Drum:
 	var _x: float
 	var _z: float
 
-	func _init(p: PackedVector3Array, index: PackedInt32Array, pelvis: Vector3) -> void:
+	var _most: bool  # how far out a skirt goes, and not the inner side of a top
+
+	func _init(p: PackedVector3Array, index: PackedInt32Array, pelvis: Vector3, most: bool = false) -> void:
+		_most = most
 		_low = pelvis.y - 0.75
 		_high = pelvis.y + 0.16
 		_x = pelvis.x
@@ -1456,17 +1584,17 @@ class Drum:
 		var a: int = int((atan2(d.x, d.y) / PI + 1.0) * A / 2.0) % A
 		var h: int = mini(H - 1, int((v.y - _low) / (_high - _low) * H))
 		var was: float = _r[h * A + a]
-		_r[h * A + a] = r if was == 0.0 else minf(was, r)  # the inner side of its folds: nothing may stand out between them
+		_r[h * A + a] = r if was == 0.0 else maxf(was, r) if _most else minf(was, r)  # the inner side of its folds: nothing may stand out between them
 		for k: int in range(-3, 4):  # wider than the gaps between the points of a hem
 			var b: int = (a + k + A) % A
 			_hem[b] = minf(_hem[b], v.y)
 
 	## Pushes a bottom beneath the top; says which points nobody can see.
-	func push(p: PackedVector3Array, room: float) -> PackedByteArray:
+	func push(p: PackedVector3Array, room: float, made: PackedVector3Array) -> PackedByteArray:
 		var gone: PackedByteArray = PackedByteArray()
 		gone.resize(p.size())
 		lows.resize(p.size())
-		var way: float = 0.30 if room > 0.012 else 0.16  # a skirt widens again slowly from the hem on
+		var way: float = 0.10 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
 		for i: int in p.size():
 			var v: Vector3 = p[i]
 			var d: Vector2 = Vector2(v.x - _x, v.z - _z)
@@ -1477,8 +1605,8 @@ class Drum:
 			var k: float = f - floorf(f)
 			var low: float = _hem[a] * (1.0 - k) + _hem[b] * k
 			lows[i] = low
-			if v.y > low + 0.035:
-				gone[i] = 2 if v.y > low + 0.10 else 1  # near, more of it stays beneath shirts and jackets: their hem rises on a lap
+			if v.y > low + (0.035 if made.is_empty() else 0.045):
+				gone[i] = 2 if not made.is_empty() or v.y > low + 0.10 else 1  # near, more of it stays beneath shirts and jackets: their hem rises on a lap
 			var e: float = clampf((v.y - low + way + 0.005) / way, 0.0, 1.0)
 			if e <= 0.0 or v.y > _high:
 				continue
@@ -1488,8 +1616,29 @@ class Drum:
 			var m: float = (_r[h0 * A + a] * (1.0 - k) + _r[h0 * A + b] * k) * (1.0 - t) + (_r[(h0 + 1) * A + a] * (1.0 - k) + _r[(h0 + 1) * A + b] * k) * t - room
 			if r > m:
 				var q: float = 1.0 + (m / r - 1.0) * e * e * (3.0 - 2.0 * e)
+				if not made.is_empty():  # a skirt gives up its room, never the body's
+					q = maxf(q, 1.0 - maxf(0.0, Vector2(made[i].x, made[i].z).length() - 0.003) / r)
 				p[i] = Vector3(_x + d.x * q, v.y, _z + d.y * q)
 		return gone
+
+	## The place of a top's point so that this skirt has room beneath it.
+	func outside(v: Vector3, cover: Drum) -> Vector3:
+		var d: Vector2 = Vector2(v.x - _x, v.z - _z)
+		var r: float = d.length()
+		var f: float = (atan2(d.x, d.y) / PI + 1.0) * A / 2.0 - 0.5
+		var a: int = (floori(f) + A) % A
+		var e: float = clampf((lerpf(cover._hem[a], cover._hem[(a + 1) % A], f - floorf(f)) + 0.15 - v.y) / 0.11, 0.0, 1.0)
+		if e <= 0.0 or v.y > _high:
+			return v
+		var h0: int = int(clampf((v.y - _low) / (_high - _low) * H - 0.5, 0.0, H - 1.001))
+		var m: float = 0.0
+		for o: int in range(-1, 3):
+			m = maxf(m, maxf(_r[h0 * A + (a + o + A) % A], _r[(h0 + 1) * A + (a + o + A) % A]))
+		m += 0.006
+		if r >= m:
+			return v
+		d *= 1.0 + (m / r - 1.0) * e * e * (3.0 - 2.0 * e)
+		return Vector3(_x + d.x, v.y, _z + d.y)
 
 	## For the coarse levels: what lies under the hem is folded down to it, well inside, so big flat faces cannot cut through the top.
 	func tucked(p: PackedVector3Array) -> PackedVector3Array:

@@ -256,7 +256,7 @@
   "tint2": "#1b1c22",
   "tint3": null,
   "pattern": "none",
-  "weave": "mesh",
+  "weave": "tricot",
   "worn": null,
   "fits": [
    "f",
@@ -570,7 +570,7 @@
   "tint2": "#e9e9e6",
   "tint3": null,
   "pattern": "none",
-  "weave": "mesh",
+  "weave": "tricot",
   "worn": null,
   "fits": [
    "f",

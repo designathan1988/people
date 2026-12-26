@@ -679,11 +679,11 @@ def parted(name):
 
 
 def book():
-    """Tells page and game which cuts there are, what can be changed on each, and which file holds it parted at the side or with a fringe."""
+    """Tells page and game which cuts there are, what can be changed on each, and which file holds it parted at the side or with a fringe. Hair that is drawn back, shorn or curled all round has no parting to move."""
     out = {}
     for k, c in SOURCES.items():
         if "of" not in c:
-            out[k] = dict(name=c["name"], volume=True, partings=c["kind"] not in ("tie", "bun"), **{v: k + "_" + v for v in ("side", "middle", "fringe") if k + "_" + v in SOURCES})
+            out[k] = dict(name=c["name"], volume=True, partings=c["kind"] not in ("tie", "bun") and k not in ("swept", "bangs", "braids", "quiff", "slick_back", "fade", "buzz", "afro", "curls", "curly_top"), **{v: k + "_" + v for v in ("side", "middle", "fringe") if k + "_" + v in SOURCES})
             if "side" in out[k] and parted(out[k]["side"]) > 0:
                 out[k]["turned"] = True  # measured on a head parted on the right of the picture: it is the left one that is mirrored
     json.dump(out, open(os.path.join(bh.OUT, "hair.json"), "w"), ensure_ascii=False, indent=1)

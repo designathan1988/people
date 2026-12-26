@@ -1,4 +1,4 @@
-"""women.py : the builds of the six women, out of the anatomical shapes that come with the body model, each person her own. Once a file; `python3 women.py again` starts over from what build_core.py makes.
+"""women.py : the builds of the women, out of the anatomical shapes that come with the body model, each person her own. Once a file; `python3 women.py again` starts over from what build_core.py makes.
 
 The plain body of the model is a woman of no build in particular: hardly any bust, a swimmer's shoulders and back. Joints never move."""
 import os
@@ -32,13 +32,16 @@ WOMEN = {
     1: build(.60, firm=.6, shoulders=.35, arms=.25, back=.4, waist=-.05, hips=.05, seat=.45, thighs=.12, calves=.1),   # trained
     2: build(.95, firm=.1, waist=.30, hips=.45, seat=.45, thighs=.35, calves=.2, arms=.4, belly=.2),                  # full
     3: build(.58, firm=.3, waist=-.15, hips=-.10, seat=.10, thighs=-.15, calves=-.1, neck=-.1),                       # slender
-    4: build(.52, firm=.5, waist=-.05, hips=0, seat=.20),                                                           # young
+    4: BOTH("upperarm-shoulder-muscle-decr", .5) + BOTH("upperarm-muscle-decr", .5) + BOTH("lowerarm-muscle-decr", .5) + [("torso/torso-muscle-dorsi-decr", .5)],  # young, not grown up: the model's own plain body, only less of the swimmer's muscle
     5: build(.85, firm=-.7, shoulders=.9, back=.8, arms=.8, waist=.75, hips=.40, seat=-.10, thighs=.1, belly=.7, age="old"),  # about seventy
 }
 
 
 def main():
+    only = [int(x) for x in sys.argv[1:] if x.isdigit()]
     for ref, extra in WOMEN.items():
+        if only and ref not in only:
+            continue
         f = os.path.join(paths.PEOPLE, "library", "shapes", "shape_%02d.people" % ref); h, a = pack.read(f)
         if h.get("build") and "again" not in sys.argv:
             continue

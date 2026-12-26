@@ -16,7 +16,7 @@ def smooth(name="blouse", who=2, fit="f"):
     f = os.path.join(paths.PEOPLE, "outfits", name); h, a = pack.read(f + ".people")
     if h.get("smooth_neck"):
         return
-    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); uv = a["uv"] / 65535; neck = b.joints[26]; T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1)
+    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b)); uv = a["uv"] / 65535; neck = b.joints[26]; T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1)
     e = np.sort(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2), 1); _, inv, n = np.unique(e, axis=0, return_inverse=True, return_counts=True); edge = np.unique(e[n[inv.reshape(-1)] == 1]); q = P[edge] - neck
     line = edge[(np.abs(q[:, 0]) < .085) & (q[:, 1] > -.10) & (q[:, 1] < .03) & (q[:, 2] > .0) & (uv[edge, 1] < .9)]; print(name, len(line), "points along the neckline")
     for part in ("_fold.png", "_info.png"):
@@ -36,7 +36,7 @@ def hem(name, who, fit, wide=.052, soft=.022):
     f = os.path.join(paths.PEOPLE, "outfits", name); h, a = pack.read(f + ".people")
     if h.get("clean_hems"):
         return
-    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); J = b.joints; uv = a["uv"] / 65535; T = a["index"].astype(int); n = len(P); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1)
+    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b)); J = b.joints; uv = a["uv"] / 65535; T = a["index"].astype(int); n = len(P); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1)
     def rims(t):  # edges that only one face has
         e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1); _, inv, k = np.unique(e, axis=0, return_inverse=True, return_counts=True); return k[inv.reshape(-1)] == 1
     e = np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2); W = a["shares"] / a["shares"].sum(1, keepdims=True); arm = np.where(np.isin(a["bones"], [9, 10, 18, 19, 51, 52]), W, 0).sum(1); s_ = np.sign(P[:, 0]); U, Q = np.where(s_[:, None] > 0, J[51], J[52]), np.where(s_[:, None] > 0, J[9], J[10]); along = ((P - U) * (Q - U)).sum(1) / ((Q - U) ** 2).sum(1); used = np.unique(T); on_arm = arm > .6

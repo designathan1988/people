@@ -256,7 +256,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		if tight:
 			f *= 0.3
 		var low: float = smoothstep(-0.06, 0.02, up - p.y) if o.top and limb[i] < 4 else 0.0
-		f = maxf(f, (0.12 if jacket else 0.2) * low)
+		f = maxf(f, (0.12 if jacket else 0.2) * (0.3 + 0.7 * smoothstep(0.005, 0.025, gap[i])) * low)
 		var skin: Vector3 = Vector3.ZERO
 		var way: Vector3 = Vector3.ZERO
 		var of_bone: Dictionary[int, float] = {}

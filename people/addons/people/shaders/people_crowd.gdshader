@@ -178,7 +178,7 @@ float print_here(vec2 m) {
 		g.x += 0.5 * mod(floor(g.y), 2.0);
 		return mix(smoothstep(0.0042 + wide * 0.5, 0.0036 - wide * 0.5, length((fract(g) - 0.5) * 0.022)), far, smoothstep(0.005, 0.011, wide));
 	}
-	return mix(printed(m, wide * 0.4), far, gone);
+	return mix(printed(m, wide * 0.55), far, gone);
 }
 
 // four by four thresholds: with four samples a point the eye sees no grid
@@ -214,7 +214,7 @@ void fragment() {
 		open *= mix(1.0, smoothstep(0.0, 0.35, edge / (FRONT_FACING ? 0.26 : 0.14) - (0.55 - k.r) * 2.2 + 0.1), curls);
 		// long ends are of many lengths: how long, every lock has from the picture's own light and dark round the head
 		float lock_ = textureLod(strands, vec2(u.x * 3.0, 0.45), 0.0).r + 0.6 * textureLod(strands, vec2(u.x * 7.0 + 0.3, 0.55), 0.0).r - 0.8;
-		open *= 1.0 - smoothstep(0.0, 0.10, tipped - 0.86 - lock_ * 0.42) * smoothstep(24.0, 36.0, strands_deep) * smoothstep(17.0, 24.0, u.y * strands_deep);
+		open *= 1.0 - smoothstep(0.0, 0.08, tipped - 0.94 - lock_ * 0.30) * smoothstep(24.0, 36.0, strands_deep) * smoothstep(17.0, 24.0, u.y * strands_deep);
 		ALPHA = open;
 		ALPHA_TEXTURE_COORDINATE = u * vec2(textureSize(strands, 0));
 		// east and south at this place, in the eye's space

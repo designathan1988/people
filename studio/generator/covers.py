@@ -1,0 +1,59 @@
+"""covers.py [garment ...] : which faces of the body a top or a dress hides, found by looking: from each face outwards, forty ways, on everybody who wears that cut, with the arms as they are measured and hanging.
+What can be seen past a hem, an armhole or a neck stays. May run again at any time, and has to after a body or a garment has changed."""
+import os
+import sys
+
+import numba as nb
+import numpy as np
+from scipy.spatial import cKDTree
+
+import compose
+import pack
+import paths
+
+WEARERS = dict(f=range(0, 6), g=(6, 7), m=range(8, 14), b=(14, 15)); k_ = np.arange(40) + .5; z_ = .22 + .78 * k_ / 40; WAYS = np.stack([np.cos(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), np.sin(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), z_], 1)
+
+
+@nb.njit(cache=True)
+def escapes(o, n, ways, A, E1, E2, near, start, far):
+    """How many of the ways out of each face meet no cloth."""
+    out = np.zeros(len(o), np.int64); last = 0
+    for i in range(len(o)):
+        a, b, c = n[i]; s = np.array([0., 1., 0.]) if abs(b) < .9 else np.array([1., 0., 0.]); u = np.cross(s, n[i]); u /= np.sqrt((u * u).sum()); v = np.cross(n[i], u)
+        for w in range(len(ways)):
+            dx, dy, dz = u * ways[w, 0] + v * ways[w, 1] + n[i] * ways[w, 2]; hit = False
+            for q in range(start[i] - 1, start[i + 1]):
+                t = last if q < start[i] else near[q]; e1, e2 = E1[t], E2[t]; hx = dy * e2[2] - dz * e2[1]; hy = dz * e2[0] - dx * e2[2]; hz = dx * e2[1] - dy * e2[0]; det = e1[0] * hx + e1[1] * hy + e1[2] * hz
+                if abs(det) < 1e-14:
+                    continue
+                x, y, z = o[i, 0] - A[t, 0], o[i, 1] - A[t, 1], o[i, 2] - A[t, 2]; g = (x * hx + y * hy + z * hz) / det
+                if g < -.01 or g > 1.01:
+                    continue
+                kx = y * e1[2] - z * e1[1]; ky = z * e1[0] - x * e1[2]; kz = x * e1[1] - y * e1[0]; l = (dx * kx + dy * ky + dz * kz) / det
+                if l < -.01 or g + l > 1.01:
+                    continue
+                d = (e2[0] * kx + e2[1] * ky + e2[2] * kz) / det
+                if -.004 < d < far:
+                    hit = True; last = t; break
+            out[i] += not hit
+    return out
+
+
+def hides(name, folder=None):
+    f = os.path.join(folder or os.path.join(paths.PEOPLE, "outfits"), name + ".people"); h, a = pack.read(f); a = dict(a); core = compose.read("library/core")[1]; quads = core["body_quads"].astype(int); T = a["index"].astype(int); all_ = np.zeros(len(quads), int); many = 0
+    for k, who in WEARERS.items():
+        if "fit_" + k not in a or name in ("tank", "tee_fitted", "blouse", "shirt_fitted", "blazer_fitted") and k != "f" or name.startswith("dress") and k in "mb":
+            continue
+        for w in who:
+            b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); X = b.p[quads]; mid = X.mean(1); n = np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 1]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); A = P[T[:, 0]]; E1, E2 = P[T[:, 1]] - A, P[T[:, 2]] - A; C = P[T].mean(1); tree = cKDTree(C); d0 = tree.query(mid)[0]; at = np.flatnonzero(d0 < .12); lists = tree.query_ball_point(mid[at], .22)
+            order = [np.asarray(l, int)[np.argsort(((C[l] - mid[i]) ** 2).sum(1))] for i, l in zip(at, lists)]; start = np.r_[0, np.cumsum([len(x) for x in order])]; open_ = escapes(mid[at] - n[at] * .001, n[at], WAYS, A, E1, E2, np.concatenate(order), start, .30); ahead = escapes(mid[at] - n[at] * .001, n[at], WAYS[z_ > .62], A, E1, E2, np.concatenate(order), start, .30)
+            e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1)[T]; g = np.sort(np.stack([e, np.roll(e, -1, 1)], 2).reshape(-1, 2), 1); _, inv, c = np.unique(g, axis=0, return_inverse=True, return_counts=True); rim = P[np.unique(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2)[c[inv.reshape(-1)] == 1])]; ok = np.zeros(len(quads), bool); edge = cKDTree(rim).query(mid[at])[0]; ok[at] = (open_ == 0) & (edge > .014) | (ahead == 0) & (edge > .024) | (open_ <= 6) & (edge > .065);  # deep under the cloth nothing is ever seen, whatever a ray finds
+            all_ += ok; many += 1
+    new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more
+    old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
+
+
+if __name__ == "__main__":
+    for name in sys.argv[1:] or [n[:-7] for n in sorted(os.listdir(os.path.join(paths.PEOPLE, "outfits"))) if n.endswith(".people")]:
+        if pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))[0]["slot"] in ("top", "full"):
+            hides(name)

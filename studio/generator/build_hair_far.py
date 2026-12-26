@@ -52,7 +52,7 @@ def picture(P, own, lock):
     for x, y in at:  # what lies more than some millimetres beneath the outermost is hardly seen
         c = y * WIDE + x; w = L / k * np.exp(-np.maximum(top[y, x] - r, 0) / .35); z = (w * np.exp(-np.maximum(top[y, x] - r, 0) / .12))[few]; tone += add(c[few], z * bright[few]); fine += add(c[few], z); mass += add(c, w); c2 += add(c, w * C); s2 += add(c, w * S_)
     full = round_(mass, .6); some = np.maximum(full, 1e-6); c2, s2 = (round_(a, .6) / some for a in (c2, s2)); tone = (round_(tone, .5) + 1e-4) / (round_(fine, .5) + 1e-4); wide = .021 * 26000 / len(P)
-    cover = 1 - np.exp(-full / size * wide * 3.2); seen = np.where(top > 0, top, 0); hole = seen == 0; near = np.where(hole, 0, 1.0); soft = lambda a, s: round_(a * near, s) / np.maximum(round_(near, s), 1e-6)
+    cover = 1 - np.exp(-full / size * wide * 5); seen = np.where(top > 0, top, 0); hole = seen == 0; near = np.where(hole, 0, 1.0); soft = lambda a, s: round_(a * near, s) / np.maximum(round_(near, s), 1e-6)
     level = soft(seen, 1.0); hills = level - soft(seen, 7); rough = float(np.std(hills[(cover > .9)])); groove = maximum_filter(soft(seen, .7), (int(1.6 / step) | 1, 9), mode=("nearest", "wrap")) - soft(seen, .7)
     tone = tone * np.exp(-np.clip(groove - .15, 0, 2) * .85); tone = tone / np.average(tone, weights=cover + 1e-6)
     y, x = distance_transform_edt(np.tile(cover < .25, (1, 3)), return_distances=False, return_indices=True)[:, :, WIDE:2 * WIDE]; tone, c2, s2 = (a[y, x % WIDE] for a in (tone, c2, s2))  # beyond the hair its own colour goes on: an edge is not dark
