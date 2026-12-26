@@ -19,11 +19,11 @@ export const AOBLUR_F = HEAD + `in vec2 u;out vec4 o;uniform sampler2D tA,tZ;uni
 export const PIGMENT = `
 uniform vec2 uTone;uniform float uFreckles,uAged,uPores,uOil,uStubble,uGloss,uLipstick,uBlush,uShadowMake,uScalp;uniform vec3 uLipC,uShadowC,uBeardC,uHairC;
 vec3 pigment(float mel,float blood){blood/=1.+.45*max(mel-.4,0.);return vec3(.875,.774,.672)*exp(-mel*vec3(.56,.82,1.06)-blood*vec3(.045,.42,.34));}
-uniform sampler2D tPhoto;
+uniform sampler2D tPhoto;float gSoft=0.,gEar=0.; // where the drawing is laid smooth (the closed lid), and the ear, whose blood shows less than its thin skin glows
 vec3 skinColour(vec3 A,vec4 B,vec2 u,float cav,bool face){float L=smoothstep(1.6,.3,uTone.x),mel=uTone.x*A.r*2.+(A.r-.53)*.45*L,blood=uTone.y*(A.g+(A.g-.285)*1.1*L)*3.,lip=face?B.r:0.; // fair skin hides nothing: its patches show more
 
 float fr=smoothstep(1.-uFreckles,1.-uFreckles+.25,B.g*1.15)*step(.001,uFreckles);mel+=fr*(.38+.25*uTone.x);
-blood=mix(blood,uTone.y*(.55+A.g*2.7)+.45,lip*.9);mel=mix(mel,uTone.x*(.62+A.r*.62)+.17,lip);if(!face)mel=mix(mel,.10+uTone.x*.22,B.r);else{vec2 own=texture(tPhoto,u).rg-.50196;mel+=uTone.x*own.x*4.;blood+=uTone.y*own.y*4.;} // what this person's own skin has more or less
+blood=mix(blood,uTone.y*(.55+A.g*2.7)+.45,lip*.9);mel=mix(mel,uTone.x*(.62+A.r*.62)+.17,lip);if(!face)mel=mix(mel,.10+uTone.x*.22,B.r);else{vec2 own=mix(texture(tPhoto,u).rg,textureLod(tPhoto,u,4.5).rg,gSoft)-.50196;own.y*=1.-.62*gEar;mel+=uTone.x*own.x*4.;blood+=uTone.y*own.y*4.;} // what this person's own skin has more or less
 vec3 c=pigment(max(mel,0.),max(blood,0.));
 if(face){vec2 q=(u-vec2(0.,.2))/.8,s=vec2(abs(q.x-.5),q.y);float bl=exp(-dot((s-vec2(.215,.585))/vec2(.085,.055),(s-vec2(.215,.585))/vec2(.085,.055)));c=mix(c,c*vec3(1.02,.66,.66),bl*uBlush);
 float es=smoothstep(.0,.35,exp(-dot((s-vec2(.148,.742))/vec2(.062,.024),(s-vec2(.148,.742))/vec2(.062,.024))));c=mix(c,uShadowC,es*uShadowMake*.65);
@@ -46,19 +46,30 @@ h-=uSneer*.022*(crease(p,vec2(.62,3.15),vec2(1.40,2.25),.10)+crease(p,vec2(.64,2
 // turns the normal by a height in metres
 vec3 creased(vec3 n,vec3 P,float h){vec3 a=dFdx(P),b=dFdy(P),r=cross(b,n),s=cross(n,a);float d=dot(a,r);return normalize(abs(d)*n-sign(d)*(dFdx(h)*r+dFdy(h)*s));}
 `;
-export const SKIN_F = HEAD + LIGHT + PIGMENT + FOLDS + `
+// Places round the eye and in the nose, centimetres of the neutral head and the drawing: the same lines are in people_skin.gdshader.
+export const PLACES = `
+// the upper lid from its edge to over its fold: a closed lid is drawn smooth, its fold is in its shape
+float lidOf(vec2 p){p.x=abs(p.x);float h=p.y-3.99+.36*(p.x-3.25)*(p.x-3.25);return smoothstep(-.12,.02,h)*smoothstep(.95,.55,h)*smoothstep(1.62,1.30,abs(p.x-3.2));}
+// the red flesh in the inner corner of the eye
+float fleshOf(vec2 p){vec2 q=(vec2(abs(p.x),p.y)-vec2(1.98,3.35))/vec2(.24,.18);return exp(-dot(q,q)*dot(q,q));}
+// how deep in a nostril
+float nostrilOf(vec2 u){return smoothstep(.0115,.0035,length(vec2(abs(u.x-.4)-.0335,u.y-.645)));}
+`;
+export const SKIN_F = HEAD + LIGHT + PIGMENT + FOLDS + PLACES + `
 in vec3 vP,vN,vO;in vec2 vU;uniform sampler2D tPig,tRel,tPig2,tRel2,tMarks;uniform float uFace;
 void main(){bool face=uFace>.5;vec3 g=normalize(vN),v=normalize(uEye-vP);if(!gl_FrontFacing)g=-g;vec4 B=texture(tMarks,vU);
-vec3 A=mix(texture(tPig,vU).rgb,texture(tPig2,vU).rgb,uAged),R=mix(texture(tRel,vU).rgb,texture(tRel2,vU).rgb,uAged),R3=mix(textureLod(tRel,vU,3.5).rgb,textureLod(tRel2,vU,3.5).rgb,uAged);
+vec3 A=mix(texture(tPig,vU).rgb,texture(tPig2,vU).rgb,uAged),R=mix(texture(tRel,vU).rgb,texture(tRel2,vU).rgb,uAged),R3=mix(textureLod(tRel,vU,3.5).rgb,textureLod(tRel2,vU,3.5).rgb,uAged);float flesh=0.;if(face){gEar=smoothstep(6.7,7.3,abs(vO.x));A.g=mix(A.g,.285+(A.g-.285)*.4,gEar);}
+if(face&&vO.z>7.){float lid=lidOf(vO.xy);gSoft=lid*.9;flesh=fleshOf(vO.xy);/* only the pores stay */A+=(mix(textureLod(tPig,vU,6.5).rgb,textureLod(tPig2,vU,6.5).rgb,uAged)-mix(textureLod(tPig,vU,1.6).rgb,textureLod(tPig2,vU,1.6).rgb,uAged)*.8-A*.2+vec3(0,.04,0))*gSoft;R.xy=mix(R.xy,.5+(R.xy-mix(textureLod(tRel,vU,1.6).rg,textureLod(tRel2,vU,1.6).rg,uAged))*.8,lid);R3.xy=mix(R3.xy,vec2(.5),lid);R.z=min(R.z,1.-.98*nostrilOf(vU));}
 vec3 m=vec3(R.xy*2.-1.,1.);m.xy*=uPores;m.z=sqrt(max(1.-dot(m.xy,m.xy),.05));vec3 m3=vec3((R3.xy*2.-1.)*uPores,1.);vec3 n=bumped(g,vP,vU,m),gm=bumped(g,vP,vU,m3);float fold=face?folds(vO):0.;if(fold!=0.){n=creased(n,vP,fold*.0096);gm=creased(gm,vP,fold*.0096*.8);}
-float lip=face?B.r:0.;vec3 col=skinColour(A,B,vU,R.z,face)*smoothstep(-.05,.5,R.z);if(fold<0.){float k=min(-fold*3.6,.24);col*=vec3(1.-k*.7,1.-k,1.-k);}float rimLid=face?smoothstep(1.66,1.50,length(vec3(abs(vO.x),vO.yz)-vec3(3.095,3.62,8.1)))*step(8.3,vO.z):0.;col=mix(col,mix(col*vec3(.50,.27,.25),vec3(.25,.075,.065)*mix(1.,.5,smoothstep(1.,2.8,uTone.x)),.72),rimLid*.95);float r=clamp(A.b-uOil*.13+.05*(1.-uOil),.2,.9);r=mix(r,.34,rimLid*.8);r=mix(r,r*mix(1.,.45,uGloss),lip);if(!face)r=mix(r,.24,B.r);if(face)r=mix(r,.80,smoothstep(.06,.60,B.a)*min(uScalp,1.));
+if(flesh>.01){float h=flesh*(.050+.0022*sin(vO.x*71.+2.*sin(vO.y*39.))*sin(vO.y*83.+vO.x*31.));n=creased(n,vP,h*.0096);gm=creased(gm,vP,h*.0096);}
+float lip=face?B.r:0.;vec3 col=skinColour(A,B,vU,R.z,face)*smoothstep(-.05,.5,R.z);if(fold<0.){float k=min(-fold*3.6,.24);col*=vec3(1.-k*.7,1.-k,1.-k);}float rimLid=face?smoothstep(1.66,1.50,length(vec3(abs(vO.x),vO.yz)-vec3(3.095,3.62,8.1)))*step(8.3,vO.z):0.;col=mix(col,mix(col*vec3(.50,.27,.25),vec3(.25,.075,.065)*mix(1.,.5,smoothstep(1.,2.8,uTone.x)),.72),rimLid*mix(.62,.88,smoothstep(3.75,3.45,vO.y)));col=mix(col,vec3(.48,.135,.115)*mix(1.,.50,smoothstep(.8,2.8,uTone.x)),flesh*.85);float r=clamp(A.b-uOil*.13+.05*(1.-uOil),.2,.9);r=mix(r,.34,max(rimLid,flesh)*.8);r=mix(r,r*mix(1.,.45,uGloss),lip);if(!face)r=mix(r,.24,B.r);if(face)r=mix(r,.80,smoothstep(.06,.60,B.a)*min(uScalp,1.));
 float oc=ao(),nv=max(dot(n,v),1e-3),vr=length(fwidth(n));r=clamp(sqrt(r*r+min(vr*vr*.9,.22)),.16,1.);float s=shade(vP,g,gl_FragCoord.xy);
 float nl=max(mix(dot(n,uSunD),dot(gm,uSunD),.45),0.);vec3 dif=uSun*s*nl/PI+uRim*max(dot(gm,uRimD),0.)/PI+ambient(gm)*aoTint(oc,col)*mix(1.,R.z,.5);
 float f0=.028+.010*lip,k2=mix(.17,.45,lip*uGloss);vec3 ns=normalize(mix(gm,n,.45+.25*lip)); // light that glances along the skin must not glitter on every pore
 vec3 sp=uSun*s*mix(ggx(ns,v,uSunD,r,f0),ggx(ns,v,uSunD,r*.55,f0),k2)+uRim*mix(ggx(ns,v,uRimD,r,f0),ggx(ns,v,uRimD,r*.55,f0),k2);
 vec3 rf=reflect(-v,n);vec2 k=dfg(nv,r);float so=clamp(pow(nv+oc,exp2(-16.*r-1.))-1.+oc,0.,1.)*smoothstep(-.35,.25,dot(rf,g)+oc*.4)*R.z;sp+=mix(around(rf,r),around(rf,r*.55),k2)*(f0*k.x+k.y*.8)*so;sp*=mix(1.,R.z,.6);
 // light through what is thin: ears and the wings of the nose
-if(face){float thin=smoothstep(7.4,8.6,abs(vO.x))*smoothstep(6.2,4.8,vO.y)*smoothstep(-3.2,-1.6,vO.y);float tr=pow(max(dot(v,-uSunD),0.)*.6+.4*max(dot(-g,uSunD),0.),1.6);dif+=(uSun*tr*.34+uRim*max(dot(-v,uRimD),0.)*.12+uRim*max(dot(g,-uRimD),0.)*.05)*thin*vec3(.90,.17,.08)*mix(1.,.35,smoothstep(.8,2.6,uTone.x));}
+if(face){float thin=smoothstep(7.4,8.6,abs(vO.x))*smoothstep(6.2,4.8,vO.y)*smoothstep(-3.2,-1.6,vO.y);float tr=pow(max(dot(v,-uSunD),0.)*.6+.4*max(dot(-g,uSunD),0.),1.6);dif+=(uSun*tr*.26+uRim*max(dot(-v,uRimD),0.)*.06+uRim*max(dot(g,-uRimD),0.)*.025)*thin*vec3(.90,.17,.08)*mix(1.,.35,smoothstep(.8,2.6,uTone.x));}
 vec3 q=sqrt(max(col,vec3(1e-4)));oD=vec4(dif*q,1);oS=vec4(sp,1);oC=vec4(q,1);}`;
 // The eye: iris at the bottom, white with veins, the shade of the lids; the wet cornea is a piece of its own above it.
 export const EYE_F = HEAD + LIGHT + `
@@ -75,7 +86,7 @@ vec3 dif=uSun*s*nl/PI*ca+uRim*max(dot(n,uRimD),0.)/PI*.6+ambient(n)*pow(oc,1.4);
 export const CORNEA_F = HEAD + NOISE + LIGHT + `
 in vec3 vP,vN,vO;in vec2 vU;uniform int uKind;uniform float uWet;
 void main(){vec3 g=normalize(vN),v=normalize(uEye-vP);if(!gl_FrontFacing)discard;
-if(uKind==1){if(vU.x>.5){vec2 u=vec2((vU.x-.5)*2.,vU.y),q=abs(u-.5)*2.;float up=smoothstep(.34,1.,u.y),k=clamp(.80*pow(up,1.25)+.34*smoothstep(.45,1.,q.x)+.16*smoothstep(.22,0.,u.y),0.,.86);vec3 warm=vec3(.10,.028,.022)*k*(uSun*.12+.10);oD=vec4(0);oS=vec4(warm*.35,k);oC=vec4(0,0,0,k);return;}}
+if(uKind==1){if(vU.x>.5){vec2 u=vec2((vU.x-.5)*2.,vU.y),q=abs(u-.5)*2.;float up=smoothstep(.34,1.,u.y),k=clamp(.58*pow(up,1.25)+.30*smoothstep(.45,1.,q.x)+.16*smoothstep(.22,0.,u.y),0.,.86);vec3 warm=vec3(.10,.028,.022)*k*(uSun*.12+.10);oD=vec4(0);oS=vec4(warm*.35,k);oC=vec4(0,0,0,k);return;}}
 float r=.05;vec3 n=g;if(uKind==0){float d=length((vU-.5)*3.2),out_=smoothstep(.62,.80,d);n=normalize(g+out_*.045*vec3(fbm(vO*7.,3),fbm(vO*7.+9.,3),fbm(vO*7.+4.,3)));r=mix(.03,.10,out_);}
 float s=shade(vP,g,gl_FragCoord.xy),oc=ao(),nv=max(dot(n,v),1e-3);vec3 rf=reflect(-v,n);vec2 k=dfg(nv,r);vec3 e=uSun*s*ggx(n,v,uSunD,r,.026)*.8*(uKind==0?0.:1.)+uRim*ggx(n,v,uRimD,max(r,.05),.026)+around(rf,r+.10)*(.026*k.x+k.y)*.62*smoothstep(.25,.85,oc)*smoothstep(-.35,.2,rf.y+oc*.7);if(uKind==0){vec3 kd=normalize(uBox[0].xyz),kx=normalize(cross(vec3(0,1,0),kd)),ky=cross(kd,kx);vec2 w=vec2(dot(rf,kx),dot(rf,ky))/max(dot(rf,kd),.05);vec2 h=abs(w)-vec2(.13,.19);float lit=dot(rf,kd)>0.?smoothstep(.035,-.015,length(max(h,0.))+min(max(h.x,h.y),0.)):0.;e=e*vec3(.55)+(uBoxC[0]+uSun*.5)*lit*.30*mix(1.,.45,smoothstep(.62,.80,length((vU-.5)*3.2)))*smoothstep(.15,.6,oc);}else e=e*.9*uWet+.3*(uSun*s*pow(max(dot(n,normalize(uSunD+v)),0.),60.)*.10+uBoxC[0]*.012*smoothstep(.2,.9,dot(n,normalize(uBox[0].xyz+v))));oD=vec4(0);oS=vec4(e,0);oC=vec4(0);}`;
 export const MOUTH_F = HEAD + NOISE + LIGHT + `in vec3 vP,vN,vO;in vec2 vU;uniform int uKind;uniform float uYellow;

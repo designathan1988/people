@@ -47,6 +47,21 @@ MIX = dict(
 )
 
 
+def even_lids(raw):
+    """The blink of the scans moves neighbouring points of a lid unevenly, and the closed edge would be ragged: each point goes as its neighbours go. The corners of the eye stay where they are."""
+    q = ict.load()["fv"][ict.load()["material"] == "M_Face"]; q = q[(q < headfit.FACES).all(1)]; a, b = q.reshape(-1), np.roll(q, -1, 1).reshape(-1)
+    from scipy import sparse
+    m = sparse.coo_matrix((np.ones(len(a)), (a, b)), (headfit.FACES,) * 2).tocsr(); m = ((m + m.T) > 0).astype(float); m = sparse.diags(1 / np.maximum(np.asarray(m.sum(1)).ravel(), 1)) @ m
+    p = ict.load()["p"].astype(float); near = lambda r: np.linalg.norm(p[r][:, None] - p[None, :headfit.FACES], axis=2).argmin(1)
+    for n in ("eyeBlink_L", "eyeBlink_R"):
+        x = raw[n][:headfit.FACES]; on = np.clip(np.linalg.norm(x, axis=1) / .022, 0, 1)[:, None]
+        for _ in range(12):
+            x = x + .6 * on * (m @ x - x)
+        more = x - raw[n][:headfit.FACES]; raw[n] = np.concatenate([x, raw[n][headfit.FACES:]])
+        for upper, _, g in fuzz.lash_plates():  # the lashes go with the edge they stand on
+            raw[n][g] += more[near(g[0])]
+
+
 def grow(x):
     """A move given for the scan's own points, continued on the points of the neck's cut."""
     return bodies.neck_tie()["grow"] @ x
@@ -57,7 +72,7 @@ def expressions():
     """Named moves in metres of the neutral head, for the scan's points and the cut's: 13 of the game, then 52 of ARKit."""
     d, f = ict.load(), headfit.fit()
     raw = {str(n): d["expression"][i].astype(float) for i, n in enumerate(d["names"])}
-    p = d["p"].astype(float)
+    even_lids(raw); p = d["p"].astype(float)
     ark = {}
     for n in ARKIT:
         side = n.replace("Left", "_L").replace("Right", "_R") if n not in ("jawLeft", "jawRight", "mouthLeft", "mouthRight") else n

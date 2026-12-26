@@ -29,6 +29,11 @@ var _model: PersonModel  # for close and near
 var _far: PersonModel  # for medium and far
 var _ticket: PeopleCrowd.Ticket
 var _ticket_level: int = -1
+var _there: float = 1.0  # how much of who stands in the crowd is seen while the level changes, point by point
+var _going: PeopleCrowd.Ticket  # who stood there at the level before
+var _going_there: float = 0.0
+var _parts_leave: bool = false  # the crowd grows over the parts, then they go
+var _changed_at: int = 0
 var _skeleton: Skeleton3D
 var _face: MeshInstance3D
 var _body: MeshInstance3D
@@ -222,32 +227,81 @@ func _on_model_ready(model: PersonModel) -> void:
 		_refresh()
 
 
-# Shows the level asked for, or the best there is until the person is composed.
+# Shows the level asked for, or the best there is until the person is composed. The crowd's points come and go one by one over what else shows the person.
 func _refresh() -> void:
 	if level < 2 and _model == null:
 		_model = _library.acquire(appearance, true)
-	elif level >= 2 and _far == null and not _library.has_ready_body(appearance):
+	elif level >= 2 and _far == null:
 		_far = _library.acquire(appearance, false)
 	if level < 2 and _model.ready:
-		_drop_ticket()
+		_parts_leave = false
+		var fresh: bool = _parts_level < 0
 		_make_parts()
+		if _ticket != null and fresh:
+			_send_away()
+		elif _ticket != null:
+			_drop_ticket()
 	else:
 		var wanted: int = maxi(level, 2)
 		if _ticket_level != wanted:
 			var look: Array = _library.crowd_look(appearance, _far, wanted)
 			if not look.is_empty():
-				_drop_ticket()
+				var over: bool = _ticket != null or _parts_level >= 0
+				_send_away()
 				_ticket = _library.crowd.join(_library.look_key(appearance) + str(wanted), look)
 				_ticket_level = wanted
-		if level >= 2 and _ticket_level == level:  # until then who was near stays as they were
-			_drop_parts()
-			if _model != null:
-				_library.let_go(_model)
-				_model = null
+				_there = 0.0 if over and _library.blend_seconds > 0.0 else 1.0
+				_changed_at = Time.get_ticks_msec()
+		_parts_leave = level >= 2 and _ticket_level == level  # until then who was near stays as they were
+		if _parts_leave and _there >= 1.0:
+			_drop_near()
 	_place()
 	if not _was_shown and (_ticket != null and level >= 2 or _parts_level >= 0):
 		_was_shown = true
 		shown.emit()
+
+
+# Who stood in the crowd goes, point by point, under what is there now.
+func _send_away() -> void:
+	if _going != null:
+		_library.crowd.leave(_going)
+		_going = null
+	if _ticket == null:
+		return
+	if _library.blend_seconds > 0.0:
+		_going = _ticket
+		_going_there = _there
+		_changed_at = Time.get_ticks_msec()
+	else:
+		_library.crowd.leave(_ticket)
+	_ticket = null
+	_ticket_level = -1
+
+
+func _drop_near() -> void:
+	_parts_leave = false
+	_drop_parts()
+	if _model != null:
+		_library.let_go(_model)
+		_model = null
+
+
+# How far the change of level has come. Between two levels of the crowd the new one is whole before the old one goes: there is never a hole.
+func _change() -> void:
+	var on: float = clampf((Time.get_ticks_msec() - _changed_at) / maxf(_library.blend_seconds * 1000.0, 1.0), 0.0, 1.0)
+	if _ticket != null and _there < 1.0:
+		_there = on
+		if _there >= 1.0:
+			if _parts_leave:
+				_drop_near()
+			if _going != null:
+				_library.crowd.leave(_going)
+				_going = null
+	elif _going != null:
+		_going_there = 1.0 - on
+		if on >= 1.0:
+			_library.crowd.leave(_going)
+			_going = null
 
 
 func _let_go_models() -> void:
@@ -259,6 +313,9 @@ func _let_go_models() -> void:
 
 
 func _drop_ticket() -> void:
+	if _going != null:
+		_library.crowd.leave(_going)
+		_going = null
 	if _ticket != null:
 		_library.crowd.leave(_ticket)
 		_ticket = null
@@ -361,7 +418,7 @@ func _share_hair() -> void:
 		_library.strands(_model.hair.cut).need(1.0)
 	for h: PeopleHair in [_hair, _beard]:
 		if h != null:
-			h.set_share(_hair_share if level == 0 else minf(_hair_share, 1.0 / 3.0))
+			h.set_share(_hair_share if level == 0 or h == _beard else minf(_hair_share, 1.0 / 3.0))  # a third of a beard would be single black dots on bare skin
 
 
 func _new_skeleton() -> Skeleton3D:
@@ -385,9 +442,15 @@ func _place() -> void:
 		return
 	var size: float = appearance.stature
 	var at: Transform3D = _root.scaled_local(Vector3(size, size, size))
-	if _ticket != null:
+	if _going != null or _there < 1.0:
+		_change()
+	if _ticket != null or _going != null:
 		var row: float = _library.crowd_row(appearance.body, _clip, _seconds)
-		_library.crowd.place(_ticket, at, row, _library.crowd_row(appearance.body, _next, _next_seconds) if _blend > 0.0 else row, _blend, float(appearance.number("seed")))
+		var next_row: float = _library.crowd_row(appearance.body, _next, _next_seconds) if _blend > 0.0 else row
+		if _ticket != null:
+			_library.crowd.place(_ticket, at, row, next_row, _blend, _there)
+		if _going != null:
+			_library.crowd.place(_going, at, row, next_row, _blend, _going_there)
 	if _parts_level < 0:
 		return
 	if is_inside_tree():

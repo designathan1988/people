@@ -38,7 +38,28 @@ float spot(vec2 s, vec2 at, vec2 size) {
 	return exp(-dot(d, d));
 }
 
-vec3 skin_colour(vec3 a, vec4 b, vec2 u, float hollow) {
+// Places round the eye and in the nose, centimetres of the neutral head and the drawing. The same lines are in PLACES, studio/src/scene.glsl.js.
+// The upper lid from its edge to over its fold: a closed lid is drawn smooth, its fold is in its shape.
+float lid_of(vec2 p) {
+	p.x = abs(p.x);
+	float h = p.y - 3.99 + 0.36 * (p.x - 3.25) * (p.x - 3.25);
+	return smoothstep(-0.12, 0.02, h) * (1.0 - smoothstep(0.55, 0.95, h)) * (1.0 - smoothstep(1.30, 1.62, abs(p.x - 3.2)));
+}
+
+// The red flesh in the inner corner of the eye.
+float flesh_of(vec2 p) {
+	vec2 q = (vec2(abs(p.x), p.y) - vec2(1.98, 3.35)) / vec2(0.24, 0.18);
+	float d = dot(q, q);
+	return exp(-d * d);
+}
+
+// How deep in a nostril.
+float nostril_of(vec2 u) {
+	return 1.0 - smoothstep(0.0035, 0.0115, length(vec2(abs(u.x - 0.4) - 0.0335, u.y - 0.645)));
+}
+
+// `soft`: where the drawing is laid smooth; `ear`: its blood shows less than its thin skin glows
+vec3 skin_colour(vec3 a, vec4 b, vec2 u, float hollow, float soft, float ear) {
 	float fair = smoothstep(1.6, 0.3, tone.x); // fair skin hides nothing: its patches show more
 	float melanin = tone.x * a.r * 2.0 + (a.r - 0.53) * 0.45 * fair;
 	float blood = tone.y * (a.g + (a.g - 0.285) * 1.1 * fair) * 3.0;
@@ -47,7 +68,9 @@ vec3 skin_colour(vec3 a, vec4 b, vec2 u, float hollow) {
 	blood = mix(blood, tone.y * (0.55 + a.g * 2.7) + 0.45, lip * 0.9);
 	melanin = mix(melanin, tone.x * (0.62 + a.r * 0.62) + 0.17, lip);
 	if (is_face) {
-		vec2 own = texture(photo, vec2(u.x, 1.0 - u.y)).rg - 0.50196;
+		vec2 at = vec2(u.x, 1.0 - u.y);
+		vec2 own = mix(texture(photo, at).rg, textureLod(photo, at, 4.5).rg, soft) - 0.50196;
+		own.y *= 1.0 - 0.62 * ear;
 		melanin += tone.x * own.x * 4.0;
 		blood += tone.y * own.y * 4.0;
 	} else {
@@ -117,24 +140,42 @@ void fragment() {
 	vec4 b = texture(marks, UV);
 	vec3 a = mix(texture(pigment_young, UV).rgb, texture(pigment_old, UV).rgb, aged);
 	vec3 r = mix(texture(relief_young, UV).rgb, texture(relief_old, UV).rgb, aged);
+	vec2 place = (UV2 - 0.5) * 20.0; // centimetres of the neutral head
+	bool front = is_face && u.y > 0.2; // below lies the back of the head
+	float soft_lid = 0.0;
+	float flesh = 0.0;
+	float ear = is_face ? smoothstep(6.7, 7.3, abs(place.x)) : 0.0;
+	a.g = mix(a.g, 0.285 + (a.g - 0.285) * 0.4, ear);
+	if (front) {
+		soft_lid = lid_of(place);
+		flesh = flesh_of(place);
+		// only the pores stay
+		a += (mix(textureLod(pigment_young, UV, 6.5).rgb, textureLod(pigment_old, UV, 6.5).rgb, aged) - mix(textureLod(pigment_young, UV, 1.6).rgb, textureLod(pigment_old, UV, 1.6).rgb, aged) * 0.8 - a * 0.2 + vec3(0.0, 0.04, 0.0)) * soft_lid * 0.9;
+		r.xy = mix(r.xy, 0.5 + (r.xy - mix(textureLod(relief_young, UV, 1.6).rg, textureLod(relief_old, UV, 1.6).rg, aged)) * 0.8, soft_lid);
+		r.z = min(r.z, 1.0 - 0.98 * nostril_of(u));
+	}
 	vec3 m = vec3((r.xy * 2.0 - 1.0) * pores, 1.0);
 	// half of the relief as the eye sees it, half as the light that creeps under the skin evens it: a glance along the skin must not glitter on every pore
-	vec2 soft = (mix(textureLod(relief_young, UV, 3.0).rg, textureLod(relief_old, UV, 3.0).rg, aged) * 2.0 - 1.0) * pores;
+	vec2 soft = (mix(textureLod(relief_young, UV, 3.0).rg, textureLod(relief_old, UV, 3.0).rg, aged) * 2.0 - 1.0) * pores * (1.0 - soft_lid);
 	m.xy = mix(soft, m.xy, 0.5 + 0.2 * (is_face ? b.r : 0.0));
 	m.z = sqrt(max(1.0 - dot(m.xy, m.xy), 0.05));
 	vec3 n = bumped(NORMAL, dFdx(VERTEX), dFdy(VERTEX), dFdx(u), dFdy(u), m);
 	float deep = 0.0;
 	if (is_face && dot(fold, vec4(1.0)) + sneer > 0.0) {
-		deep = u.y > 0.2 ? folds((UV2 - 0.5) * 20.0) : 0.0; // below lies the back of the head
+		deep = front ? folds(place) : 0.0;
 		n = creased(n, dFdx(VERTEX), dFdy(VERTEX), deep * 0.0096);
+	}
+	if (flesh > 0.01) {
+		n = creased(n, dFdx(VERTEX), dFdy(VERTEX), flesh * (0.050 + 0.0022 * sin(place.x * 71.0 + 2.0 * sin(place.y * 39.0)) * sin(place.y * 83.0 + place.x * 31.0)) * 0.0096);
 	}
 	float lip = is_face ? b.r : 0.0;
 	float dark = min(-deep * 3.6, 0.24);
-	ALBEDO = skin_colour(a, b, u, r.z) * smoothstep(-0.05, 0.5, r.z) * (deep < 0.0 ? 1.0 - dark * vec3(0.7, 1.0, 1.0) : vec3(1.0));
+	ALBEDO = skin_colour(a, b, u, r.z, soft_lid * 0.9, ear) * smoothstep(-0.05, 0.5, r.z) * (deep < 0.0 ? 1.0 - dark * vec3(0.7, 1.0, 1.0) : vec3(1.0));
 	float wet = is_face ? smoothstep(0.35, 0.75, COLOR.r) : 0.0; // the edge of the lids: COLOR.r is 1 at 1.4 cm from the middle of the eye, 0 at 1.8
-	ALBEDO = mix(ALBEDO, mix(ALBEDO * vec3(0.62, 0.36, 0.34), vec3(0.25, 0.075, 0.065) * mix(1.0, 0.5, smoothstep(1.0, 2.8, tone.x)), 0.72), wet * 0.95);
+	ALBEDO = mix(ALBEDO, mix(ALBEDO * vec3(0.62, 0.36, 0.34), vec3(0.25, 0.075, 0.065) * mix(1.0, 0.5, smoothstep(1.0, 2.8, tone.x)), 0.72), wet * mix(0.88, 0.62, smoothstep(3.45, 3.75, place.y)));
+	ALBEDO = mix(ALBEDO, vec3(0.48, 0.135, 0.115) * mix(1.0, 0.50, smoothstep(0.8, 2.8, tone.x)), flesh * 0.85);
 	float rough = clamp(a.b - oil * 0.13 + 0.05 * (1.0 - oil), 0.2, 0.9);
-	rough = mix(rough, 0.34, wet * 0.8);
+	rough = mix(rough, 0.34, max(wet, flesh) * 0.8);
 	rough = mix(rough, rough * mix(1.0, 0.45, gloss), lip);
 	rough *= mix(1.0, 0.55, mix(0.3, 0.45, lip * gloss)); // skin shines twice, once sharper; the engine has one shine for both
 	rough = is_face ? mix(rough, 0.80, smoothstep(0.06, 0.60, b.a) * min(scalp, 1.0)) : mix(rough, 0.24, b.r);
@@ -144,10 +185,9 @@ void fragment() {
 	NORMAL = n;
 	AO = mix(0.15, 1.0, r.z);
 	AO_LIGHT_AFFECT = mix(1.0, 0.3, smoothstep(0.1, 0.55, r.z));
-	if (is_face && u.y > 0.2) { // light comes through what is thin, the ears; more of it through fair skin
-		vec2 o = (UV2 - 0.5) * 20.0;
-		float thin = smoothstep(7.4, 8.6, abs(o.x)) * (1.0 - smoothstep(4.8, 6.2, o.y)) * smoothstep(-3.2, -1.6, o.y);
-		BACKLIGHT = vec3(0.13, 0.034, 0.02) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
+	if (front) { // light comes through what is thin, the ears; more of it through fair skin
+		float thin = smoothstep(7.4, 8.6, abs(place.x)) * (1.0 - smoothstep(4.8, 6.2, place.y)) * smoothstep(-3.2, -1.6, place.y);
+		BACKLIGHT = vec3(0.09, 0.024, 0.014) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
 	}
 	SSS_STRENGTH = (is_face ? 0.40 : 0.30) * smoothstep(0.1, 0.55, r.z);
 }

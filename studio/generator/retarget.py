@@ -156,20 +156,25 @@ def carry(rec, table, ref, turn=None):
     return R, hip, k
 
 
-def legs(R, J, pelvis, feet, turns=None):
-    """Bends both legs so that the ankles come to `feet` (frames, 2, 3); the knees keep the plane they had."""
-    R = R.copy()
+def reach(l1, l2, bend):
+    """How far a limb of two bones reaches that stays bent by so many degrees."""
+    return np.sqrt(l1 ** 2 + l2 ** 2 + 2 * l1 * l2 * np.cos(np.radians(bend)))
+
+
+def legs(R, J, pelvis, feet, turns, toes, knees):
+    """Bends both legs so that the ankles come to `feet` (frames, 2, 3). A knee that is well bent keeps its way (`knees`: from the middle of the leg to the knee as it was); one that is almost straight, or was
+    bent backwards by the recording, points where the foot does."""
+    R = R.copy(); face = unit(R[:, I["pelvis"]] @ np.array([0, 0, 1.0]) * [1, 0, 1])
     for e, c in enumerate("lr"):
-        a, b, f = I["thigh_" + c], I["calf_" + c], I["foot_" + c]; R = two_bones(R, J, pelvis, a, b, f, feet[:, e])
-        if turns is not None:
-            R[:, f] = turns[:, e]; R[:, I["toe_" + c]] = turns[:, e]
+        a, b, f = I["thigh_" + c], I["calf_" + c], I["foot_" + c]; P = places(R, J, pelvis); out = unit(P[:, a] - feet[:, e]); go = unit(unit(turns[:, e, :, 2] * [1, 0, 1]) * .7 + face * .3); k = knees[:, e] - out * (knees[:, e] * out).sum(1, keepdims=True); far = np.linalg.norm(k, axis=1); own = np.clip((far - .02) / .05, 0, 1) * np.clip(((k * go).sum(1) / np.maximum(far, 1e-6) - .1) / .4, 0, 1)
+        own = smooth(own * own * (3 - 2 * own), 1.5)[:, None]; pole = (P[:, a] + feet[:, e]) / 2 + unit(unit(k) * own + go * (1 - own)) * .3; R = two_bones(R, J, pelvis, a, b, f, feet[:, e], pole, 3.0); R[:, f] = turns[:, e]; R[:, I["toe_" + c]] = toes[:, e]
     return R
 
 
-def two_bones(R, J, pelvis, a, b, f, want, pole=None):
-    """World turns of bones a and b so that the joint f reaches `want`, by the shortest way; the middle joint leans to `pole` if given."""
-    P = places(R, J, pelvis); A, B, C = P[:, a], P[:, b], P[:, f]; l1, l2 = np.linalg.norm(J[b] - J[a]), np.linalg.norm(J[f] - J[b]); d = want - A; L = np.clip(np.linalg.norm(d, axis=1), abs(l1 - l2) * 1.02 + 1e-4, (l1 + l2) * .9995); u = unit(d)
-    m = (B if pole is None else pole) - A; m = m - u * (m * u).sum(1, keepdims=True); weak = np.linalg.norm(m, axis=1) < 1e-3; m[weak] = (C - A)[weak] * 0 + [0, 0, 1.0]; m = unit(m - u * (m * u).sum(1, keepdims=True))
+def two_bones(R, J, pelvis, a, b, f, want, pole=None, bend=8.0):
+    """World turns of bones a and b so that the joint f reaches `want`, by the shortest way; the middle joint leans to `pole` if given and stays bent by `bend` degrees at least."""
+    P = places(R, J, pelvis); A, B, C = P[:, a], P[:, b], P[:, f]; l1, l2 = np.linalg.norm(J[b] - J[a]), np.linalg.norm(J[f] - J[b]); d = want - A; L = np.clip(np.linalg.norm(d, axis=1), abs(l1 - l2) * 1.02 + 1e-4, reach(l1, l2, bend)); u = unit(d)
+    m = (B if pole is None else pole) - A; m = m - u * (m * u).sum(1, keepdims=True); weak = np.linalg.norm(m, axis=1) < 1e-3; m[weak] = [0, 0, 1.0]; m = unit(m - u * (m * u).sum(1, keepdims=True))
     x = (l1 ** 2 + L ** 2 - l2 ** 2) / (2 * L); h = np.sqrt(np.maximum(l1 ** 2 - x ** 2, 0)); B2 = A + u * x[:, None] + m * h[:, None]; C2 = A + u * L[:, None]
     out = R.copy(); out[:, a] = turning(B - A, B2 - A) @ R[:, a]; out[:, b] = turning(C - B, C2 - B2) @ R[:, b]; return out
 
@@ -196,25 +201,3 @@ def globals_(q):
     for b in ORDER:
         R[:, b] = M[:, b] if PARENTS[b] < 0 else R[:, PARENTS[b]] @ M[:, b]
     return R
-
-
-def grounded(R, J, pelvis, rate, tight=.016):
-    """Sets the feet on the ground: while a foot rests it does not slide, sink or float."""
-    P = places(R, J, pelvis); feet = np.stack([P[:, I["foot_l"]], P[:, I["foot_r"]]], 1); toes = np.stack([P[:, I["toe_l"]], P[:, I["toe_r"]]], 1); y0 = J[I["foot_l"]][1]; ty0 = J[I["toe_l"]][1]
-    low = np.minimum(feet[..., 1] - y0, toes[..., 1] - ty0); pelvis = pelvis.copy(); floor = np.percentile(low.min(1), 20); pelvis[:, 1] -= floor; feet = feet.copy(); feet[..., 1] -= floor; low = low - floor; goal = feet.copy(); turns = np.stack([R[:, I["foot_l"]], R[:, I["foot_r"]]], 1)
-    from scipy.ndimage import binary_closing, binary_opening, label
-    for e in range(2):
-        v = np.linalg.norm(np.gradient(smooth(feet[:, e][:, [0, 2]], 1), axis=0), axis=1) * rate; on = (v < .16) & (low[:, e] < .035); on = binary_opening(binary_closing(on, iterations=4), iterations=3); lab, n = label(on); w = np.zeros(len(on)); hold = np.zeros_like(goal[:, e])
-        for k in range(1, n + 1):
-            i = np.flatnonzero(lab == k); c = np.median(feet[i, e], axis=0); c[1] = y0; hold[i] = c; w[i] = 1
-        near = np.array([np.abs(np.flatnonzero(on) - t).argmin() if on.any() else 0 for t in range(len(on))]); src = np.flatnonzero(on)
-        if len(src):
-            d = np.abs(src[near] - np.arange(len(on))); fade = np.clip(1 - d / 6, 0, 1); fade = fade * fade * (3 - 2 * fade); goal[:, e] += (hold[src[near]] - feet[src[near], e]) * fade[:, None]
-            front = turns[:, e] @ np.array([0, 0, 1.0]); flat = about("Y", np.arctan2(front[:, 0], front[:, 2])); f = turning(turns[:, e] @ np.array([0, 1.0, 0]), np.tile([0, 1.0, 0], (len(on), 1))); level = f @ turns[:, e]; del flat
-            qa, qb = to_quat(turns[:, e]), to_quat(level); qb *= np.where((qa * qb).sum(1, keepdims=True) < 0, -1, 1); turns[:, e] = to_mat(qa * (1 - fade[:, None]) + qb * fade[:, None])
-        goal[:, e, 1] = np.maximum(goal[:, e, 1], y0 - .004)
-    # the hips come down when a leg would be too short
-    a = .9985 * (np.linalg.norm(J[I["calf_l"]] - J[I["thigh_l"]]) + np.linalg.norm(J[I["foot_l"]] - J[I["calf_l"]])); P = places(R, J, pelvis); need = np.zeros(len(P))
-    for e, c in enumerate("lr"):
-        d = P[:, I["thigh_" + c]] - goal[:, e]; flat = np.linalg.norm(d[:, [0, 2]], axis=1); need = np.maximum(need, d[:, 1] - np.sqrt(np.maximum(a * a - flat ** 2, .01)))
-    pelvis[:, 1] -= smooth(np.maximum(need, 0), 3); return legs(R, J, pelvis, goal, turns), pelvis

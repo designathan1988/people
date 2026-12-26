@@ -87,7 +87,7 @@ func colour(path: String, fallback: String = "#000000") -> Color:
 func brow_colour() -> Color:
 	var own: Color = colour("brows.color", text("hair.color"))
 	var part: float = 0.60 if own.r > 0.01 else 0.75
-	return Color(own.r * part, own.g * part, own.b * part).lerp(Color(0.318, 0.299, 0.270), minf(1.0, number("hair.grey") * 0.8))
+	return Color(own.r * part, own.g * part, own.b * part).lerp(Color(0.345, 0.300, 0.255), minf(1.0, number("hair.grey") * 0.8))
 
 
 ## The garment worn at "top", "bottom", "full", "shoes" or "accessory"; empty when there is none.

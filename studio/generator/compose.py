@@ -62,7 +62,7 @@ class Body:
             if v:
                 p[b:] += F["traits"][fh["trait_names"].index(n)] * (fh["trait_step"] * k * v) * give
         self.p = self.uneven(p, a["seed"]); f = np.sin(a["seed"] * 12.9898 + np.arange(8) * 78.233) * 43758.5453; self.habit = (f - np.floor(f)) * 2 - 1
-        self.old, self.asian = max(0.0, a["shape"]["age"]), w["asian"]; self.base = self.straighten(self.p); self.lids = None; self.p = self.express({}); self.lids = self.open_eyes(); self.p = self.express({}); self.n = self.normals(self.p)
+        self.old, self.asian = max(0.0, a["shape"]["age"]), w["asian"]; self.base = self.straighten(self.p); self.lids = self.shuts = None; self.p = self.express({}); self.lids = self.open_eyes(); self.p = self.express({}); self.shuts = self.close_eyes(); self.n = self.normals(self.p)
 
     def uneven(self, p, seed):
         o = self.c["own"][self.b:].astype(float); x, y = o[:, 0], o[:, 1]; k = (1 - self.c["give"][self.b:]) * .0013 * np.minimum(1, np.abs(x) / 3)
@@ -96,12 +96,25 @@ class Body:
             b, s = np.linalg.solve([[rise("eyeBlink" + S, U), rise("eyeSquint" + S, U)], [rise("eyeBlink" + S, L), rise("eyeSquint" + S, L)]], [up, low]); out.append((float(np.clip(b, -.55, .25)), float(np.clip(s, -.45, .25))))
         return out
 
+    def close_eyes(self):
+        """What a whole blink does to this person's points: the scan's own move as far as this eye needs it, and each place of the upper edge brought to the lower one (Person.closeEyes in person.js)."""
+        c, h, p = self.c, self.ch, self.p; out = []; from_ = 0; step = h["expression_step"] * self.sh["head_scale"]
+        for e, S in enumerate(("Left", "Right")):
+            i = h["expressions"].index("eyeBlink" + S); f, t = c["expression_at"][i], c["expression_at"][i + 1]; m = np.zeros((self.count, 3)); m[c["expression_point"][f:t] + self.b] = c["expression_move"][f:t] * step; U, L = (np.array(l) for l in h["lid_edge"][e]); s = -1 if e else 1
+            n = np.arange(len(U)); over = .0003 + .0007 * np.minimum(1, np.minimum(n, n[::-1]) / 4); o = np.argsort(p[L, 0] * s, kind="stable"); low = lambda v: np.interp(p[U, 0] * s, p[L[o], 0] * s, v[o]); need = low(p[L, 1]) - p[U, 1] - over; does = m[U, 1] - low(m[L, 1]); far = float(np.clip((need @ does) / (does @ does), .7, 1.8)); R = np.stack([need - far * does, low(p[L, 2] + far * m[L, 2]) + .0004 - p[U, 2] - far * m[U, 2]], 1); R[[0, -1]] = 0
+            for _ in range(2):
+                q = R.copy(); q[1:-1] = (R[:-2] + 2 * R[1:-1] + R[2:]) / 4; q[:, 0] = np.minimum(q[:, 0], R[:, 0]); R = q
+            n = h["lid_count"][e]; k = slice(from_, from_ + n); from_ += n; at = c["lid_at"][k]; i = np.minimum(at.astype(int), len(U) - 2); g = (at - i)[:, None]; m *= far; m[c["lid_point"][k].astype(int), 1:] += (R[i] * (1 - g) + R[i + 1] * g) * c["lid_share"][k][:, None]
+            # the lid lies over the ball and over the clear skin that stands out before it
+            belt = h["eye_belt"][e]; mid = p[belt].mean(0); R = np.linalg.norm(p[belt] - mid, axis=1).mean(); mid = mid + m[belt].mean(0); q = c["lid_point"][k].astype(int); q = q[c["scan_skin"][q - self.b] > 0]; v = p[q] + m[q] - mid; r = np.linalg.norm(v, axis=1); want = R * (1 + h["cornea"] * np.maximum(0, (v[:, 2] / r - .87) / .13)) + .0007; m[q] += v * (np.maximum(want / r - 1, 0) * (v[:, 2] > 0))[:, None]; out.append(m)
+        return out
+
     def express(self, w):
         """The points with an expression; the upper lids rest a little closed and a blink closes what is left (Person.relaxed in person.js)."""
-        c = self.c; wide = max([w.get(k, 0) for k in ("surprise", "eyeWideLeft", "eyeWideRight")] + [0]); w = dict(w); blink = w.pop("blink", 0)
+        c = self.c; wide = max([w.get(k, 0) for k in ("surprise", "eyeWideLeft", "eyeWideRight")] + [0]); w = dict(w); blink = w.pop("blink", 0); shut = []
         for s in ("Left", "Right"):
-            r, tight = self.lids[s == "Right"] if self.lids else (0, 0); r = r * (1 - min(1, wide)) if r > 0 else r; q = min(1, blink + w.get("eyeBlink" + s, 0)); w["eyeBlink" + s] = r + (1 - r) * q; w["eyeSquint" + s] = w.get("eyeSquint" + s, 0) + tight
-            w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .25 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
+            rest, tight = self.lids[s == "Right"] if self.lids else (0, 0); r = rest; r = r * (1 - min(1, wide)) if r > 0 else r; q = min(1, max(0, blink + w.get("eyeBlink" + s, 0))); w["eyeBlink" + s] = r + (rest - r) * q; shut.append(q); w["eyeSquint" + s] = w.get("eyeSquint" + s, 0) + tight
+            w["eyeWide" + s] = w.get("eyeWide" + s, 0) * (1 - q); w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .25 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
         # nobody is even: lids, brows and mouth differ from one side to the other, always the same for the same person
         h = self.habit; up = lambda x: max(0.0, float(x)); own = {"browOuterUpLeft": up(h[2]) * .07, "browOuterUpRight": up(-h[2]) * .07, "browDownLeft": .05 + up(-h[2]) * .04, "browDownRight": .05 + up(h[2]) * .04, "cheekSquintLeft": .12, "cheekSquintRight": .12, "mouthDimpleLeft": .06, "mouthDimpleRight": .06,
             "mouthSmileLeft": .11 + up(h[3]) * .05, "mouthSmileRight": .11 + up(-h[3]) * .05, "mouthPressLeft": up(h[4]) * .12, "mouthPressRight": up(-h[4]) * .12, "mouthLeft" if h[5] > 0 else "mouthRight": abs(h[5]) * .06}
@@ -111,6 +124,9 @@ class Body:
         for n, v in w.items():
             i = self.ch["expressions"].index(n); f, t = c["expression_at"][i], c["expression_at"][i + 1]
             p[c["expression_point"][f:t] + self.b] += c["expression_move"][f:t] * (v * step)
+        for q, m in zip(shut, self.shuts or ()):
+            if q:
+                p += m * q
         return np.concatenate([p, self.hairs(p)])
 
     def hairs(self, p):

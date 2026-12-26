@@ -43,6 +43,8 @@ def main():
     wardrobe()
     order = ["%s_%s_%s" % (c["sex"], c["age"], c["wear"]) for c in J("library", "cast.json")["cast"]]
     bodies = [J("bodies", n, "body.json") for n in order if os.path.exists(os.path.join(paths.PEOPLE, "bodies", n, "body.json"))]
+    for b in bodies:
+        b.pop("made_from", None)  # of interest to the generator alone
     json.dump(dict(version=1, levels=dict(close=3.2, near=9, medium=40), bodies=bodies, garments=J("outfits", "outfits.json"), haircuts=J("hair", "hair.json"), beards=J("hair", "beard.json"),
                    faces=["face_%02d" % i for i in range(16)], crowd_views=dict(x=0, y=960, width=32, height=64, count=8, turn=45), licences=LICENCES), open(os.path.join(paths.PEOPLE, "people.json"), "w"), ensure_ascii=False, indent=1)
     print(len(bodies), "bodies")

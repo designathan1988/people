@@ -11,7 +11,7 @@ import ict
 import lips
 import pack
 import paths
-from sculpt import sculpt
+from sculpt import sculpt, step
 
 OUT = os.path.join(paths.PEOPLE, "faces")
 # places found by the drawing of the texture, the same on every face
@@ -68,15 +68,28 @@ def sheet(kind, path, first=0, count=32):
     Image.fromarray(np.vstack([np.hstack(tiles[i:i + 8]) for i in range(0, count, 8)])).save(path)
 
 
+def brow_place(p):
+    """Where a hair stands in the brow that fuzz.py lets grow: 0 at the nose to 1 at the tail, and -1 at its lower edge to 1 at the upper one."""
+    s = (np.abs(p[:, 0]) - 1.10) / 4.15; mid = 4.92 + .70 * np.sin(np.clip(np.maximum(s, 0) / .70, 0, 1) * 1.45) - 1.45 * np.maximum(s - .64, 0) ** 1.35; wide = .62 * step(-.16, .10, s) * (1 - .30 * s) * (1 - .55 * step(.80, 1.12, s)) + .05
+    return s, (p[:, 1] - mid) / wide
+
+
+def brow_cut(v, s, high, lower=0, upper=0, tail=0, fill=0):
+    """A brow of one's own out of the shared one: how much of its lower and upper part and of its tail is gone (0 to 1), and how thick it stands at least where the picture shows too little."""
+    v = np.maximum(v, 235 * fill * np.exp(-np.abs(high * 1.25) ** 4) * step(-.10, .06, s) * step(1.06, .80, s)); a, b = -1 + 2 * lower * (.55 + .75 * np.clip(s, 0, 1)), 1 - 2 * upper
+    return v * (step(a - .30, a + .20, high) if lower else 1) * (step(b + .20, b - .30, high) if upper else 1) * (step(1.12 - tail, .92 - tail, s) if tail else 1)
+
+
 def brows(book):
     """For each face and each point of a hair how likely the hair is there, from the brow its picture shows; lashes stay."""
     h, c = pack.read(os.path.join(paths.PEOPLE, "library", "core.people")); d = ict.load(); q = next(x for x in h["pieces"] if x["name"] == "skin_face"); used = np.unique(c["index"].reshape(-1)[q["start"]:q["start"] + q["count"]]); at = np.zeros((len(c["own"]), 2)); at[c["point"][used]] = c["uv"][used]
     first = np.repeat(c["hair_offset"].any(1).reshape(-1), 1); lash = next(x for x in h["pieces"] if x["name"] == "lash"); from_ = c["point"][c["index"].reshape(-1)[lash["start"]:lash["start"] + lash["count"]]].min() - len(c["own"]); uv = (at[c["hair_point"]] * c["hair_share"][..., None]).sum(1); out = []; del first
+    root = np.r_[0, np.flatnonzero(np.diff(c["hair_seed"].astype(float)) != 0) + 1]; root = np.repeat(root, np.diff(np.r_[root, len(uv)])); at_root = (c["own"][c["hair_point"][root]] * c["hair_share"][root][..., None]).sum(1); s, high = brow_place(at_root)
     for f in book["faces"]:
         p = os.path.join(OUT, f["id"] + "_skin.jpg"); v = np.full(len(uv), 255, "u1")
         if os.path.exists(p):
             m = cv2.imread(p)[..., 0]; n = m.shape[0]; m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 9))); m = cv2.GaussianBlur(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 7))), (0, 0), 3.0)  # a brow has no holes and no hard rim
-            v = m[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)].astype(float); v = 235 * np.clip((v - 30) / 200, 0, 1) ** 1.1; core = (c["hair_seed"] * 7.3) % 1 < .30; far = np.abs((c["own"][c["hair_point"], 0] * c["hair_share"]).sum(1)); v = np.maximum(v, core * 70 * (np.clip((far - 3.0) / .8, 0, 1) if v[:from_].mean() > 30 else 1)).astype("u1"); v[from_:] = 255  # the thin tail, and an old or fair face's whole brow, are more than the picture shows; elsewhere, where the picture is not sure there is a brow, there is none
+            v = m[np.clip(((1 - uv[:, 1]) * n).astype(int), 0, n - 1), np.clip((uv[:, 0] * n).astype(int), 0, n - 1)].astype(float); v = 235 * np.clip((v - 30) / 200, 0, 1) ** 1.1; core = (c["hair_seed"] * 7.3) % 1 < .30; far = np.abs((c["own"][c["hair_point"], 0] * c["hair_share"]).sum(1)); v = np.maximum(v, core * 70 * (np.clip((far - 3.0) / .8, 0, 1) if v[:from_].mean() > 30 else 1)).astype("u1"); v = brow_cut(v.astype(float), s, high, **f.get("brow", {})).astype("u1"); v[from_:] = 255  # the thin tail, and an old or fair face's whole brow, are more than the picture shows; elsewhere, where the picture is not sure there is a brow, there is none
         out.append(v)
     return np.stack(out)
 
@@ -93,20 +106,35 @@ def opened(d, x, photo, ex):
     return x
 
 
+def apart(book, x):
+    """The heads found in pictures lie closer together than people do: in each group every face goes on, by the group's own part, from their mean."""
+    at = {f["id"]: i for i, f in enumerate(book["faces"])}; out = x.copy()
+    for g in book.get("apart", []):
+        i = [at[n] for n in g["faces"]]; m = x[i].mean(0); out[i] = m + (x[i] - m) * g["by"]
+    return out
+
+
+def shaped(book, move):
+    """Each face of the book as moves of the scan's points: the head behind its pictures, set apart from the others, then what people.json asks of it."""
+    d = ict.load(); kept = np.load(os.path.join(paths.CACHE, "faces.npz")); ex = {str(n): i for i, n in enumerate(d["names"])}; out = []; n = len(d["p"])
+    for f, x in zip(book["faces"], apart(book, np.stack([kept["%06d" % f["photo"]].astype(float) for f in book["faces"]]))):
+        for k, v in f.get("traits", {}).items():
+            x = x + move[k][:n] * v
+        x = x + sculpt(d["p"] + x, **f.get("sculpt", {}))
+        for k, v in f.get("rest", {}).items():  # nobody's face hangs quite empty
+            x = x + d["expression"][ex[k]] * v
+        out.append(core.grow(lips.closed(opened(d, x, f["photo"], ex))))
+    return np.stack(out)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     d = ict.load()
     names, go = traits()
     plain = np.zeros_like(d["p"], float)
     move = np.stack([core.grow(lips.level(np.tensordot(g * 2.4, d["identity"], 1), plain)) for g in go])
-    book = json.load(open(os.path.join(paths.HERE, "people.json"))); kept = np.load(os.path.join(paths.CACHE, "faces.npz")); ex = {str(n): i for i, n in enumerate(d["names"])}
-    faces = []
-    for f in book["faces"]:
-        x = kept["%06d" % f["photo"]].astype(float); x = x + sculpt(d["p"] + x, **f.get("sculpt", {}))
-        for k, v in f.get("rest", {}).items():  # nobody's face hangs quite empty
-            x = x + d["expression"][ex[k]] * v
-        faces.append(core.grow(lips.closed(opened(d, x, f["photo"], ex))))
-    a, sa = pack.squeeze(np.stack(faces)); b, sb = pack.squeeze(move)
+    book = json.load(open(os.path.join(paths.HERE, "people.json"))); faces = shaped(book, dict(zip(names, move)))
+    a, sa = pack.squeeze(faces); b, sb = pack.squeeze(move)
     size = pack.write(os.path.join(OUT, "faces.people"), dict(faces=a, traits=b, brows=brows(book)), kind="faces", face_names=[f["id"] for f in book["faces"]], face_step=sa, trait_names=names, trait_step=sb)
     print("faces", len(faces), "traits", len(names), size)
 

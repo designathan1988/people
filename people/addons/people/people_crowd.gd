@@ -83,7 +83,7 @@ func leave(t: Ticket) -> void:
 		forgotten.emit(key)
 
 
-func place(t: Ticket, at: Transform3D, row: float, next_row: float, blend: float, own: float) -> void:
+func place(t: Ticket, at: Transform3D, row: float, next_row: float, blend: float, there: float) -> void:
 	var g: Group = t.group
 	var o: int = t.index * FLOATS
 	var b: PackedFloat32Array = g.buffer
@@ -106,7 +106,7 @@ func place(t: Ticket, at: Transform3D, row: float, next_row: float, blend: float
 	b[o + 12] = row
 	b[o + 13] = next_row
 	b[o + 14] = blend
-	b[o + 15] = own
+	b[o + 15] = there
 	g.buffer = b
 	g.changed = true
 

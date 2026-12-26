@@ -108,6 +108,7 @@ func _body() -> void:
 		if lasting[name] > 0.001:
 			_express(_p, name, lasting[name])
 	_open_eyes(h[0], shape, w["older"], w.get("asian", 0.0))
+	_close_eyes()
 	_short_hairs(_p)
 	_n = _normals(_p)
 
@@ -272,6 +273,93 @@ func _open_eyes(own: float, shape: PeoplePack, old: float, asian: float) -> void
 		_model.iris_wide = clampf(0.0061 / at[2].x, 1.0, 1.25)  # an iris is 11.7 mm wide in everybody
 		_express(_p, "eyeBlink" + SIDES[e], _lids[e])
 		_express(_p, "eyeSquint" + SIDES[e], clampf((a * low - c * up) * q, -0.45, 0.25))
+
+
+var _shut: Array[PackedVector3Array] = []  # for each eye what a whole blink does to the scan's points
+var _more: Array[PackedVector3Array] = []  # and how that differs from the scan's own blink, which is in what the actors do
+
+
+# What a whole blink does to this person's points. The same as Person.closeEyes in person.js, where it is told.
+func _close_eyes() -> void:
+	_shut.clear()
+	_more.clear()
+	var core: PeoplePack = _store.core
+	var points: PackedInt32Array = core.ints("lid_point")
+	var places: PackedFloat32Array = core.floats("lid_at")
+	var shares: PackedFloat32Array = core.floats("lid_share")
+	var from: int = 0
+	for e: int in 2:
+		var both: Array = PeoplePack.list(PeoplePack.list(core.head["lid_edge"])[e])
+		var up: PackedInt32Array = PackedInt32Array(PeoplePack.list(both[0]))
+		var low: PackedInt32Array = PackedInt32Array(PeoplePack.list(both[1]))
+		var side: float = -1.0 if e == 1 else 1.0
+		var m: PackedVector3Array = PackedVector3Array()
+		m.resize(_store.count)
+		_express(m, "eyeBlink" + SIDES[e], 1.0)
+		var row: Array[int] = []
+		row.assign(range(low.size()))
+		row.sort_custom(func(a: int, b: int) -> bool: return _p[low[a]].x * side < _p[low[b]].x * side)
+		var n: int = up.size()
+		var need: PackedVector3Array = PackedVector3Array()  # for each place of the upper edge the way to the lower one, and what the blink does to that way
+		var does: PackedVector3Array = PackedVector3Array()
+		var a: float = 0.0
+		var b: float = 0.0
+		for k: int in n:
+			var i: int = up[k]
+			var x: float = _p[i].x * side
+			var j: int = 1
+			while j < row.size() - 1 and x > _p[low[row[j]]].x * side:
+				j += 1
+			var u: int = low[row[j - 1]]
+			var v: int = low[row[j]]
+			var t: float = clampf((x - _p[u].x * side) / (_p[v].x * side - _p[u].x * side), 0.0, 1.0)
+			need.append(_p[u].lerp(_p[v], t) - _p[i] + Vector3(0.0, -0.0003 - 0.0007 * minf(1.0, mini(k, n - 1 - k) / 4.0), 0.0004))
+			does.append(m[i] - m[u].lerp(m[v], t))
+			a += need[-1].y * does[-1].y
+			b += does[-1].y * does[-1].y
+		var far: float = clampf(a / b, 0.7, 1.8)
+		var rest: PackedVector3Array = PackedVector3Array()
+		rest.resize(n)
+		for i: int in range(1, n - 1):
+			rest[i] = need[i] - does[i] * far
+		for round_: int in 2:
+			var q: PackedVector3Array = rest.duplicate()
+			for i: int in range(1, n - 1):
+				var even: Vector3 = (rest[i - 1] + rest[i] * 2.0 + rest[i + 1]) / 4.0
+				q[i] = Vector3(0.0, minf(rest[i].y, even.y), even.z)
+			rest = q
+		var more: PackedVector3Array = PackedVector3Array()
+		more.resize(_store.count)
+		for i: int in range(_store.body_points, _store.count):
+			more[i] = m[i] * (far - 1.0)
+			m[i] *= far
+		var size: int = PeoplePack.count_of(PeoplePack.list(core.head["lid_count"])[e])
+		for i: int in range(from, from + size):
+			var f: int = mini(int(places[i]), n - 2)
+			var add: Vector3 = rest[f].lerp(rest[f + 1], places[i] - f) * shares[i]
+			add.x = 0.0
+			m[points[i]] += add
+			more[points[i]] += add
+		# the lid lies over the ball and over the clear skin that stands out before it
+		var belt: PackedInt32Array = _store.eye_belt[e]
+		var middle: Vector3 = _middle(_p, belt)
+		var round_ball: float = 0.0
+		for i: int in belt:
+			round_ball += _p[i].distance_to(middle) / belt.size()
+		middle += _middle(m, belt)
+		for i: int in range(from, from + size):
+			var j: int = points[i]
+			if not _store.of_skin(j):
+				continue
+			var v: Vector3 = _p[j] + m[j] - middle
+			var r: float = v.length()
+			var want: float = round_ball * (1.0 + core.number("cornea") * maxf(0.0, (v.z / r - 0.87) / 0.13)) + 0.0007
+			if v.z > 0.0 and want > r:
+				m[j] += v * (want / r - 1.0)
+				more[j] += v * (want / r - 1.0)
+		from += size
+		_shut.append(m)
+		_more.append(more)
 
 
 func _express(p: PackedVector3Array, name: String, weight: float) -> void:
@@ -729,7 +817,8 @@ func _with(name: String) -> PackedVector3Array:
 	var q: PackedVector3Array = _p.duplicate()
 	if name == "blink":
 		for e: int in 2:
-			_express(q, "eyeBlink" + SIDES[e], 1.0 - _lids[e])
+			for i: int in range(_store.body_points, _store.count):
+				q[i] += _shut[e][i]
 	else:
 		_express(q, name, 1.0)
 	if name == "surprise":  # nothing hangs over a wide open eye
@@ -824,6 +913,7 @@ func _shapes(use: PackedInt32Array, base: Array, hairy: bool, modes: int) -> Arr
 		if hairy:
 			arrays[Mesh.ARRAY_TANGENT] = base[Mesh.ARRAY_TANGENT]
 		out.append(arrays)
+	var lids: PackedVector2Array = _acted_lids(modes)
 	for k: int in modes:  # what actors do; the light turns as it does on the neutral head
 		var p: PackedVector3Array = from_p.duplicate()
 		var n: PackedVector3Array = from_n.duplicate()
@@ -832,14 +922,15 @@ func _shapes(use: PackedInt32Array, base: Array, hairy: bool, modes: int) -> Arr
 		for i: int in use.size():
 			var a: int = _store.corner_point[use[i]]
 			if a < _store.count:
-				p[i] += move[a - _store.body_points] * _head_scale
+				p[i] += move[a - _store.body_points] * _head_scale + _more[0][a] * lids[k].x + _more[1][a] * lids[k].y
 				n[i] = (n[i] + turn[a - _store.body_points]).normalized()
 			else:
 				var h: int = (a - _store.count) * 4
 				var way: Vector3 = Vector3.ZERO
 				for e: int in 4:
-					way += move[_store.hair_point[h + e] - _store.body_points] * _store.hair_share[h + e]
-				p[i] += way * _head_scale
+					var j: int = _store.hair_point[h + e]
+					way += (move[j - _store.body_points] * _head_scale + _more[0][j] * lids[k].x + _more[1][j] * lids[k].y) * _store.hair_share[h + e]
+				p[i] += way
 				n[i] = (n[i] + turn[_store.hair_point[h] - _store.body_points]).normalized()
 		var arrays: Array = []
 		arrays.resize(3)
@@ -848,6 +939,25 @@ func _shapes(use: PackedInt32Array, base: Array, hairy: bool, modes: int) -> Arr
 		if hairy:
 			arrays[Mesh.ARRAY_TANGENT] = base[Mesh.ARRAY_TANGENT]
 		out.append(arrays)
+	return out
+
+
+# How far each mode of the actors closes the left lid and the right one.
+func _acted_lids(modes: int) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	if modes == 0:
+		return out
+	var d: PeoplePack = _store.pack("library/acting")
+	var names: PackedStringArray = d.names("names")
+	var basis: PackedByteArray = d.bytes
+	var wide: int = str(PeoplePack.map(PeoplePack.map(d.head["arrays"])["basis"])["kind"]).right(1).to_int()
+	var reach: PackedFloat32Array = _store.pack("library/levels").numbers("act_reach")
+	for k: int in modes:
+		var v: Vector2 = Vector2.ZERO
+		for e: int in 2:
+			var o: int = d.at("basis") + (k * names.size() + names.find("eyeBlink" + SIDES[e])) * wide
+			v[e] = (basis.decode_s16(o) if wide == 2 else basis.decode_s8(o)) * d.number("basis_step") * reach[k]
+		out.append(v)
 	return out
 
 
@@ -1031,6 +1141,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 		h.solid = PeopleWorn.gather(_store, _p, _n, _model.joints, _head_scale, worn)
 	_model.hair = h
 	if not _model.close:
+		_model.far_cut = style
 		_cards(cut, h.flip)
 
 
@@ -1168,13 +1279,14 @@ static func _trimmed(p: PackedVector3Array, longest: float) -> PackedVector3Arra
 
 
 func _cards(cut: PeoplePack, flip: float) -> void:
-	# the hair as one skin (studio/generator/hair_hull.py), bent onto this head
+	# the hair as one skin (studio/generator/hair_hull.py), bent onto this head; where it is open and how it shines people_crowd.gdshader reads from the strands, by its place at rest
+	_model.far_flip = flip
 	var longest: float = clampf(_a.number("hair.length"), 0.05, 1.0)
 	var neck: float = _model.joints[26].y
-	var shut: float = 0.69 if ["tie", "bun"].has(str((cut.head["style"] as Dictionary).get("kind", ""))) else 0.85  # a tail is thin: from afar it stays whole
 	for level: int in 2:
 		var name: String = "_%d" % (level + 2)
-		var p: PackedVector3Array = _warp(cut, _trimmed(cut.vectors("hull" + name), longest), "hull_tie" + name, "hull_share" + name)
+		var bare: PackedVector3Array = cut.vectors("hull" + name)
+		var p: PackedVector3Array = _warp(cut, _trimmed(bare.duplicate(), longest), "hull_tie" + name, "hull_share" + name)
 		var u: PackedFloat32Array = cut.floats("hull_uv" + name)
 		var index: PackedInt32Array = PackedInt32Array()
 		var all: PackedInt32Array = cut.ints("hull_index" + name)
@@ -1182,6 +1294,7 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 			if longest >= 0.97 or minf(u[all[i] * 2 + 1], minf(u[all[i + 1] * 2 + 1], u[all[i + 2] * 2 + 1])) < longest * 0.97:
 				index.append_array([all[i], all[i + 1], all[i + 2]])
 		var uv: PackedVector2Array = PackedVector2Array()
+		var rest: PackedFloat32Array = PackedFloat32Array()
 		var bones: PackedInt32Array = PackedInt32Array()
 		var weights: PackedFloat32Array = PackedFloat32Array()
 		var n: PackedVector3Array = PackedVector3Array()
@@ -1200,7 +1313,8 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 		for i: int in p.size():
 			n[i] = n[i].normalized()
 			p[i] += n[i] * 0.016 * smoothstep(neck + 0.01, neck - 0.07, p[i].y)  # it lies on the clothes, not in them
-			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, lerpf(shut, 0.66, smoothstep(neck, _model.joints[11].y + 0.02, p[i].y)))))  # tips are open below the ears only: a hole in the crown would be a dark ring, and the last thin ends would close to rings
+			uv.append(Vector2(0.5, 0.5))
+			rest.append_array([bare[i].x, bare[i].y, bare[i].z, u[i * 2 + 1]])
 			var low: float = smoothstep(neck + 0.02, neck - 0.10, p[i].y) * 0.65
 			bones.append_array([11, 42, 0, 0])
 			weights.append_array([1.0 - low, low, 0.0, 0.0])
@@ -1212,7 +1326,7 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
 		arrays[Mesh.ARRAY_INDEX] = _wound(index)
-		_model.crowd_pieces[level].append({"name": "hair_cards", "arrays": arrays, "shapes": []})
+		_model.crowd_pieces[level].append({"name": "hair_cards", "arrays": arrays, "shapes": [], "rest": rest})
 
 
 static func _column(low_hair: PackedFloat32Array, x: float) -> float:

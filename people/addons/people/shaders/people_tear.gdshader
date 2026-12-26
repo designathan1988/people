@@ -9,7 +9,7 @@ void fragment() {
 	float v = 1.0 - UV.y; // from the lower lid to the upper
 	if (UV.x > 0.5) {
 		float x = abs((UV.x - 0.5) * 2.0 - 0.5) * 2.0;
-		ALPHA = clamp(0.80 * pow(smoothstep(0.34, 1.0, v), 1.25) + 0.34 * smoothstep(0.45, 1.0, x) + 0.16 * (1.0 - smoothstep(0.0, 0.22, v)), 0.0, 0.86);
+		ALPHA = clamp(0.58 * pow(smoothstep(0.34, 1.0, v), 1.25) + 0.30 * smoothstep(0.45, 1.0, x) + 0.16 * (1.0 - smoothstep(0.0, 0.22, v)), 0.0, 0.86);
 		EMISSION = vec3(0.10, 0.028, 0.022) * ALPHA * 0.10; // skin glows into its own shade
 		SPECULAR = 0.0;
 		water = 0.0;

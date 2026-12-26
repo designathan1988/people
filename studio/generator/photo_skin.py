@@ -11,7 +11,6 @@ import cv2
 import numpy as np
 import scipy.io
 from numba import njit
-from scipy.ndimage import distance_transform_edt
 
 import pack
 import paths
@@ -86,7 +85,7 @@ def one(job):
     ws = [w ** 1.5 for w in ws]; total = sum(ws) + 1e-6; c = np.exp(sum(np.log(a) * w[..., None] for a, w in zip(cols, ws)) / total[..., None]); x, y, z = (base[..., e] for e in range(3))
     mel_s, blood_s, lip = shared(look); T0, B0 = look["skin"]["melanin"], look["skin"]["blood"]
     # where the picture speaks: not at the hair, the ears, the eyes' own opening nor inside the nose and mouth
-    say = here * step(.05, .35, total) * step(11.4, 9.9, y + .12 * np.maximum(np.abs(x) - 2, 0) ** 1.5) * step(7.3, 6.4, np.abs(x)) * step(1.5, 4.0, z) * step(-9.6, -7.6, y) * step(.2, .7, base[..., 3]); _, parts, sizes, _ = cv2.connectedComponentsWithStats((say > .2).astype("u1")); say = say * blur((parts == 1 + sizes[1:, 4].argmax()), 1.5)
+    say = here * step(.05, .35, total) * step(11.4, 9.9, y + .12 * np.maximum(np.abs(x) - 2, 0) ** 1.5) * step(7.3, 6.4, np.abs(x)) * step(1.5, 4.0, z) * step(-9.6, -7.6, y) * step(.2, .7, base[..., 3]); _, parts, sizes, _ = cv2.connectedComponentsWithStats((say > .2).astype("u1")); say = say * step(.1, .95, blur(cv2.erode((parts == 1 + sizes[1:, 4].argmax()).astype("u1"), np.ones((25, 25), "u1")), 11))  # and it ends softly: an edge drew lines on the chin
     marks = m["key"]; from_mark = {}
     lm = f["H"][marks]; hole = np.zeros((SIZE, SIZE), "u1"); front_uv = np.flatnonzero(ok & (own[:, 2] > 6)); tree = __import__("scipy.spatial", fromlist=["cKDTree"]).cKDTree(own[front_uv]); lay = lambda ids: (uv[front_uv[tree.query(f["laid_back"][ids])[1]]] * [1, -1] + [0, 1]) * SIZE
     for a, b in ((36, 42), (42, 48)):
@@ -96,7 +95,7 @@ def one(job):
     calm = (say > .9) & (lip < .05) & (y > -6) & (z > 5.5); r = -np.log(np.clip(c, .002, 1)); r0 = np.median(r[calm], axis=0); r = r - r0
     M = np.stack([A3, B3, np.ones(3)], 1); inv = np.linalg.solve(M.T @ M + np.diag([.004, .004, .10]), M.T); d = r @ inv.T; dm, db, dl = d[..., 0], d[..., 1], d[..., 2]
     # light that lies broad over the face is the photographer's, not the skin's
-    dark = dm * A3.mean() + db * B3.mean() + dl; broad = even(dark, say * (lip < .3), 60); broad = .5 * (broad + even(dark, say * (lip < .3), 110)); dm = dm - broad * .85 / A3.mean() + np.clip(dl, -.12, .8) * .9 / A3.mean()
+    dark = dm * A3.mean() + db * B3.mean() + dl; broad = even(dark, say * (lip < .3), 60); broad = .5 * (broad + even(dark, say * (lip < .3), 110)); dm = dm - broad * .85 / A3.mean() + np.clip(dl, -.12, .8) * .45 / A3.mean()
     # the brows: what is darker there than the skin around them
     brow = np.zeros((SIZE, SIZE), "u1")
     for a, b in ((17, 22), (22, 27)):
@@ -108,18 +107,24 @@ def one(job):
     fine = dark - even(dark, say, 5); dm = dm + np.clip(fine, -.10, .16) / A3.mean() * 1.15 * say * (1 - ring)
     dm, db = np.clip(dm, -1.2, 2.2), np.clip(db, -1.6, 2.4)
     # as parts of the person's own tone, on top of what the shared skin already says broadly
-    mean = lambda a: float(np.median(a[calm])); D = (mean(mel_s) + dm - blur(mel_s, 9)) / T0; E = (mean(blood_s) + db * (1 + .45 * max(T0 - .4, 0)) - blur(blood_s, 9)) / B0
-    orbit = 1 - .74 * np.exp(-((np.abs(x) - 3.0) / 2.6) ** 2 - ((y - 3.4) / 2.0) ** 2); D, E = D * orbit, E * orbit; D = np.where(D < 0, D * .55, D)  # what is lighter than the rest is mostly the lamp  # the sockets' shade in the picture is light, not skin: kept, everybody looks tired and ill
+    mean = lambda a: float(np.median(a[calm])); dm = np.where(dm < mean(dm), mean(dm) + (dm - mean(dm)) * .55, dm)  # what is lighter than the rest is mostly the lamp
+    D = (mean(mel_s) + dm - blur(mel_s, 9)) / T0; E = (mean(blood_s) + db * (1 + .45 * max(T0 - .4, 0)) - blur(blood_s, 9)) / B0
+    orbit = 1 - .80 * np.exp(-((np.abs(x) - 3.0) / 2.6) ** 2 - ((y - 3.4) / 2.0) ** 2); D, E = D * orbit, E * orbit  # the sockets' shade in the picture is light, not skin: kept, everybody looks tired and ill
+    # Round the mouth, along the jaw and at the temples a picture shows shaved hair and shade: there the skin has the tone of the cheeks, and only a part of the picture's grain. The beard's shadow is drawn by the shaders.
+    say_ = blur(say, 2); M, L = mel_s / T0 + D * say_, blood_s / B0 + E * say_; X = np.abs(x); open_ = here * (lip < .05) * (1 - np.clip(blur(cv2.dilate(hole, np.ones((9, 9), "u1")), 4) * 1.5, 0, 1)); cheek = open_ * (np.hypot((X - 4.2) / 1.6, (y - .3) / 1.8) < 1) * (z > 5) > .5; cm, cb = np.median(M[cheek]), np.median(L[cheek])
+    low = step(-.5, -1.5, y) * step(-9.4, -8.0, y) * step(1.0, 3.0, z) * step(.55, 1.35, np.hypot((X - .75) / 1.1, (y + .5) / .8)); temple = step(4.6, 6.2, X + np.maximum(y - 5, 0) * .5) * step(3.6, 5.2, y) * step(10.6, 8.6, y) * step(-1, 1.5, z); field = blur(np.maximum(low, temple) * (1 - np.clip(lip * 1.4, 0, 1)), 3); man = look.get("beard", {}).get("shadow", 0) > 0
+    broad_ = lambda q: even(q, open_, 14); lm, lb = broad_(M), broad_(L); grain = field * (.55 if man else .25); D = D * say_ - (field * .85 + (1 - field) * .65 * say_ * open_ * orbit) * (lm - cm) - np.maximum(grain, .3 * say_ * open_ * orbit) * (M - lm); E = E * say_ - field * (lb - cb * .93) * .75 - grain * .6 * (L - lb); say_ = np.maximum(say_, field)
     # the edges of the lids: dark where the lashes root, above more than below, red in the corner of the nose
     e = np.stack([np.abs(x) - 3.095, y - 3.62, z - 8.1], -1); far = np.linalg.norm(e, axis=2); edge = here * step(LID[1], LID[0], far) * (z > 8.3); up = step(-.10, .25, e[..., 1]); line = edge * (.55 + .55 * up)
-    s_ = say; fill = distance_transform_edt(s_ < .02, return_distances=False, return_indices=True); s_ = blur(s_, 2)
-    D, E = D * s_ * (1 - edge) + line * 1.15 / max(T0, .75), E * s_ * (1 - edge) + edge * .5
-    # blood near the surface, as fair skin shows it: ears, tip and wings of the nose, cheeks, lids, chin, knuckle of the chin; and never even
+    D, E = D * (1 - edge) + line * 1.15 / max(T0, .75), E * (1 - edge) + edge * .5
+    # blood near the surface, as fair skin shows it: tip and wings of the nose, cheeks, lids, chin, knuckle of the chin; and never even
     X = np.abs(x); at = lambda cx, cy, cz, rx, ry, rz: np.exp(-(((X - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2)); fair = float(step(1.9, .55, np.array(T0))); rng = np.random.default_rng(photo)
     cloud = sum(a * (lambda n: (n - n.mean()) / n.std())(blur(rng.standard_normal((SIZE, SIZE)), s)) for a, s in ((.55, 26), (.35, 11), (.22, 5)))
-    flush = .62 * at(0, .45, 12.9, 1.25, 1.0, 1.7) + .58 * at(1.75, -.35, 10.9, .75, .85, 1.3) + .52 * at(4.6, .9, 8.4, 2.1, 1.7, 2.6) + .40 * at(3.1, 4.75, 9.4, 1.9, .55, 1.4) + .30 * at(3.2, 2.35, 9.3, 1.6, .50, 1.4) + .26 * at(0, -7.0, 10.6, 1.7, 1.1, 1.8) + .50 * step(7.1, 8.0, X) * step(5.6, 4.6, y) * step(-4.2, -2.6, y) * step(3.0, 1.4, z)
+    flush = .62 * at(0, .45, 12.9, 1.25, 1.0, 1.7) + .58 * at(1.75, -.35, 10.9, .75, .85, 1.3) + .52 * at(4.6, .9, 8.4, 2.1, 1.7, 2.6) + .40 * at(3.1, 4.75, 9.4, 1.9, .55, 1.4) + .30 * at(3.2, 2.35, 9.3, 1.6, .50, 1.4) + .26 * at(0, -7.0, 10.6, 1.7, 1.1, 1.8)
     E = E + here * (.30 + .70 * fair) * (1 - edge) * (1 - .8 * lip) * (flush * (1 + .22 * cloud) + .11 * cloud); D = D + here * fair * (1 - edge) * .035 * cloud
-    out = np.dstack([.5 + D / (2 * RANGE), .5 + E / (2 * RANGE), hair]); cv2.imwrite(os.path.join(paths.PEOPLE, "faces", name + "_skin.jpg"), np.round(np.clip(out, 0, 1) * 255).astype("u1")[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]); del fill, from_mark, lm
+    # an ear has one colour from rim to bowl, a little redder than the cheek; the shared skin has a red rim, a pale bowl and a red stain on the skull above
+    v_, u_ = 1 - (np.arange(SIZE)[:, None] + .5) / SIZE, (np.arange(SIZE)[None] + .5) / SIZE; ear = step(.095, .075, .4 - np.abs(u_ - .4)) * step(.545, .565, v_) * step(.775, .755, v_) * here; near = here * step(5.6, 6.8, X) * step(-4.6, -3.4, y) * step(8.6, 7.0, y) * step(4.5, 2.5, z); L = blood_s / B0 + E; lb = even(L, here * (lip < .05), 5); E = E - (lb - cb * (1.0 + .16 * fair)) * .9 * blur(ear, 1.5) - np.maximum(lb - cb, 0) * .9 * near * (1 - blur(ear, 1.5))
+    out = np.dstack([.5 + D / (2 * RANGE), .5 + E / (2 * RANGE), hair]); cv2.imwrite(os.path.join(paths.PEOPLE, "faces", name + "_skin.jpg"), np.round(np.clip(out, 0, 1) * 255).astype("u1")[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]); del from_mark, lm
     return "%s photo %d tone %.2f brow %.2f says %.2f" % (name, photo, T0, strong, say.mean())
 
 

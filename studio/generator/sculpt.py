@@ -26,8 +26,9 @@ def sculpt(p, **k):
     corner = near((6.0, -4.2, 3.4), (2.2, 2.4, 3.4)); d[:, 0] += corner * .20 * g("jaw_square"); d[:, 1] -= corner * .22 * g("jaw_square")
     # the edge of the jaw: from the lobe to the chin the skin turns in under the bone
     way = np.array([[7.1, -.6, .6], [6.75, -3.0, 1.9], [6.0, -5.0, 4.0], [4.3, -6.9, 7.2], [2.3, -8.0, 9.4], [0, -8.35, 10.0]]); way = np.stack([np.interp(np.linspace(0, 5, 60), np.arange(6), way[:, e]) for e in range(3)], 1)
-    i = ((q[:, None] - way[None]) ** 2).sum(-1).argmin(1); off = q - way[i]; far = np.linalg.norm(off, axis=1); beneath = -off[:, 1] + .35 * np.maximum(-off[:, 2], 0); part = i / 59; soft = step(0, .12, part) * step(1.0, .86, part) * .85 + .15
-    hollow = step(.1, 1.3, beneath) * step(4.2, 1.6, far) * soft; edge = np.exp(-(far / .75) ** 2) * soft; d[:, 0] -= hollow * .62 * g("jaw_line") * step(.6, 2.5, x); d[:, 1] += hollow * .42 * g("jaw_line"); d[:, 0] += edge * .10 * g("jaw_line"); d[:, 1] -= edge * .06 * g("jaw_line")
+    r2 = ((q[:, None] - way[None]) ** 2).sum(-1); far = np.sqrt(r2.min(1)); u = np.exp(-(r2 - r2.min(1, keepdims=True)) / .5); u /= u.sum(1, keepdims=True); off = q - u @ way; part = u @ np.linspace(0, 1, 60)  # the nearest stretch of the edge, not its nearest point: that made steps
+    beneath = -off[:, 1] + .35 * np.maximum(-off[:, 2], 0); soft = step(0, .12, part) * step(1.0, .86, part) * .85 + .15
+    hollow = step(-.5, 1.9, beneath) * step(4.6, 1.4, far) * soft; edge = np.exp(-(far / 1.3) ** 2) * soft; d[:, 0] -= hollow * .58 * g("jaw_line") * step(.6, 3.0, x); d[:, 1] += hollow * .42 * g("jaw_line"); d[:, 0] += edge * .10 * g("jaw_line"); d[:, 1] -= edge * .06 * g("jaw_line")
     chin = near((0, -6.8, 10.8), (2.1, 1.7, 2.6)); d[:, 2] += chin * .7 * g("chin_out"); d[:, 0] -= x * near((0, -6.8, 9.6), (3.8, 1.9, 4)) * .20 * g("chin_point"); d[:, 1] -= chin * .35 * g("chin_point")
     full = near((4.5, -.7, 8.4), (2.8, 2.9, 3.2)); d[:, 0] += full * .40 * (g("cheek_full") - .75 * g("cheek_hollow")); d[:, 2] += full * .42 * (g("cheek_full") - .75 * g("cheek_hollow"))
     bone = near((5.7, 1.3, 7.6), (1.9, 1.5, 2.6)); d[:, 0] += bone * .32 * g("cheek_bone"); d[:, 2] += bone * .30 * g("cheek_bone")

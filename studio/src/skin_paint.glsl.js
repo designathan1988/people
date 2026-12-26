@@ -58,14 +58,14 @@ oA=vec4(mel*.5,blood/3.,clamp(rough,.12,.95),1);oH=vec4(h,mmx,mmy,cavity);
 vec3 vs=worley(P*3.7);float reg=max(cheek,max(nose,.55*brow))+.10+.25*isBody*smoothstep(-14.,-20.,P.y);vec3 vt=worley(P*6.9+17.);float fj=.07*fbm(P*30.,2),fr=max(smoothstep(.36,.16,vs.x+fj)*(1.-.75*vs.z),smoothstep(.38,.14,vt.x+fj)*(1.-.8*vt.z)*.9)*clamp(reg*1.5,0.,1.);
 float ne=.35*sin(P.x*2.3+1.1*sin(P.y*1.9))+.30*sin(P.z*3.1+P.y*2.2+1.7)+.20*sin(P.x*6.1-P.y*5.3+P.z*4.7);
 // where a beard grows: the same fields as in generator/build_beard.py
-float bl=-2.7+5.7*exp(-max(P.z-2.3,0.)/2.5),bc=smoothstep(bl+.9,bl-1.,P.y+.30*ne);bc*=.45+.55*smoothstep(bl,bl-2.4,P.y+.3*ne);float be=1.35+.95*smoothstep(-3.6,-1.2,P.y);bc*=smoothstep(be-.3,be+1.,P.z+.25*ne);float bt=-9.1+3.2*smoothstep(5.2,1.4,P.z);bc*=smoothstep(bt-.9,bt+1.1,P.y+.20*ne);
-bc*=1.-.8*exp(-pow((A.x-1.75)/.62,2.)-pow((P.y+4.75)/.5,2.))*smoothstep(8.,10.,P.z);float bo=2.35+(-1.-P.y)*.42,bm=smoothstep(-.95,-1.35,P.y+.12*ne+.18*smoothstep(1.2,.2,A.x))*smoothstep(bo+.35,bo-.45,A.x+.12*ne)*smoothstep(-3.9,-3.2,P.y)*smoothstep(8.6,9.6,P.z);
+float bl=-2.7+5.7*exp(-max(P.z-2.3,0.)/2.5),bc=smoothstep(bl+.9,bl-1.,P.y+.30*ne);bc*=.45+.55*smoothstep(bl,bl-2.4,P.y+.3*ne);float be=1.35+.95*smoothstep(-3.6,-1.2,P.y);bc*=smoothstep(be-.3,be+1.,P.z+.25*ne);bc=max(bc,.72*smoothstep(1.,1.8,P.z)*smoothstep(4.1,2.8,P.z+.3*ne)*smoothstep(4.,2.4,P.y+.3*ne)*smoothstep(-2.6,-.8,P.y));float bt=-9.7+3.3*smoothstep(5.4,1.4,P.z);bc*=smoothstep(bt-1.3,bt+1.6,P.y+.25*ne);
+bc*=1.-.8*exp(-pow((A.x-1.75)/.62,2.)-pow((P.y+4.75)/.5,2.))*smoothstep(8.,10.,P.z);float bo=1.45+1.75*pow(clamp((-1.2-P.y)/2.2,0.,1.),.8),bm=smoothstep(-1.05,-1.45,P.y+.10*ne)*smoothstep(bo+.30,bo-.45,A.x+.15*ne)*smoothstep(-3.9,-3.2,P.y)*smoothstep(8.6,9.6,P.z);
 float jaw=clamp(max(bc,bm)*(1.-lip)*f*isFace,0.,1.);vec3 vb=worley(P*10.*1.05+53.);float stub=smoothstep(.20,.08,vb.x)*step(.22,vb.z);
-// the same line as line_height() and inside() in generator/build_hair.py
+// the same line as line_height() in generator/build_hair.py and line() in generator/groom.py; told so that skinColour's step gives back what is meant here
 float axc=A.x,turned=degrees(atan(axc,max(P.z,.01))),back=smoothstep(-1.5,-4.5,P.z),low=1.9-4.3*back-.4*smoothstep(4.,0.,axc)*back,un=P.x*1.3+P.z*.9-P.y*.7;
-float hy=hairline(turned),hs=(hairline(turned+1.)-hairline(turned-1.))/.30,hd=(P.y-hy)/sqrt(1.+hs*hs)+.16*sin(un*1.9)+.12*sin(un*5.1+1.)+.08*sin(un*13.7+2.*sin(un*3.));
-float scalp=P.z>0.?smoothstep(-.1,1.1,hd+.25*fbm(P*3.,3)):smoothstep(low-.7,low+.9,P.y+.35*fbm(P*3.,3));scalp*=(1.-ear)*f;vec3 vr=worley(P*10.*1.3+91.);
-oB=vec4(uBody==1?nail:lip,fr,jaw*(.32+.68*stub),scalp*(.74+.26*smoothstep(.30,.10,vr.x)));}`;
+float hy=hairline(turned),hs=(hairline(turned+1.)-hairline(turned-1.))/.30,hd=(P.y-hy)/sqrt(1.+hs*hs)+.16*sin(un*.83+1.1)*sin(un*.31+4.)+.10*sin(un*2.7+3.*sin(un*.71));
+float scalp=P.z>0.?smoothstep(-.05,1.8,hd+.25*fbm(P*3.,3)):smoothstep(low-.4,low+2.3,P.y+.35*fbm(P*3.,3));/* hairs stand singly at the line, close together a good centimetre behind it */scalp*=(1.-ear*smoothstep(4.8,3.9,P.y))*f*smoothstep(.75,1.15,length((vec2(abs(U.x-.4)-.341,U.y-.690))/vec2(.023,.038)));/* no hair in the bowl of the ear */vec3 vr=worley(P*10.*1.3+91.);
+oB=vec4(uBody==1?nail:lip,fr,jaw*(.32+.68*stub),scalp>.98?1.:scalp<.004?0.:.06+.54*(.5-sin(asin(1.-2.*scalp*mix(.55+.45*smoothstep(.34,.12,vr.x),1.,scalp))/3.)));}`;
 // Heights become normals; colours run on past the edge of each island.
 export const BAKE_F = HEAD + `in vec2 u;layout(location=0) out vec4 oA;layout(location=1) out vec4 oN;layout(location=2) out vec4 oB;uniform sampler2D tH,tA,tB;uniform ivec2 uSize;
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),z=p,m=uSize-1;if(texelFetch(tA,p,0).a<.5){float hit=0.;for(int r=1;r<26&&hit<.5;r+=(r<8?1:3))for(int k=0;k<16;k++){float a=float(k)*.3927;ivec2 q=clamp(p+ivec2(round(vec2(cos(a),sin(a))*float(r))),ivec2(0),m);if(texelFetch(tA,q,0).a>.5){z=q;hit=1.;break;}}}

@@ -64,8 +64,8 @@ def closed(move, spare=.004):
     p = ict.load()["p"].astype(float) + move
     if opening(p).max() <= STEP:
         return move
-    lo, hi = 0., .12
-    for _ in range(10):
+    lo, hi = 0., .60
+    for _ in range(12):
         mid = (lo + hi) / 2
         lo, hi = (lo, mid) if opening(p + mid * _close()).max() <= STEP else (mid, hi)
     return move + (hi + spare) * _close()

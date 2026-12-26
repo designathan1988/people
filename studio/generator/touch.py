@@ -130,8 +130,13 @@ def freed(R, pelvis, ref, rounds=14, keep_hands=False, margin=.004, lift=False):
             break
         R = R0.copy()
         for c in "lr":
-            hand = R0[:, [I["hand_" + c]] + [I[f"{f}_0{k}_{c}"] for f in r.FINGERS for k in (1, 2, 3)]]; R = r.two_bones(R, J, pelvis, I["upperarm_" + c], I["forearm_" + c], I["hand_" + c], P0[:, I["hand_" + c]] + W[c], P0[:, I["forearm_" + c]] + E[c] + .25 * W[c]); R[:, [I["hand_" + c]] + [I[f"{f}_0{k}_{c}"] for f in r.FINGERS for k in (1, 2, 3)]] = hand
+            hand = R0[:, [I["hand_" + c]] + [I[f"{f}_0{k}_{c}"] for f in r.FINGERS for k in (1, 2, 3)]]; R = r.two_bones(R, J, pelvis, I["upperarm_" + c], I["forearm_" + c], I["hand_" + c], keep_bend(P0[:, I["upperarm_" + c]], P0[:, I["hand_" + c]], P0[:, I["hand_" + c]] + W[c]), P0[:, I["forearm_" + c]] + E[c] + .25 * W[c]); R[:, [I["hand_" + c]] + [I[f"{f}_0{k}_{c}"] for f in r.FINGERS for k in (1, 2, 3)]] = hand
     return R
+
+
+def keep_bend(shoulder, hand, want):
+    """A hand that gives way swings round the shoulder: it never goes farther from it than it was, or the elbow would lock straight."""
+    v = want - shoulder; far = np.linalg.norm(v, axis=1, keepdims=True); was = np.linalg.norm(hand - shoulder, axis=1, keepdims=True); return shoulder + v * np.minimum(1, was / far)
 
 
 def widen(x, sigma):
@@ -159,7 +164,5 @@ def library(who):
 
 if __name__ == "__main__":
     import sys
-    for who, refs in (("man", (8, 14)), ("woman", (0, 6))):
-        L, rest = library(who)
-        for ref in refs:
-            J = r.joints(ref); k = J[I["pelvis"]][1] / rest[1]; print("==", who, "on body", ref); report({n: (R, J[I["pelvis"]] + (p - rest) * k) for n, (R, p) in L.items() if len(sys.argv) < 2 or n in sys.argv[1:]}, ref)
+    for who, ref in (("man", 8), ("woman", 0), ("boy", 14), ("girl", 6)):
+        L, rest = library(who); print("==", who); report({n: v for n, v in L.items() if len(sys.argv) < 2 or n in sys.argv[1:]}, ref)

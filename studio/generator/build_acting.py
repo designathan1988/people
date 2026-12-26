@@ -1,18 +1,21 @@
 """The acted movements: talk, listen, argue, angry, laugh, nervous as whole performances (body, fingers, head, gaze, blinks and face of one actor at the same moments),
 and quieter stretches of real faces for all the other movements. Everything comes from BEAT, as it was recorded; see performance.py.
 
-python3 build_acting.py -> <cache>/acted/<man|woman>_<clip>.npz (build_motion.py puts them into the movement library) and people/library/acting.people"""
+python3 build_acting.py [faces] -> <cache>/acted/<man|woman|boy|girl>_<clip>.npz (build_motion.py puts them into the movement library) and people/library/acting.people. Then calm.py, build_levels.py body."""
 import json
 import os
 import sys
 
 import numpy as np
 
+import build_motion as bm
+import calm
 import core
+import footing
+import hands
 import pack
 import paths
 import performance as p
-import posture
 import retarget as r
 import touch
 from acting import slerp
@@ -29,7 +32,8 @@ WHOLE = dict(
 )
 # faces alone; they run by themselves, every person at a moment of their own
 FACES = dict(calm_man=("4_lawrence_0_81_81", 1095, 1515), calm_woman=("7_sophie_1_1_1", 17160, 17580), warm=("6_carla_1_2_2", 12240, 12660), joy=("20_li_0_65_65", 150, 570), tense=("15_carlos_0_111_111", 945, 1365),
-             sad=("26_reamey_0_81_81", 880, 1240), surprise=("21_ayana_0_95_95", 250, 520), disgust=("21_ayana_0_111_111", 210, 470))
+             sad=("18_daiki_0_81_81", 1546, 1936), surprise=("21_ayana_0_95_95", 250, 520), disgust=("13_lu_0_111_111", 1320, 1710))
+STILL = [v[0] for v in WHOLE["listen"]]
 WARM = "look phone photo headphones walkCool walkStroll wave bag".split(); JOY = "cheer dance".split(); TENSE = "walkInjured runInjured".split()
 
 
@@ -51,16 +55,36 @@ def face(take, a, b, silent=False):
     k = np.linspace(0, 1, MELT + 1)[1:]; k = (k * k * (3 - 2 * k))[:, None]; o = w[a:b].copy(); o[-MELT:] = o[-MELT:] * (1 - k) + w[a - MELT:a] * k; return o
 
 
-def body(take, a, b, sex):
-    """The same frames of the body, its end melted into its beginning, its feet on the ground and its arms out of the clothes of grown-ups and children."""
-    ref, small = (8, 14) if sex == "m" else (0, 6); J = r.joints(ref); R, hip = p.whole(take); R, hip = R[a - MELT:b].copy(), hip[a - MELT:b].copy(); hip[:, [0, 2]] -= hip[:, [0, 2]].mean(0); hip[:, 1] *= J[r.I["pelvis"]][1] / r.joints(8)[r.I["pelvis"]][1]; R, hip = r.grounded(R, J, hip, RATE)
+def meant(name, w):
+    """What a face says must be read by who sees it. The phone takes lips drawn tight by anger or grief for a smile, and brows on these heads go half as far as on the actor's: here each feeling gets its own muscles back."""
+    w = w.copy(); AT = {n: i for i, n in enumerate(p.N)}; kind = name.split("_")[0]; both = lambda n: [AT[n + "Left"], AT[n + "Right"]]
+    if kind in ("angry", "argue", "tense", "disgust", "sad"):
+        lips = w[:, both("mouthSmile")]; w[:, both("mouthSmile")] = lips * .08; w[:, both("cheekSquint")] *= .4
+        if kind != "sad":
+            w[:, both("mouthStretch")] += lips * .30; w[:, both("browDown")] *= dict(angry=2.3, argue=1.9, tense=1.5, disgust=1.6)[kind]; w[:, AT["browInnerUp"]] *= .25; w[:, both("browOuterUp")] *= .4; w[:, both("mouthUpperUp")] *= .75
+    if kind in ("angry", "argue"):
+        w[:, both("eyeSquint")] += .22; w[:, both("mouthFrown")] += .25; w[:, both("mouthPress")] += .20 * np.clip(1 - 4 * w[:, AT["jawOpen"]], 0, 1)[:, None]; w[:, both("noseSneer")] += .10
+    if kind == "disgust":
+        w[:, both("noseSneer")] = w[:, both("noseSneer")] * 1.5 + .40; w[:, both("mouthUpperUp")] *= .4; w[:, both("mouthFrown")] += .45; w[:, both("eyeSquint")] += .20; w[:, both("browDown")] += .35; w[:, AT["mouthShrugLower"]] += .25
+    if kind == "sad":
+        w[:, AT["browInnerUp"]] = w[:, AT["browInnerUp"]] * 1.2 + .45; w[:, both("browOuterUp")] *= .2; w[:, both("browDown")] += .18; w[:, both("mouthFrown")] += .55; w[:, AT["mouthShrugLower"]] += .22; w[:, both("eyeWide")] = 0; w[:, both("eyeSquint")] += .15; w[:, both("eyeLookDown")] += .16; w[:, both("eyeLookUp")] = 0; w[:, AT["jawOpen"]] *= .5
+    if kind == "listen":  # who listens is friendly with the lips together
+        w[:, both("mouthSmile")] *= .6; w[:, both("mouthUpperUp") + both("mouthLowerDown") + [AT["jawOpen"], AT["mouthClose"], AT["mouthShrugUpper"]]] *= .3
+    # the upper lip rises to where the teeth begin, not over the gum: millimetres each move lifts it, and the room there is left by a smile
+    lift = 3.5 * w[:, both("mouthUpperUp")].sum(1) + 3.2 * w[:, both("noseSneer")].sum(1) + 4.7 * w[:, AT["mouthShrugUpper"]]; room = np.maximum(4.8 - 1.5 * w[:, both("mouthSmile")].sum(1), 1.4); w[:, both("mouthUpperUp") + both("noseSneer") + [AT["mouthShrugUpper"]]] *= (room * np.tanh(lift / room) / np.maximum(lift, 1e-3))[:, None]
+    return w
+
+
+def body(take, a, b, who):
+    """The same frames of the body on man, woman, boy or girl: its end melted into its beginning, its feet carrying, its arms out of the clothes. The actors' legs were recorded leaning: the hips come back over the feet."""
+    ref = bm.BODY[who]; J = r.joints(ref); size = J[r.I["pelvis"]][1]; R, hip = p.whole(take); R, hip = R[a - MELT:b].copy(), hip[a - MELT:b].copy(); hip[:, [0, 2]] -= hip[:, [0, 2]].mean(0); hip = hip * [size, 1, size] / [.95, 1, .95]; hip[:, 1] *= size / r.joints(8)[r.I["pelvis"]][1]
     k = np.linspace(0, 1, MELT + 1)[1:]; k = k * k * (3 - 2 * k); L = lambda M: r.to_mat(r.locals_(M)); R2, h2 = R[MELT:].copy(), hip[MELT:].copy(); R2[-MELT:] = r.globals_(r.to_quat(slerp(L(R2[-MELT:]), L(R[:MELT]), k[:, None, None]))); h2[-MELT:] = h2[-MELT:] * (1 - k[:, None]) + hip[:MELT] * k[:, None]
-    scale = r.joints(small)[r.I["pelvis"]] - J[r.I["pelvis"]]; s = r.joints(small)[r.I["pelvis"]][1] / J[r.I["pelvis"]][1]
-    for _ in range(2):  # the same turns move both sizes
-        R2 = touch.freed(R2, h2, ref); R2 = touch.freed(R2, J[r.I["pelvis"]] + scale + (h2 - J[r.I["pelvis"]]) * s, small)
-    for who, h in ((ref, h2), (small, J[r.I["pelvis"]] + scale + (h2 - J[r.I["pelvis"]]) * s)):
-        d = touch.measure(R2, h, who); print("   on body %2d" % who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"})
-    q = r.locals_(R2); return np.concatenate([q, q[:1] * np.where((q[:1] * q[-1:]).sum(-1, keepdims=True) < 0, -1, 1)]), np.concatenate([h2, h2[:1]])
+    q, h2 = r.locals_(R2), h2; q, h2 = np.concatenate([q, q[:1] * np.where((q[:1] * q[-1:]).sum(-1, keepdims=True) < 0, -1, 1)]), np.concatenate([h2, h2[:1]]); q = calm.even(q, RATE)
+    if take in STILL:
+        q, h2 = calm.quiet(q, h2, 1 / RATE, True)
+    R2, h2 = footing.planted(r.globals_(q), h2, ref, 1 / RATE, True, flat=True, apart=dict(man=.26, woman=.20, boy=.21, girl=.175)[who], turnout=14.0, over=J[r.I["pelvis"]][2] - J[r.I["foot_l"]][2] - .018 * size, gap=.07)
+    R2 = r.globals_(bm.square(r.locals_(R2), h2, who)); R2 = hands.able(touch.freed(hands.able(R2, J), h2, ref), J); d = touch.measure(R2, h2, ref); print("  ", who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"}, flush=True)
+    q = r.locals_(R2); q[-1] = q[0] * np.where((q[-1] * q[0]).sum(-1, keepdims=True) < 0, -1, 1); h2[-1] = h2[0]; return q, h2
 
 
 def folding(w):
@@ -82,12 +106,13 @@ if __name__ == "__main__":
         W.append(w); tracks.append(dict(name=name, start=at, frames=len(w))); at += len(w)
     for clip, two in WHOLE.items():
         for who, cut in zip(("man", "woman"), two):
-            add(clip + "_" + who, face(*cut)); print(clip, who, cut, "%.1f s" % ((cut[2] - cut[1]) / RATE), flush=True)
+            add(clip + "_" + who, meant(clip, face(*cut))); print(clip, who, cut, "%.1f s" % ((cut[2] - cut[1]) / RATE), flush=True)
             if "faces" not in sys.argv:
-                q, hip = body(*cut, who[0] if who == "man" else "f"); np.savez_compressed(os.path.join(out, who + "_" + clip + ".npz"), q=q.astype("f4"), hip=hip.astype("f4"), rate=RATE, loops=True)
+                for one in (who, dict(man="boy", woman="girl")[who]):
+                    q, hip = body(*cut, one); np.savez_compressed(os.path.join(out, one + "_" + clip + ".npz"), q=q.astype("f4"), hip=hip.astype("f4"), rate=RATE, loops=True)
         clips[clip] = dict(man=clip + "_man", woman=clip + "_woman", own=False)
     for name, cut in FACES.items():
-        add(name, face(*cut, silent=name.startswith(("calm", "warm", "tense"))))
+        add(name, meant(name, face(*cut, silent=name.startswith(("calm", "warm", "tense")))))
     W = np.concatenate(W); q, b, off = squeezed(W, MODES); qs, bs = np.abs(q).max() / 32700, np.abs(b).max() / 32700; print("frames", len(W), "modes", MODES, "largest error of 95 frames in 100: %.2f mm" % off)
     for c in json.load(open(os.path.join(paths.KIT, "reference", "clips.json"))):
         n = c["name"]; t = "warm" if n in WARM else "joy" if n in JOY else "tense" if n in TENSE else None; clips.setdefault(n, dict(man=t or "calm_man", woman=t or "calm_woman", own=True))

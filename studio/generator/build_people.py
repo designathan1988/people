@@ -1,5 +1,6 @@
 """Writes the ready bodies: close, near, medium and far .glb, the crowd's picture, and people.json.
 Usage: python3 build_people.py [body ...]   (then people.json for all)"""
+import hashlib
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import sys
 import cv2
 import numpy as np
 
+import build_hair_far
 import compose
 import paths
 import raster
@@ -31,7 +33,7 @@ def picture(name, size):
 
 def brow(a):
     """The hairs of the brows, linear: the same numbers as in renderer.js and person_appearance.gd."""
-    own = linear(a["brows"].get("color") or a["hair"]["color"]); own = own * (.60 if own[0] > .01 else .75); return mix(own, np.array([.318, .299, .270]), min(1, a["hair"]["grey"] * .8))
+    own = linear(a["brows"].get("color") or a["hair"]["color"]); own = own * (.60 if own[0] > .01 else .75); return mix(own, np.array([.345, .300, .255]), min(1, a["hair"]["grey"] * .8))
 
 
 # ---- skin: the lines of PIGMENT in scene.glsl.js
@@ -45,7 +47,7 @@ def skin(a, face, size):
         mel = mel + step(1 - k["freckles"], 1.25 - k["freckles"], B[..., 1] * 1.15) * (.38 + .25 * k["melanin"])
     blood = mix(blood, k["blood"] * (.55 + A[..., 1] * 2.7) + .45, lip * .9); mel = mix(mel, k["melanin"] * (.62 + A[..., 0] * .62) + .17, lip)
     if face:
-        own = picture("faces/%s_skin.jpg" % a["face"]["base"], size); own_brow = own[..., 2]; mel = mel + k["melanin"] * (own[..., 0] - .50196) * 4; blood = blood + k["blood"] * (own[..., 1] - .50196) * 4
+        own = picture("faces/%s_skin.jpg" % a["face"]["base"], size); mel = mel + k["melanin"] * (own[..., 0] - .50196) * 4; blood = blood + k["blood"] * (own[..., 1] - .50196) * 4
     if not face:
         mel = mix(mel, .10 + k["melanin"] * .22, B[..., 0])
     b = np.maximum(blood, 0) / (1 + .45 * np.maximum(mel - .4, 0)); c = np.array([.875, .774, .672]) * np.exp(-np.maximum(mel, 0)[..., None] * [.56, .82, 1.06] - b[..., None] * [.045, .42, .34])
@@ -55,12 +57,12 @@ def skin(a, face, size):
         c = mix(c, linear(m["lip_color"]) * (.55 + .5 * R[..., 2:3]), lip * m["lips"] * .88); hair = linear(a["hair"]["color"])
         c = mix(c, mix(c * [.80, .82, .86], hair * .8, .35 + .5 * step(.5, .9, B[..., 2])), np.clip(B[..., 2] * a["beard"]["shadow"], 0, 1) * .75)
         if size < 512 and a["beard"]["style"] != "none":  # far away the beard is part of the picture
-            kind = a["beard"]["style"]; where = np.clip(B[..., 2] * 3.1, 0, 1); g_ = min(1, a["hair"]["grey"] * 1.3); own = linear(a["beard"].get("color") or a["hair"]["color"]) * .9 * (1 - g_) + np.array([.33, .322, .308]) * g_
-            where = where * (step(.150, .110, s0) if kind in ("moustache", "goatee") else 1) * (step(.455, .485, s1) if kind == "moustache" else 1); c = mix(c, own, where * (.86 if kind in ("full", "long") else .74))
+            where = cv2.resize(read("library/hair_far")[1]["beard_" + a["beard"]["style"]].astype("f4") / 255, (W, H)); g_ = min(1, a["hair"]["grey"] * 1.3); own = linear(a["beard"].get("color") or a["hair"]["color"]) * .9 * (1 - g_) + np.array([.33, .322, .308]) * g_
+            c = mix(c, own, where)
         cap = 0 if a["hair"]["style"] == "none" else 1; grey = a["hair"]["grey"]; hc = hair * (1 - grey) + np.array([.33, .322, .308]) * grey
         c = mix(c, mix(c * .45, hc * .75 + c * .06, .80 if size >= 512 else .9), np.clip(B[..., 3] * 2.7, 0, 1) * cap if size < 512 else step(.06, .60, B[..., 3]) * cap)
         if size < 512:  # far away the brows are part of the picture
-            c = mix(c, brow(a), own_brow * (.25 + .3 * a["brows"]["density"]))
+            c = mix(c, brow(a), cv2.resize(read("library/hair_far")[1]["brow_" + a["face"]["base"]].astype("f4") / 255, (W, H)) * (.45 + .45 * a["brows"]["density"])); c = mix(c, np.array([.018, .011, .009]), cv2.resize(read("library/hair_far")[1]["lids"].astype("f4") / 255, (W, H)) * (.62 + .30 * m["mascara"]))
     dent = step(-.05, .5, R[..., 2]); c = np.clip(c, .002, 1) * (dent if size >= 512 else np.maximum(dent, .74))[..., None]  # from afar a nostril is no black stroke
     r = np.clip(A[..., 2] - k["oil"] * .13 + .05 * (1 - k["oil"]), .2, .9); r = mix(r, r * (1 - .55 * m["gloss"]), lip) if face else mix(r, .24, B[..., 0]); r = mix(r, .80, B[..., 3] * (a["hair"]["style"] != "none")) if face else r
     n = R[..., :2] * 2 - 1; n = n * k["pores"]; nm = np.dstack([n, np.sqrt(np.maximum(1 - (n ** 2).sum(-1), .05))])
@@ -125,16 +127,11 @@ def tear(n=64):
     out = np.zeros((n, 2 * n, 4)); out[:, :n] = [.86, .80, .80, .14]; out[:, n:, :3] = [.035, .010, .008]; out[:, n:, 3] = k; return cv2.imencode(".png", np.round(out * 255).astype("u1")[..., [2, 1, 0, 3]])[1].tobytes()
 
 
-def hair_picture(a, w, h, seed=4):
-    """A lock of hair, root at the top: colour and cover."""
-    r = np.random.default_rng(seed); k = a["hair"]; al = np.zeros((h, w), "f4"); br = np.zeros((h, w), "f4"); y = np.arange(h); curl = {"curly": 1, "afro": 1, "curls": 1, "curly_top": 1}.get(k["style"], 0) + k["curl"] * .7
-    for i in range(420):
-        x0 = w * (.5 + .43 * np.clip(r.normal(0, .55), -1, 1)); end = h * (1 - .45 * abs(x0 / w - .5) * 2 * r.random() - .10 * r.random()); x = x0 + (w * .5 - x0) * .22 * (y / h) ** 2 + (w * .018 + curl * w * .05) * np.sin(y / h * (6 + 22 * curl) + r.random() * 6.3) * (y / h); b = .62 + .6 * r.random(); t = 1.6 + r.random()
-        for q in np.flatnonzero(y < end):
-            a0, a1 = int(max(0, x[q] - t / 2)), int(min(w, x[q] + t / 2 + 1)); al[q, a0:a1] = 1; br[q, a0:a1] = b
-    al[: int(h * .70)] = 1  # closed down to where the ends begin
-    # brighter than one strand: light goes from strand to strand, and white hairs catch more of it than the others
-    c = linear(k["color"]) * 1.25 + .004; tip = linear(k["tip_color"]) * 1.15 if k["tip_color"] else c * 1.35 + .003; g = step(.10, .72, np.arange(h) / h)[:, None, None]; c = c * (1 - g) + tip * g; grey = r.random((1, w, 1)) < k["grey"] * 2; c = np.where(grey, np.array([.33, .322, .308]), c) * np.where(br > 0, br, .8)[..., None]; return np.clip(c, 0, 1), cv2.GaussianBlur(al, (3, 3), 0)
+def hair_picture(a, w, h):
+    """The hair laid out round the head, from its own strands (build_hair_far.py): colour and cover."""
+    k = a["hair"]; fh, F = read("library/hair_far"); f = hair_file(k); p = cv2.resize(F[f].astype("f4") / 255, (w, h), interpolation=cv2.INTER_AREA); root = linear(k["color"]) * .8 + .001; tip = linear(k["tip_color"]) if k["tip_color"] else linear(k["color"]) * 1.35 + .003
+    down = (np.arange(h) + .5) / h * fh["cuts"][f]["deep"]; g = step(12, max(16, .85 * fh["cuts"][f]["deep"]), down)[:, None, None]; c = root * (1 - g) + tip * g; grey = k["grey"] * (.40 + .60 * step(.2, .8, k["grey"])); c = c * (1 - grey) + np.array([.33, .322, .308]) * .92 * grey
+    return np.clip(c * p[..., :1] * 2, 0, 1), p[..., 1]
 
 
 def warp(b, d, q, tie="tie", share="tie_share"):
@@ -172,19 +169,23 @@ def guides(b):
 
 
 def cards(b, level):
-    """The hair as one skin (hair_hull.py), bent onto this head."""
+    """The hair as one skin (hair_hull.py), bent onto this head; its picture lies round the head and is closed behind."""
     k = b.a["hair"]
     if k["style"] == "none":
         return None
-    d = read("hair/" + hair_file(k))[1]; P = d["hull_%d" % level].astype(float)
-    if k["length"] < .97:  # a shorter cut has a shorter fringe (people_composer.gd, _trimmed)
-        up = np.maximum(11 - P[:, 1], 0) * step(4, 7, P[:, 2]) * step(2, 4, P[:, 1]) * (1 - k["length"]); P = P + up[:, None] * [0, 1, -.22]
-    P = warp(b, d, P, "hull_tie_%d" % level, "hull_share_%d" % level); t = d["hull_index_%d" % level].astype(int); uv = d["hull_uv_%d" % level].astype(float); uv = np.stack([uv[:, 0], 1 - np.minimum(uv[:, 1] / min(1, k["length"]), .999)], 1)
-    t = t[(uv[:, 1][t] > .03).any(1)] if k["length"] < .97 else t; shut = .31 if k["style"] in ("ponytail", "bun") else .15; uv[:, 1] = np.maximum(uv[:, 1], shut)  # what is cut off is not there; the last thin ends would close to rings where the skin of hair closes
-    neck, ears = b.joints[26, 1], b.joints[11, 1] + .02; h = np.clip((P[:, 1] - neck) / (ears - neck), 0, 1); uv[:, 1] = np.maximum(uv[:, 1], shut + (.34 - shut) * h * h * (3 - 2 * h))  # tips are open below the ears only: a hole in the crown would be a dark ring
+    f = hair_file(k); d = read("hair/" + f)[1]; P = d["hull_%d" % level].astype(float); t = d["hull_index_%d" % level].astype(int); along = d["hull_uv_%d" % level][:, 1].astype(float); u, down, _ = build_hair_far.chart(P); v = down / read("library/hair_far")[0]["cuts"][f]["deep"]
+    if k["length"] < .97:  # a shorter cut has a shorter fringe (people_composer.gd, _trimmed); what is cut off is not there
+        up = np.maximum(11 - P[:, 1], 0) * step(4, 7, P[:, 2]) * step(2, 4, P[:, 1]) * (1 - k["length"]); P = P + up[:, None] * [0, 1, -.22]; t = t[along[t].min(1) < k["length"] * .97]
+    P = warp(b, d, P, "hull_tie_%d" % level, "hull_share_%d" % level); N = compose.gather(P, t, len(P))
+    over = np.flatnonzero(np.ptp(u[t], axis=1) > .5); more = {}; t = t.copy()  # faces across the back of the head get points of their own
+    for i in over:
+        for e in range(3):
+            if u[t[i, e]] < .5:
+                t[i, e] = more.setdefault(t[i, e], len(P) + len(more))
+    q = np.concatenate([np.arange(len(P)), np.fromiter(more, int, len(more))]); u = np.concatenate([u, u[q[len(P):]] + 1]); P, N, v = P[q], N[q], v[q]; uv = np.stack([np.clip(u, 0, 1), 1 - np.clip(v, 0, 1)], 1)
     if turned(k):
-        P, t = P * [-1, 1, 1], t[:, [0, 2, 1]]
-    N = compose.gather(P, t, len(P)); P = P + N * (.016 * step(b.joints[26, 1] + .01, b.joints[26, 1] - .07, P[:, 1]))[:, None]  # it lies on the clothes, not in them
+        P, N, t = P * [-1, 1, 1], N * [-1, 1, 1], t[:, [0, 2, 1]]
+    P = P + N * (.016 * step(b.joints[26, 1] + .01, b.joints[26, 1] - .07, P[:, 1]))[:, None]  # it lies on the clothes, not in them
     low = step(b.joints[26, 1] + .02, b.joints[26, 1] - .10, P[:, 1]) * .65; bones = np.zeros((len(P), 4), "u1"); bones[:, 0] = 11; bones[:, 1] = 42; W = np.stack([1 - low, low, low * 0, low * 0], 1); bones[W == 0] = 0
     return dict(P=P, N=N, uv=uv, bones=bones, shares=W, tri=t)
 
@@ -367,6 +368,15 @@ def save_level(b, level, parts, crowd):
     return g
 
 
+def made_from(a):
+    """Everything this person's files come from, and the mark of each: studio/tools/check_levels.py tells by it which files are older than what they show."""
+    need = ["library/core.people", "library/levels.people", "library/hair_far.people", "library/shapes/shape_%02d.people" % a["body"], "faces/faces.people", "faces/%s_skin.jpg" % a["face"]["base"], "hair/hair.json", "skins/eye_map.png"]
+    need += ["skins/%s_%s.%s" % (p, q, e) for p in ("face", "body") for q, e in (("young_pigment", "jpg"), ("old_pigment", "jpg"), ("young_relief", "jpg"), ("old_relief", "jpg"), ("marks", "png"))] + (["hair/%s.people" % hair_file(a["hair"])] if a["hair"]["style"] != "none" else [])
+    need += ["outfits/%s%s" % (g["name"], e) for g in a["outfit"].values() if g and g.get("name") for e in (".people", "_info.png", "_fold.png")]
+    mark = lambda raw: hashlib.sha1(raw).hexdigest()[:12]; out = {f: mark(open(os.path.join(paths.PEOPLE, f), "rb").read()) for f in need}
+    out.update({"generator/" + f: mark(open(os.path.join(paths.HERE, f), "rb").read()) for f in ("build_people.py", "compose.py")}); out["appearance"] = mark(json.dumps(a, sort_keys=True).encode()); return out
+
+
 def build(i):
     c = compose.cast()[i]; b = compose.Body(c["appearance"]); b.worn = compose.outfit(b); b.skins = {}; name = "%s_%s_%s" % (c["sex"], c["age"], c["wear"]); out = os.path.join(paths.PEOPLE, "bodies", name); os.makedirs(out, exist_ok=True)
     b.moves = []
@@ -376,7 +386,7 @@ def build(i):
     counts = {}
     for l, n in enumerate(LEVELS):
         g = save_level(b, l, parts[l], raw.tobytes()); g.save(os.path.join(out, n + ".glb")); counts[n] = dict(triangles=int(sum(len(o["tri"]) for o in parts[l])), points=int(sum(len(o["P"]) for o in parts[l])), pieces=len(parts[l]))
-    e = dict(id=name, sex=c["sex"], age=c["age"], wear=c["wear"], height_m=round(float(max(o["P"][:, 1].max() for o in parts[0])), 3), reference_body=i, counts=counts); json.dump(e, open(os.path.join(out, "body.json"), "w")); print(name, {k: v["triangles"] for k, v in counts.items()}, [round(os.path.getsize(os.path.join(out, n + ".glb")) / 1e6, 1) for n in LEVELS], flush=True)
+    e = dict(id=name, sex=c["sex"], age=c["age"], wear=c["wear"], height_m=round(float(max(o["P"][:, 1].max() for o in parts[0])), 3), reference_body=i, counts=counts, made_from=made_from(b.a)); json.dump(e, open(os.path.join(out, "body.json"), "w")); print(name, {k: v["triangles"] for k, v in counts.items()}, [round(os.path.getsize(os.path.join(out, n + ".glb")) / 1e6, 1) for n in LEVELS], flush=True)
 
 
 if __name__ == "__main__":

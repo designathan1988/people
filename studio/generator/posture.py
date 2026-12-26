@@ -11,6 +11,8 @@ while len(ORDER) < len(PARENTS):
     ORDER += [b for b in range(len(PARENTS)) if b not in ORDER and (PARENTS[b] < 0 or PARENTS[b] in ORDER)]
 # how much of a clip's lasting lean stays: hands that hold a wheel or a table must not leave it, so the trunk stays there
 SEATED = ("carDrive", "carRide", "carRearRide", "cabDrive", "cabRide", "chairSit", "motoRide", "motoStop", "bikePedal", "bikeStop", "crouchDown", "crouchIdle", "crouchUp", "sitDown", "sitIdle", "standUp", "workTable", "dance", "walkInjured", "runInjured", "walkDrunk")
+MOST = dict(workTable=20.0, walkInjured=13.0, runInjured=19.0, walkDrunk=15.0, bikeStop=6.0, motoStop=9.0)  # degrees these may lean forwards at most: some were recorded folded in two
+LEAST = dict(carDrive=-14.0, carRide=-17.0, carRearRide=-17.0, cabDrive=-10.0, cabRide=-12.0, chairSit=-9.0)  # and these back: farther, the head would have to stand far before the shoulders
 LEVEL = 6.5  # degrees the scan's head nods for its face to stand upright, read off its pictures: at zero it looks up and shows its nostrils
 QUICK = {"run": 5.0, "walkFast": 3.0, "start": 2.5}
 DOWN = ("phone", "read", "eatIdle", "workTable", "bag", "crouchDown", "crouchIdle", "crouchUp", "sitDown", "standUp", "knock", "drink", "headphones", "trolley")
@@ -53,7 +55,7 @@ def upright(name, r):
     """r: the turns of a clip (frames, 53, 4), each against its parent."""
     w = world(r); f = heading(w); side = np.cross([0, 1.0, 0], f); trunk, neck, head = leans(r)
     if name in SEATED:
-        a = 0.0
+        a = max(trunk - MOST.get(name, 90.0), 0.0) + min(trunk - LEAST.get(name, -90.0), 0.0)
     else:
         a = max(trunk - (QUICK.get(name, 1.8 if name.startswith("walk") else .3)), 0.0)
     left = trunk - a  # what remains of the trunk's lean
@@ -64,7 +66,11 @@ def upright(name, r):
         n *= .8
         if neck < -8:
             n = neck + 8  # leaning back in a seat, the neck still carries the head upright
-    h = 0.0 if down else head - LEVEL - np.clip(head - LEVEL, -2.0, 2.5)  # the gaze goes to the horizon, not to the pavement
+    if name in MOST:
+        n = max(neck - (left * .75 + 5), 0.0)
+    if name in LEAST:
+        n = min(neck - (left * .45 - 2), 0.0)
+    h = max(head - 32.0, 0.0) if name == "workTable" else 0.0 if down else head - LEVEL - np.clip(head - LEVEL, -2.0, 2.5)  # the gaze goes to the horizon, not to the pavement
     def by(deg):
         half = np.radians(deg) / 2; return np.concatenate([side * np.sin(half), np.full((len(side), 1), np.cos(half))], 1)
     out = w.copy()

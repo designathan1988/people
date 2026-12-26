@@ -598,17 +598,34 @@ def build(name, head, D):
         X = unkinked(eased(clear(D, LOW, CELL, X, .10, 14)), c.get("bend", 16 if c["m"] < 34 else 34)); stays = tamed(X, r, .0 if c["kind"] == "fall" else .05, bool(c.get("burn"))); stays &= ~flung(X) if c.get("calm") else True; X, tri, share, n = X[stays], tri[stays], share[stays], n[stays]; print(name, "left out", int((~stays).sum()))
     else:
         X, tri, share, n, yaw, cost, k = scanned(name, c, head, D, r)
-    far = {}  # from afar the hair is one skin
-    for level, faces, lock in ((2, 900, 7.0), (3, 170, 13.0)):
-        hp, ht, hu = hair_hull.hull(X, D, LOW, CELL, faces, lock, np.random.default_rng(level)); tied = bh.ties(head, bh.anchors(head), hp); far.update({"hull_%d" % level: hp.astype("f4"), "hull_index_%d" % level: ht.astype("u4"), "hull_uv_%d" % level: hu.astype("f4"), "hull_tie_%d" % level: tied["tie"], "hull_share_%d" % level: tied["tie_share"]})
-    # guides: the middle paths of bundles that run together
-    m = c["m"]; at = [0, int(m * .3), int(m * .6), m - 1]; f = np.concatenate([X[:, 0] * 1.3, X[:, at[1]] * .7, X[:, at[2]] * .6, X[:, at[3]] * .5], 1); g = G
-    some = r.choice(len(X), min(14000, len(X)), replace=False); mid, tag = kmeans2(f[some], g, iter=12, minit="points", seed=4); d, tie = cKDTree(mid).query(f, k=5)
+    stored(name, c, X, n, head, D, r, "facing %s miss %.2f scale %.3f" % (yaw, cost, k))
+
+
+def bundled(X, g, r):
+    """The middle paths of g bundles of strands that run together, and the five each strand lies nearest to, with how far."""
+    m = X.shape[1]; at = [0, int(m * .3), int(m * .6), m - 1]; f = np.concatenate([X[:, 0] * 1.3, X[:, at[1]] * .7, X[:, at[2]] * .6, X[:, at[3]] * .5], 1)
     t20 = np.linspace(0, 1, K); idx = t20 * (m - 1); i0 = np.minimum(idx.astype(int), m - 2); fr = (idx - i0)[None, :, None]; X20 = X[:, i0] * (1 - fr) + X[:, i0 + 1] * fr
+    some = r.choice(len(X), min(14000, len(X)), replace=False); mid, _ = kmeans2(f[some], g, iter=12, minit="points", seed=4); d, tie = cKDTree(mid).query(f, k=5)
     near = np.exp(-(d[:, 0] / (np.median(d[:, 0]) * 1.2)) ** 2) + 1e-4; Q = np.zeros((g, K, 3)); W = np.zeros(g); np.add.at(Q, tie[:, 0], X20 * near[:, None, None]); np.add.at(W, tie[:, 0], near)
     lost = W < 1e-3; Q = Q / np.maximum(W, 1e-9)[:, None, None]
     if lost.any():
         Q[lost] = X20[some[cKDTree(f[some]).query(mid[lost])[1]]]
+    return Q, d, tie, int(lost.sum())
+
+
+def stored(name, c, X, n, head, D, r, note="", own=None, short=0, **more):
+    """Ties strands to guides of their own and writes the cut. own: a tag a strand and how many guides each tag has ((tags, {tag: guides})), for locks that must not mix with the rest. short: up to this length a hair is told from the guide beside its root: among long ones its few millimetres would drown in the rounding."""
+    far = {}  # from afar the hair is one skin
+    for level, faces, lock in ((2, 900, 7.0), (3, 170, 13.0)):
+        hp, ht, hu = hair_hull.hull(X, D, LOW, CELL, faces, lock, np.random.default_rng(level)); tied = bh.ties(head, bh.anchors(head), hp); far.update({"hull_%d" % level: hp.astype("f4"), "hull_index_%d" % level: ht.astype("u4"), "hull_uv_%d" % level: hu.astype("f4"), "hull_tie_%d" % level: tied["tie"], "hull_share_%d" % level: tied["tie_share"]})
+    # guides: the middle paths of bundles that run together
+    m = c["m"]; g = G
+    if own is None:
+        Q, d, tie, lost = bundled(X, g, r)
+    else:
+        tag, share_ = own; Q, d, tie, lost = np.zeros((0, K, 3)), np.zeros((len(X), 5)), np.zeros((len(X), 5), int), 0; rest = g - sum(v for v in share_.values() if v)
+        for t, many in share_.items():
+            i = np.flatnonzero(tag == t); q, d_, tie_, l_ = bundled(X[i], many or rest, r); d[i], tie[i] = d_, tie_ + len(Q); Q = np.concatenate([Q, q]); lost += l_
     # a guide is smooth: curls belong to the strands
     for _ in range(6 if m > 24 else 2):
         Q[:, 1:-1] = Q[:, 1:-1] * .5 + (Q[:, :-2] + Q[:, 2:]) * .25
@@ -617,10 +634,13 @@ def build(name, head, D):
     base = (Q[tie] * w[..., None, None]).sum(1); LG = np.linalg.norm(np.diff(Q, axis=1), axis=2).sum(1); LS = np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1)
     # a strand ends where its own length says, not where the guides do
     reach = np.clip(LS / np.maximum((LG[tie] * w).sum(1), 1e-6), .05, 1) if c["clip"] is None and m < 24 else np.ones(len(X))
+    few = np.flatnonzero(LS < short)
+    if len(few):
+        tie[few] = cKDTree(Q[:, 0]).query(X[few, 0])[1][:, None]; w[few] = [1, 0, 0, 0]; base[few] = Q[tie[few, 0]]; reach[few] = 2 / 255
     h = np.linspace(0, 1, m)[None] * reach[:, None]; y = h * (K - 1); i = np.clip(y.astype(int), 0, K - 2); e = (y - i)[..., None]; row = np.arange(len(X))[:, None]
     full = np.concatenate([2 * base[:, :1] - base[:, 1:2], base, 2 * base[:, -1:] - base[:, -2:-1]], 1); a, b, cc, dd = (full[row, i + k_] for k_ in range(4)); q2, q3 = 2 * a - 5 * b + 4 * cc - dd, 3 * b - a - 3 * cc + dd
     B = .5 * (2 * b + (cc - a) * e + q2 * e * e + q3 * e ** 3)
-    off = X - B; print(name, "facing", yaw, "miss", round(cost, 2), "scale", round(k, 3), "strands", len(X), "beside", np.abs(off).max().round(1), np.percentile(np.linalg.norm(off, axis=2), [50, 95]).round(2), "length", np.percentile(LS, [5, 50, 95]).round(1), "lost", lost.sum())
+    off = X - B; print(name, note, "strands", len(X), "beside", np.abs(off).max().round(1), np.percentile(np.linalg.norm(off, axis=2), [50, 95]).round(2), "length", np.percentile(LS, [5, 50, 95]).round(1), "lost", lost)
     deep = covered(head, X)[:, m // 3:].mean(1); deep = 1 - np.exp(-deep / np.percentile(deep, 60) * .8)
     big = np.maximum(np.abs(off).max(2), .02); a8 = np.clip(np.ceil(np.log2(big / .02) * 20), 0, 255); unit8 = np.clip(np.round(off / (.02 * 2 ** (a8 / 20))[..., None] * 127) + 128, 1, 255)
     order = r.permutation(len(X)); hue = r.random(g)[tie[:, 0]]; edge = np.where(X[:, 0, 2] > 0, .20 + .80 * step(-.25, 1.15, line(X[:, 0])), np.clip(bh.growth(X[:, 0]) * 1.4, .25, 1))
@@ -635,9 +655,9 @@ def build(name, head, D):
     qq = np.stack(sets); i2 = lambda v_, s_: np.clip(np.round(v_ * s_), -32767, 32767).astype("i2")
     style = dict(name=c.get("name", name), kind=c["kind"], clump=0, wave=0, wave_step=10, curl=0, curl_step=3.2, frizz=0, points=m if m <= 20 else max(20, round(m * .7)), bends=c.get("bends", 4 if m <= 6 else min(m, 11) if c["kind"] == "short" else 19 if m <= 20 else 20 if m < 34 else 24), share=1.0, taper=0, width=c["width"], firm=c["firm"], body=1.5, spread=6, bind=0, drift=0)
     game = pack_strands(tie[order], w[order], n[order], seeds, big_seed)
-    size = pack.write(os.path.join(bh.OUT, name + ".people"), dict(**far, strands_game=game, guides=i2(qq, 500), group=np.full((len(qq), g), 2, "u1"), **bh.ties(head, bh.anchors(head), Q), guide_point=gt.astype("u4"), guide_share=gs.astype("f4"),
+    f = os.path.join(bh.OUT, name + ".people"); size = pack.write(f + ".new", dict(**far, strands_game=game, guides=i2(qq, 500), group=np.full((len(qq), g), 2, "u1"), **bh.ties(head, bh.anchors(head), Q), guide_point=gt.astype("u4"), guide_share=gs.astype("f4"),
         strand_guide=tie[order].astype("u2"), strand_share=np.round(w[order] * 65535).astype("u2"), strand_seed=np.round(seeds * 255).astype("u1"), big_seed=np.round(big_seed * 255).astype("u1"), strand_normal=np.round(n[order] * 127).astype("i1"), shape=shape),
-        step=.002, sets=names, tail_from=0, style=style, cut=name, strands=len(X), shape_points=m, **{"class": "hair"})
+        step=.002, sets=names, tail_from=0, style=style, cut=name, strands=len(X), shape_points=m, **{"class": "hair"}, **more); os.replace(f + ".new", f)
     print(name, size)
 
 

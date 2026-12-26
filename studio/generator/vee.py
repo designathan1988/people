@@ -1,4 +1,4 @@
-"""vee.py : round the point of the blouse's neck the picture of folds holds stains of a crease that the cloth itself no longer has. There it is drawn smooth, along the neckline only."""
+"""vee.py [garment ...] : round the point of the blouse's neck the picture of folds holds stains of a crease that the cloth itself no longer has. There it is drawn smooth, along the neckline only."""
 import os
 
 import cv2
@@ -30,24 +30,52 @@ def smooth(name="blouse", who=2, fit="f"):
     h.pop("arrays"); pack.write(f + ".people", a, smooth_neck=True, **h)
 
 
-def hem(name, who, fit, wide=.012, soft=.016):
-    """The same for the lower edge of a jacket: there the picture was dark and torn, as its cloth had been folded over when it was measured."""
+def hem(name, who, fit, wide=.052, soft=.022):
+    """Above every hem, cuff and end of a leg the picture of folds holds saw teeth: it was measured against cloth that still had its turned-in strip, whose points looked down, and that strip went later (unlined.py).
+    There only what runs along the edge stays - its seams -, each at its distance; the folds are in the cloth itself. The shade is evened out in the same way."""
     f = os.path.join(paths.PEOPLE, "outfits", name); h, a = pack.read(f + ".people")
-    if h.get("smooth_hem"):
+    if h.get("clean_hems"):
         return
-    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); uv = a["uv"] / 65535; T = a["index"].astype(int); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1); t = one[T]
-    e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1); _, inv, n = np.unique(e, axis=0, return_inverse=True, return_counts=True); rim = np.zeros(one.max() + 1, bool); rim[np.unique(e[n[inv.reshape(-1)] == 1])] = True; at = rim[one] & np.isin(np.arange(len(P)), T) & (P[:, 1] < b.joints[43, 1] + .05) & (np.abs(P[:, 0]) < .27)
-    # places along those edges, not their ends alone
-    k = np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2); k = k[at[k].all(1)]; k = k[np.linalg.norm(uv[k[:, 0]] - uv[k[:, 1]], axis=1) * h["metres"] < .12]; q = np.concatenate([uv[k[:, 0]] * (1 - x) + uv[k[:, 1]] * x for x in np.linspace(0, 1, 9)]); print(name, len(k), "edges along the hem")
-    for part, still in (("_fold.png", (255, 128, 128)), ("_info.png", None)):
-        I = cv2.imread(f + part, cv2.IMREAD_UNCHANGED).astype("f4"); s = I.shape[0]; y, x = np.mgrid[:s, :s]; d = cKDTree(q).query(np.stack([(x + .5) / s, 1 - (y + .5) / s], -1).reshape(-1, 2), distance_upper_bound=(wide + soft) / h["metres"])[0].reshape(s, s) * h["metres"]; w = np.clip((wide + soft - np.minimum(d, 9)) / soft, 0, 1); w = (w * w * (3 - 2 * w))[..., None]
-        if still:
-            I[..., :3] = I[..., :3] * (1 - w) + np.array(still, "f4") * w
-        else:  # shade and zone: plain cloth
-            I[..., 2:3] = I[..., 2:3] * (1 - w) + np.maximum(I[..., 2:3], 222) * w; I[..., 0:1] = np.where(w > .2, np.minimum(I[..., 0:1], 0), I[..., 0:1])
-        cv2.imwrite(f + part, np.clip(np.round(I), 0, 255).astype("u1"))
-    h.pop("arrays"); pack.write(f + ".people", a, smooth_hem=True, **h)
+    b = compose.Body(compose.cast()[who]["appearance"]); P = np.asarray(compose.garment_points(a, h, fit, b.p)); J = b.joints; uv = a["uv"] / 65535; T = a["index"].astype(int); n = len(P); _, one = np.unique(np.round(P, 5), axis=0, return_inverse=True); one = one.reshape(-1)
+    def rims(t):  # edges that only one face has
+        e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1); _, inv, k = np.unique(e, axis=0, return_inverse=True, return_counts=True); return k[inv.reshape(-1)] == 1
+    e = np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2); W = a["shares"] / a["shares"].sum(1, keepdims=True); arm = np.where(np.isin(a["bones"], [9, 10, 18, 19, 51, 52]), W, 0).sum(1); s_ = np.sign(P[:, 0]); U, Q = np.where(s_[:, None] > 0, J[51], J[52]), np.where(s_[:, None] > 0, J[9], J[10]); along = ((P - U) * (Q - U)).sum(1) / ((Q - U) ** 2).sum(1); used = np.unique(T); on_arm = arm > .6
+    far = max([along[used][on_arm[used] & (s_[used] == s)].max() if (on_arm[used] & (s_[used] == s)).any() else 9 for s in (1, -1)]); low = P[used][:, 1].min(); open_ = rims(one[T]); free = np.zeros(n, bool); free[e[open_]] = True; free = free[used[np.unique(one[used], return_index=True)[1]]] if False else np.isin(one, one[np.flatnonzero(free)])
+    neck = (P[:, 1] > J[26, 1] - .16) & (np.abs(P[:, 0]) < .16); sleeve_end = on_arm & (along > far - .10); hanging = ~on_arm & ~neck & (P[:, 1] < (J[43, 1] + .10 if h["slot"] != "bottom" else J[43, 1] - .10)); near = cKDTree(P[free & (sleeve_end | hanging)]) if (free & (sleeve_end | hanging)).any() else None
+    if near is None:
+        return
+    cut = rims(T); k = e[cut]; ends = (sleeve_end | hanging)[k].all(1) & (near.query(P[k].mean(1))[0] < .013) & (np.linalg.norm(uv[k[:, 0]] - uv[k[:, 1]], axis=1) * h["metres"] < .12); way = P[k[:, 1]] - P[k[:, 0]]; way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    ends &= np.where(on_arm[k[:, 0]], np.abs((way * (Q - U)[k[:, 0]]).sum(1)) / np.linalg.norm((Q - U)[k[:, 0]], axis=1) < .6, np.abs(way[:, 1]) < (.75 if h["slot"] == "top" else .6)); k = k[ends]
+    if not len(k):
+        return
+    t_ = np.linspace(0, 1, 9)[:, None]; q = (uv[k[:, 0]][:, None] * (1 - t_[None]) + uv[k[:, 1]][:, None] * t_[None]).reshape(-1, 2); fold, info = (cv2.imread(f + p, cv2.IMREAD_UNCHANGED).astype("f4") for p in ("_fold.png", "_info.png")); size = fold.shape[0]; m = h["metres"]; yy, xx = np.mgrid[:size, :size]; px = np.stack([(xx + .5) / size, 1 - (yy + .5) / size], -1).reshape(-1, 2)
+    d, i = cKDTree(q).query(px, distance_upper_bound=(wide + soft) / m); ok = np.isfinite(d); at = np.flatnonzero(ok); d = d[ok] * m; out = px[at] - q[i[ok]]; out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9); w = np.clip((wide + soft - d) / soft, 0, 1); w = w * w * (3 - 2 * w); F = fold.reshape(-1, 3); I = info.reshape(-1, 4); v = F[at][:, [2, 1]] / 127.5 - 1; up = (v * out).sum(1); side = v[:, 0] * out[:, 1] - v[:, 1] * out[:, 0]
+    # what is common to one stretch of edge at one distance: its seam
+    lab = connected(q, k, uv, T)[i[ok]] * 1000 + np.minimum(999, (d / m * size).astype(int)); order = np.argsort(lab, kind="stable"); ls = lab[order]; cuts = np.flatnonzero(np.r_[True, ls[1:] != ls[:-1]]); mid = np.empty(len(lab)); shade = np.empty(len(lab)); r = I[at, 2]
+    for s, z in zip(cuts, np.r_[cuts[1:], len(ls)]):
+        g = order[s:z]; mid[g] = np.median(up[g]); shade[g] = np.median(r[g])
+    grid = np.full(size * size, 0.0); hold = np.zeros(size * size); hold[at] = 1; grid[at] = mid; big = cv2.GaussianBlur(grid.reshape(size, size), (0, 0), .007 / m * size) / np.maximum(cv2.GaussianBlur(hold.reshape(size, size), (0, 0), .007 / m * size), 1e-6); thin = mid - big.reshape(-1)[at]  # a seam is thin; a slope of the whole band is what the lost strip left
+    keep = thin * out.T; v = v * (1 - w[:, None]) + keep.T * w[:, None]; z = np.sqrt(np.maximum(1 - (v ** 2).sum(1), .05)); F[at] = np.stack([z, v[:, 1], v[:, 0]], 1) * 127.5 + 127.5; I[at, 2] = r * (1 - w) + np.maximum(shade, 190) * w
+    cv2.imwrite(f + "_fold.png", np.clip(np.round(fold), 0, 255).astype("u1")); cv2.imwrite(f + "_info.png", np.clip(np.round(info), 0, 255).astype("u1")); h.pop("arrays"); pack.write(f + ".people", a, clean_hems=True, **h); print(name, len(k), "edges of hems", flush=True)
+
+
+def connected(q, k, uv, T):
+    """Which flat piece each place along the edges belongs to."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    c = connected_components(coo_matrix((np.ones(3 * len(T)), (T.ravel(), np.roll(T, -1, 1).ravel())), (len(uv),) * 2), directed=False)[1]; return np.repeat(c[k[:, 0]], 9)
+
+
+WHO = dict(f=(2, "f"), m=(8, "m"))
+MEN = ("tee", "tee_wide", "hoodie", "shirt", "shirt_short", "polo", "jersey", "blazer", "jeans", "trousers", "joggers", "shorts", "shorts_sport")
 
 
 if __name__ == "__main__":
-    smooth(); hem("blazer", 11, "m"); hem("blazer_fitted", 3, "f"); hem("coat", 8, "m"); hem("denim_jacket", 8, "m")
+    import sys
+    names = sys.argv[1:] or sorted(n[:-7] for n in os.listdir(os.path.join(paths.PEOPLE, "outfits")) if n.endswith(".people"))
+    for name in names:
+        h, a = pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))
+        if name == "blouse":
+            smooth()
+        if h["slot"] in ("top", "bottom", "full"):
+            hem(name, *WHO["m" if name in MEN else "f"])

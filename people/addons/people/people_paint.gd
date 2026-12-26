@@ -2,6 +2,7 @@ class_name PeoplePaint
 extends RefCounted
 ## Paints one small picture for a whole person seen from afar: the lines of the skin, eye and cloth shaders, on the processor.
 
+const FINE: int = 4  # from this pattern on people_crowd.gdshader draws the print
 const PATTERNS: Dictionary[String, int] = {"none": 0, "stripes": 1, "pinstripe": 2, "plaid": 3, "dots": 4, "flowers": 5, "leaves": 6}
 
 var _d: PeoplePack
@@ -19,7 +20,7 @@ func _init(store: PeopleStore, appearance: PersonAppearance) -> void:
 ## Everything the person wears and is, in one picture of 256 by 256.
 func person() -> Image:
 	var out: Image = Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
-	for name: String in ["skin_face", "skin_body", "hair_cards", "eye"]:
+	for name: String in ["skin_face", "skin_body", "eye"]:
 		fill(out, name, _part(name))
 	for slot: String in PeopleComposer.SLOTS:
 		var g: Dictionary = _a.garment(slot)
@@ -42,8 +43,6 @@ func fill(out: Image, name: String, rect: Rect2i) -> void:
 			_skin(out, rect, false)
 		"eye":
 			_eye(out, rect)
-		"hair_cards":
-			_lock(out, rect)
 
 
 static func _step(a: float, b: float, x: float) -> float:
@@ -73,7 +72,11 @@ func _skin(out: Image, rect: Rect2i, face: bool) -> void:
 	var style: String = _a.text("hair.style")
 	var cap: float = 0.0 if style == "none" or style == "" else 2.7
 	var beard: String = _a.text("beard.style")
-	var beard_dense: float = 0.0 if beard == "none" or beard == "" else (0.86 if beard == "full" or beard == "long" else 0.74)
+	var far: PeoplePack = _store.pack("library/hair_far")
+	var beard_at: int = far.at("beard_" + beard) if face and far.has("beard_" + beard) else -1  # its own strands, laid on the skin (build_hair_far.py)
+	var brow_at: int = far.at("brow_" + _a.text("face.base")) if face and far.has("brow_" + _a.text("face.base")) else -1
+	var lids_at: int = far.at("lids") if face else -1
+	var lashes: float = 0.62 + 0.30 * _a.number("makeup.mascara")
 	var stubble: float = _a.number("beard.shadow")
 	var beard_colour: Color = _times(hair, 0.8, 0.8, 0.8)
 	var brow_colour: Color = _a.brow_colour()
@@ -83,7 +86,7 @@ func _skin(out: Image, rect: Rect2i, face: bool) -> void:
 	var blush: float = _a.number("makeup.blush")
 	var lids: float = _a.number("makeup.eyes")
 	var lid_colour: Color = _a.colour("makeup.eye_color")
-	var brows: float = 0.25 + 0.3 * _a.number("brows.density")  # the skin already shows a good part of them
+	var brows: float = 0.45 + 0.45 * _a.number("brows.density")
 	var fair: float = _step(1.6, 0.3, tone)
 	for y: int in rect.size.y:
 		for x: int in rect.size.x:
@@ -117,16 +120,12 @@ func _skin(out: Image, rect: Rect2i, face: bool) -> void:
 				c = c.lerp(_times(lip_colour, 0.55 + 0.5 * shade, 0.55 + 0.5 * shade, 0.55 + 0.5 * shade), lip * lips * 0.88)
 				var chin: float = raw[marks + i * 4 + 2] / 255.0
 				c = c.lerp(_times(c, 0.80, 0.82, 0.86).lerp(beard_colour, 0.35 + 0.5 * _step(0.5, 0.9, chin)), clampf(chin * stubble, 0.0, 1.0) * 0.75)
-				if beard_dense > 0.0:  # far away the beard is part of the picture
-					var here: float = clampf(chin * 3.1, 0.0, 1.0) * beard_dense
-					if beard == "moustache" or beard == "goatee":
-						here *= _step(0.150, 0.110, u)
-					if beard == "moustache":
-						here *= _step(0.455, 0.485, v)
-					c = c.lerp(beard_seen, here)
+				if beard_at >= 0:
+					c = c.lerp(beard_seen, far.bytes[beard_at + i] / 255.0)
 				var top: float = clampf(raw[marks + i * 4 + 3] / 255.0 * cap, 0.0, 1.0)
 				c = c.lerp(_times(c, 0.45, 0.45, 0.45).lerp(Color(hair_seen.r * 0.75 + c.r * 0.06, hair_seen.g * 0.75 + c.g * 0.06, hair_seen.b * 0.75 + c.b * 0.06), 0.9), top)
-				c = c.lerp(brow_colour, (clampf(_spot(u, v, 0.150, 0.797, 0.050, 0.012) * 1.2, 0.0, 0.85) if photo < 0 else raw[photo + i * 3 + 2] / 255.0) * brows)
+				c = c.lerp(brow_colour, (clampf(_spot(u, v, 0.150, 0.797, 0.050, 0.012) * 1.2, 0.0, 0.85) if brow_at < 0 else far.bytes[brow_at + i] / 255.0) * brows)
+				c = c.lerp(Color(0.018, 0.011, 0.009), far.bytes[lids_at + i] / 255.0 * lashes)
 			var hollow: float = maxf(_step(-0.05, 0.5, shade), 0.74)  # from afar a nostril is no black stroke
 			c = Color(maxf(c.r, 0.002) * hollow, maxf(c.g, 0.002) * hollow, maxf(c.b, 0.002) * hollow)
 			out.set_pixel(rect.position.x + x, rect.position.y + y, c.linear_to_srgb())
@@ -162,36 +161,6 @@ func _eye(out: Image, rect: Rect2i) -> void:
 			out.set_pixel(rect.position.x + x, rect.position.y + y, _times(c, lid, lid, lid).linear_to_srgb())
 
 
-# A lock of hair, its root at the top.
-func _lock(out: Image, rect: Rect2i) -> void:
-	var w: int = rect.size.x
-	var h: int = rect.size.y
-	# brighter than one strand: light goes from strand to strand
-	var root: Color = _times(_a.colour("hair.color"), 1.25, 1.25, 1.25) + Color(0.004, 0.004, 0.004, 0.0)
-	var tip: Color = _times(_a.colour("hair.tip_color"), 1.15, 1.15, 1.15) if _a.text("hair.tip_color") != "" else Color(root.r * 1.35 + 0.003, root.g * 1.35 + 0.003, root.b * 1.35 + 0.003)
-	var grey: float = _a.number("hair.grey")
-	var curl: float = (1.0 if ["curly", "afro", "curls", "curly_top"].has(_a.text("hair.style")) else 0.0) + _a.number("hair.curl") * 0.7
-	var dice: RandomNumberGenerator = RandomNumberGenerator.new()
-	dice.seed = 4
-	for y: int in h:
-		for x: int in w:
-			var c: Color = root.lerp(tip, _step(0.10, 0.72, float(y) / h)).lerp(Color(0.24, 0.234, 0.224), clampf(grey * 1.4, 0.0, 1.0)).linear_to_srgb()  # what lies under white hair is not black
-			out.set_pixel(rect.position.x + x, rect.position.y + y, Color(c.r, c.g, c.b, 1.0 if y < h * 0.70 else 0.0))
-	for s: int in 110:
-		var x0: float = w * (0.5 + 0.43 * clampf(dice.randfn(0.0, 0.55), -1.0, 1.0))
-		var end: float = h * (1.0 - 0.45 * absf(x0 / w - 0.5) * 2.0 * dice.randf() - 0.10 * dice.randf())
-		var turn: float = dice.randf() * TAU
-		var bright: float = 0.62 + 0.6 * dice.randf()
-		var white: bool = dice.randf() < grey * 2.0  # white hairs catch more light than the others
-		for y: int in int(end):
-			var f: float = float(y) / h
-			var x: int = int(x0 + (w * 0.5 - x0) * 0.22 * f * f + (w * 0.018 + curl * w * 0.05) * sin(f * (6.0 + 22.0 * curl) + turn) * f)
-			if x < 0 or x >= w:
-				continue
-			var c: Color = Color(0.33, 0.322, 0.308) if white else root.lerp(tip, _step(0.10, 0.72, f))
-			out.set_pixel(rect.position.x + x, rect.position.y + y, _times(c, bright, bright, bright).linear_to_srgb())
-
-
 ## A garment's colours and values, as the cloth shader takes them.
 static func tint(g: Dictionary, look: Dictionary, key: String) -> Color:
 	var base: String = look.get("colour", "#808080")
@@ -201,6 +170,10 @@ static func tint(g: Dictionary, look: Dictionary, key: String) -> Color:
 	if v == null:
 		v = look.get(key, base)
 	return Color.from_string(str(v), Color.GRAY).srgb_to_linear()
+
+
+static func ink_of(g: Dictionary, look: Dictionary) -> Color:
+	return tint(g, look, "print_colour" if g.get("print_colour") != null else "tint2")
 
 
 static func pattern_of(g: Dictionary, look: Dictionary) -> int:
@@ -216,7 +189,7 @@ func cloth(out: Image, g: Dictionary, rect: Rect2i) -> void:
 	var one: Color = tint(g, d.look, "colour")
 	var two: Color = tint(g, d.look, "tint2")
 	var three: Color = tint(g, d.look, "tint3")
-	var ink: Color = tint(g, d.look, "print_colour" if g.get("print_colour") != null else "tint2")
+	var ink: Color = ink_of(g, d.look)
 	var size: float = maxf(0.2, PeopleTailor.number(g, "print_size", 1.0))
 	var pattern: int = pattern_of(g, d.look)
 	var worn_: Variant = g.get("worn", d.look.get("worn", 0.0))
@@ -228,26 +201,26 @@ func cloth(out: Image, g: Dictionary, rect: Rect2i) -> void:
 			var shade: float = raw[i] / 255.0
 			var z: float = raw[i + 2] / 127.5
 			var c: Color = one
-			if pattern > 0:
+			if pattern > 0 and pattern < FINE:
 				c = c.lerp(ink, _printed(Vector2((x + 0.5) / rect.size.x, 1.0 - (y + 0.5) / rect.size.y) * d.metres / size, pattern) * (1.0 - _step(0.2, 0.6, z)))
 			c = c.lerp(two, _step(0.25, 0.75, z) * (1.0 - _step(1.25, 1.75, z))).lerp(three, _step(1.25, 1.75, z))
 			if worn > 0.0:
 				var k: float = clampf(worn * (_step(-0.05, 0.22, shade - 0.8) * 0.45 + 0.09), 0.0, 0.8)
 				c = c.lerp(Color(c.r * 1.7 + 0.045, c.g * 1.7 + 0.05, c.b * 1.7 + 0.055), k)
 			var s: float = (0.72 + 0.34 * _step(0.45, 0.95, shade)) * (0.75 + 0.25 * (0.55 + 0.45 * _step(0.35, 0.85, shade)))
-			c = _times(c, s, s, s).lerp(steel, _step(0.25, 0.6, raw[i + 3] / 255.0))
-			out.set_pixel(rect.position.x + x, rect.position.y + y, c.clamp().linear_to_srgb())
+			c = _times(c, s, s, s).lerp(steel, _step(0.25, 0.6, raw[i + 3] / 255.0)).clamp().linear_to_srgb()
+			if pattern >= FINE:  # how much of the print lies here, and in what shade
+				c.a = clampf(s * (1.0 - _step(0.2, 0.6, z)), 0.0, 1.0)
+			out.set_pixel(rect.position.x + x, rect.position.y + y, c)
 
 
-# From afar a small print is its own average; stripes and squares still show.
+# Stripes and squares show in a small picture; what is finer the shader draws.
 static func _printed(m: Vector2, pattern: int) -> float:
 	match pattern:
 		1:
 			return _step(-0.12, 0.12, sin(m.y * TAU / 0.030))
 		2:
-			return 0.05
+			return 0.05  # a pinstripe is its own average
 		3:
 			return clampf((_step(-0.1, 0.1, sin(m.x * TAU / 0.055)) + _step(-0.1, 0.1, sin(m.y * TAU / 0.055))) * 0.36, 0.0, 1.0)
-		4:
-			return 0.10
-	return 0.24
+	return 0.0

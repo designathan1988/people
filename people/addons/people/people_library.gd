@@ -45,6 +45,7 @@ var _motions: Dictionary[String, PeopleMotion] = {}
 var _crowd_motion: PeoplePack
 var _strands: Dictionary[String, WeakRef] = {}  # they live as long as somebody close wears them
 var _weaves: Dictionary = {}
+var _far_hair: Dictionary[String, ImageTexture] = {}  # what a cut looks like from afar; they are small and stay
 # only touched on the render thread
 var _shader_box: Array[RID] = []  # pipeline, shader
 var _field_box: Array[RID] = []
@@ -149,17 +150,26 @@ func clip_speed(a: PersonAppearance, clip: StringName) -> Vector3:
 	return Vector3(c[5], 0.0, c[4]) * size
 
 
-## Which level a person deserves at a distance, metres.
-func level_for(distance: float) -> int:
+## How much further than its limit a level is kept, and how much nearer the next one: who stands on the line does not change to and fro.
+const MARGIN: float = 0.05
+## Seconds in which one level goes over into another, point by point; 0: at once.
+var blend_seconds: float = 0.25
+
+
+## Which level a person deserves at a distance, metres. `now`: the level they are shown at.
+func level_for(distance: float, now: int = -1) -> int:
 	var levels: Dictionary = book["levels"]
 	for i: int in 3:
-		if distance <= str(levels[LEVEL_NAMES[i]]).to_float():
+		if distance <= str(levels[LEVEL_NAMES[i]]).to_float() * (1.0 if now < 0 else 1.0 + MARGIN if now <= i else 1.0 - MARGIN):
 			return i
 	return 3
 
 
 func motion_of(body: int) -> PeopleMotion:
 	var who: String = "woman" if is_woman(body) else "man"
+	if _fits[body] == "g" or _fits[body] == "b":  # children have movements worked out on their own bodies, where the library holds them
+		var own: String = "girl" if _fits[body] == "g" else "boy"
+		who = own if FileAccess.file_exists(home().path_join("library/motion_%s.people" % own)) else who
 	if not _motions.has(who):
 		_motions[who] = PeopleMotion.new(_store.pack("library/motion_" + who))
 	return _motions[who]
@@ -229,7 +239,7 @@ func _process(delta: float) -> void:
 			_working.erase(id)
 			if not m.close:
 				for i: int in 2:
-					m.crowd_meshes[i] = _crowd_mesh(m.crowd_pieces[i], true, _half_closed(m.appearance.body, m.joints), m.laps)
+					m.crowd_meshes[i] = _crowd_mesh(m.crowd_pieces[i], _half_closed(m.appearance.body, m.joints), m.laps)
 				m.crowd_pieces = [[], []]
 			m.ready = true
 			model_ready.emit(m)
@@ -336,7 +346,13 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 			m.render_priority = 3  # over the lids' shade and the eye's lights
 			var brow: Vector3 = _vec(a.brow_colour())
 			var mascara: float = a.number("makeup.mascara")
-			p.merge({"colour": brow * (0.12 if mascara > 0.3 else 0.22), "dense": 1.0, "rooted": 0.3 + 0.6 * mascara, "opaque": 0.88 + 0.12 * mascara} if surface == "lash" else {"colour": brow, "dense": a.number("brows.density")})
+			var own: Color = a.colour("brows.color", a.text("hair.color"))
+			var grey: float = minf(1.0, a.number("hair.grey") * 0.8)
+			var man: bool = not is_woman(a.body)
+			var paint: bool = mascara > 0.3
+			# lashes stay dark when the hair turns grey; a man's are fewer and lighter. The same numbers in renderer.js
+			var lash: Vector3 = _vec(own, 0.07 if paint else 0.22 if man else 0.13) + (Vector3.ZERO if paint else Vector3(0.010, 0.008, 0.007) * grey)
+			p.merge({"colour": lash, "dense": 1.0 if paint else (0.68 if man else 0.88) - 0.15 * grey, "rooted": 0.3 + 0.6 * mascara, "opaque": 0.88 + 0.12 * mascara} if surface == "lash" else {"colour": brow, "dense": a.number("brows.density")})
 		_:
 			m.shader = shader("cloth")
 			var slots: Dictionary[String, String] = {"cloth_top": "top", "cloth_bottom": "bottom", "cloth_full": "full", "shoes": "shoes", "accessory": "accessory"}
@@ -497,43 +513,22 @@ func sim_shader(rd: RenderingDevice) -> RID:
 
 
 # ---- the crowd
-## Everything a far person needs: the mesh of a level and its material. Empty until the person is composed, unless medium.glb already shows this very person.
+## Everything a far person needs: the mesh of a level and its material. Empty until the person is composed.
 func crowd_look(a: PersonAppearance, model: PersonModel, level: int) -> Array:
 	var key: String = look_key(a) + str(level)
 	if _crowd_looks.has(key):
 		return _crowd_looks[key]
-	var body: String = _ready_body(a)
-	var mesh: ArrayMesh
-	var image: Texture2D
-	var joints: PackedVector3Array
-	var radii: PackedFloat32Array = PackedFloat32Array()
-	if body != "":
-		var folder: String = home().path_join("bodies").path_join(body)
-		var scene: PackedScene = load(folder.path_join(LEVEL_NAMES[level] + ".glb"))
-		var root: Node = scene.instantiate()
-		joints = _store.shape(a.body).vectors("joints")
-		var pieces: Array = _pieces_of(root)
-		var laps: Dictionary[String, float] = {}
-		if PeopleComposer.legs_matter(a):
-			radii = PeopleComposer.leg_radii(_store, _store.shape(a.body).vectors("points"), joints)
-			var trousers: PackedVector3Array = PackedVector3Array()
-			for piece: Dictionary in pieces:
-				if piece["name"] == "cloth_bottom":
-					trousers = piece["arrays"][Mesh.ARRAY_VERTEX]
-			laps = PeopleComposer.laps_of(a, trousers, joints, radii)
-		mesh = _crowd_mesh(pieces, false, _half_closed(a.body, joints), laps)
-		root.free()
-		image = load(folder.path_join("crowd_1024.png"))
-	elif model != null and model.ready:
-		mesh = model.crowd_meshes[level - 2]
-		image = ImageTexture.create_from_image(model.atlas_of(_store, a))
-		joints = model.joints
-		radii = model.leg_radii
-	else:
+	if model == null or not model.ready:
 		return []
+	var meshes: Array = [model.crowd_meshes[0], null, model.crowd_meshes[1]] if level == 2 else [model.crowd_meshes[1], null]  # a medium person throws the shadow of a far one
+	var other: String = look_key(a) + str(5 - level)
+	if _crowd_looks.has(other):
+		meshes[1] = _crowd_looks[other][1]
+		_crowd_looks[key] = meshes
+		return meshes
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("crowd")
-	m.set_shader_parameter("picture", image)
+	m.set_shader_parameter("picture", ImageTexture.create_from_image(model.atlas_of(_store, a)))
 	var fit: String = _fits[a.body]
 	var pictures: Array = _crowd_pictures(fit)
 	m.set_shader_parameter("turns", pictures[0])
@@ -541,13 +536,47 @@ func crowd_look(a: PersonAppearance, model: PersonModel, level: int) -> Array:
 	var keep: Array = _crowd_motion.head["keep"]
 	var own: PackedVector3Array = PackedVector3Array()
 	for i: Variant in keep:
-		own.append(joints[int(str(i).to_float())])
+		own.append(model.joints[int(str(i).to_float())])
 	m.set_shader_parameter("joints", own)
-	if not radii.is_empty():
-		m.set_shader_parameter("leg_radius", radii)
-	m.set_shader_parameter("tall", joints[27].y / _crowd_motion.vectors("joints_" + fit)[12].y)
-	_crowd_looks[key] = [mesh, m] if level == 3 else [mesh, m, crowd_look(a, model, 3)[0]]  # a medium person throws the shadow of a far one
-	return _crowd_looks[key]
+	if not model.leg_radii.is_empty():
+		m.set_shader_parameter("leg_radius", model.leg_radii)
+	m.set_shader_parameter("tall", model.joints[27].y / _crowd_motion.vectors("joints_" + fit)[12].y)
+	_hair_from_afar(m, a, model)
+	for slot: String in ["bottom", "full", "top"]:  # a print is finer than the small picture
+		var g: Dictionary = a.garment(slot)
+		if not g.has("name"):
+			continue
+		var d: PeopleStore.Garment = _store.garment(str(g["name"]))
+		var kind: int = PeoplePaint.pattern_of(g, d.look)
+		if kind >= PeoplePaint.FINE:
+			var r: Rect2 = PeopleComposer.ATLAS[PeopleComposer.CLOTH[slot]]
+			m.set_shader_parameter("pattern", kind)
+			m.set_shader_parameter("print_more", _vec(PeoplePaint.ink_of(g, d.look)) - _vec(PeoplePaint.tint(g, d.look, "colour")))
+			m.set_shader_parameter("print_box", Vector4(r.position.x + 6.0, r.position.y + 6.0, r.size.x - 12.0, r.size.y - 12.0) / 1024.0)
+			m.set_shader_parameter("print_metres", d.metres / maxf(0.2, PeopleTailor.number(g, "print_size", 1.0)))
+	meshes[1] = m
+	_crowd_looks[key] = meshes
+	return meshes
+
+
+# The picture of this cut's strands and its colours, the same as PeopleHair gives the strands.
+func _hair_from_afar(m: ShaderMaterial, a: PersonAppearance, model: PersonModel) -> void:
+	var all: PeoplePack = _store.pack("library/hair_far")
+	if model.far_cut == "" or not all.has(model.far_cut):
+		return
+	var about: Dictionary = PeoplePack.map(PeoplePack.map(all.head["cuts"])[model.far_cut])
+	if not _far_hair.has(model.far_cut):
+		var image: Image = Image.create_from_data(int(all.number("wide")), PeoplePack.count_of(about["rows"]), false, Image.FORMAT_RGBA8, all.raw(model.far_cut))
+		image.generate_mipmaps()
+		_far_hair[model.far_cut] = ImageTexture.create_from_image(image)
+	var root: Color = a.colour("hair.color")
+	var tip: Vector3 = _vec(root, 1.35) + Vector3.ONE * 0.003 if a.text("hair.tip_color") == "" else _vec(a.colour("hair.tip_color"))
+	var dyed: Vector3 = _vec(a.colour("hair.streak_color", "#a5763f"))
+	var streaks: float = a.number("hair.streaks") * 0.4
+	var grey: float = a.number("hair.grey")
+	for key: String in ["strands", "strands_deep", "strands_rough", "hair_flip", "hair_length", "hair_root", "hair_tip", "hair_grey"]:
+		m.set_shader_parameter(key, {"strands": _far_hair[model.far_cut], "strands_deep": PeoplePack.number_of(about["deep"]), "strands_rough": PeoplePack.number_of(about["rough"]), "hair_flip": model.far_flip,
+			"hair_length": clampf(a.number("hair.length"), 0.05, 1.0), "hair_root": (_vec(root, 0.8) + Vector3.ONE * 0.001).lerp(dyed, streaks), "hair_tip": tip.lerp(dyed, streaks), "hair_grey": grey * (0.40 + 0.60 * smoothstep(0.2, 0.8, grey))}[key])
 
 
 ## People who share this share one draw at a distance.
@@ -558,21 +587,9 @@ func look_key(a: PersonAppearance) -> String:
 	return JSON.stringify(d, "", true)
 
 
-func _ready_body(a: PersonAppearance) -> String:
-	for b: Dictionary in PeoplePack.list(book["bodies"]):
-		var i: int = int(str(b["reference_body"]).to_float())
-		if i == a.body and look_key(_cast[i]) == look_key(a):
-			return b["id"]
-	return ""
-
-
 ## Nobody has this look any more.
 func forget_look(key: String) -> void:
 	_crowd_looks.erase(key)
-
-
-func has_ready_body(a: PersonAppearance) -> bool:
-	return _ready_body(a) != ""
 
 
 ## The row of the crowd's pictures where a clip stands at a time. Women and men have their own movements, of different lengths.
@@ -609,24 +626,11 @@ func _crowd_pictures(fit: String) -> Array:
 	return _crowd_picks[i]
 
 
-static func _pieces_of(node: Node) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if node is MeshInstance3D:
-		var shown: MeshInstance3D = node
-		var mesh: ArrayMesh = shown.mesh
-		for i: int in mesh.get_surface_count():
-			var material_: Material = mesh.surface_get_material(i)
-			out.append({"name": material_.resource_name if material_ != null else mesh.surface_get_name(i), "arrays": mesh.surface_get_arrays(i)})
-	for child: Node in node.get_children():
-		out.append_array(_pieces_of(child))
-	return out
-
-
-# The crowd's movement ends at the hands. Their fingers hang half closed as in walking, not spread as the body was modelled: for each bone of a finger how it lies against its hand.
+# The crowd's movement ends at the hands. Their fingers hang as those of who stands at ease, not spread as the body was modelled: for each bone of a finger how it lies against its hand.
 func _half_closed(body: int, joints: PackedVector3Array) -> Dictionary[int, Transform3D]:
 	var turns: Array[Quaternion] = []
 	turns.resize(PeopleMotion.BONES)
-	motion_of(body).sample(&"walkN1", 0.0, turns)
+	motion_of(body).sample(&"idle", 1.0, turns)
 	var names: PackedStringArray = bone_names()
 	var above: Array = parents()
 	var lies: Dictionary[int, Transform3D] = {}
@@ -641,7 +645,7 @@ func _half_closed(body: int, joints: PackedVector3Array) -> Dictionary[int, Tran
 
 
 # One surface for the whole person: two bones a point, told in CUSTOM0.
-func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int, Transform3D], laps: Dictionary[String, float]) -> ArrayMesh:
+func _crowd_mesh(pieces: Array, fingers: Dictionary[int, Transform3D], laps: Dictionary[String, float]) -> ArrayMesh:
 	var to: Array = _crowd_motion.head["home"]
 	var bone_home: PackedInt32Array = PackedInt32Array()
 	for v: Variant in to:
@@ -652,6 +656,7 @@ func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int,
 	var custom: PackedFloat32Array = PackedFloat32Array()
 	var more: PackedFloat32Array = PackedFloat32Array()  # a skirt hangs between both thighs and both shins: two bones and their shares besides
 	var index: PackedInt32Array = PackedInt32Array()
+	var hairy: bool = pieces.any(func(piece: Dictionary) -> bool: return piece.has("rest"))
 	for piece: Dictionary in pieces:
 		var surface: String = piece["name"]
 		var a: Array = piece["arrays"]
@@ -675,10 +680,9 @@ func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int,
 				light[i] = turned.normalized()
 		p.append_array(q)
 		n.append_array(light)
-		if place_in_picture:
-			var r: Rect2 = PeopleComposer.ATLAS[surface]
-			for i: int in u.size():
-				u[i] = (r.position + Vector2(6.0, 6.0) + u[i].clampf(0.0, 1.0) * (r.size - Vector2(12.0, 12.0))) / 1024.0
+		var r: Rect2 = PeopleComposer.ATLAS[surface]
+		for i: int in u.size():
+			u[i] = (r.position + Vector2(6.0, 6.0) + u[i].clampf(0.0, 1.0) * (r.size - Vector2(12.0, 12.0))) / 1024.0
 		uv.append_array(u)
 		for i: int in PeoplePack.whole(a[Mesh.ARRAY_INDEX]):
 			index.append(from + i)
@@ -700,7 +704,10 @@ func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int,
 					two = b
 			if two < 0:
 				two = one
-			if not laps.is_empty():
+			if piece.has("rest"):  # hair: its place at rest
+				var still: PackedFloat32Array = piece["rest"]
+				more.append_array(still.slice(i * 4, i * 4 + 4))
+			elif hairy or not laps.is_empty():
 				var rest: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 				if kind > 1.5:
 					for b: int in sum:
@@ -718,7 +725,7 @@ func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int,
 	arrays[Mesh.ARRAY_CUSTOM0] = custom
 	arrays[Mesh.ARRAY_INDEX] = index
 	var form: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-	if not laps.is_empty():
+	if not more.is_empty():
 		arrays[Mesh.ARRAY_CUSTOM1] = more
 		form |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 	var mesh: ArrayMesh = ArrayMesh.new()

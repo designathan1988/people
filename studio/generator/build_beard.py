@@ -19,7 +19,7 @@ G, K, STRANDS = 320, 20, 42000
 # lengths in centimetres; wide: how far out from the middle the chin's hair reaches; loose: how far hair stands off
 STYLES = {
     "moustache": dict(name="Bigode", lip=.95, chin=0, side=0, wide=0, loose=.5),
-    "goatee": dict(name="Cavanhaque", lip=.72, chin=1.3, side=0, wide=2.5, loose=.6),
+    "goatee": dict(name="Cavanhaque", lip=.72, chin=1.3, side=0, wide=2.3, loose=.6),
     "short": dict(name="Barba curta", lip=.50, chin=.68, side=.46, wide=9, loose=.70),
     "full": dict(name="Barba cheia", lip=.95, chin=2.6, side=1.35, wide=9, loose=.85),
     "long": dict(name="Barba longa", lip=1.25, chin=8.0, side=2.4, wide=9, loose=1.0),
@@ -40,12 +40,14 @@ def parts(p):
     cheek = cheek * (.45 + .55 * step(line, line - 2.4, y + .3 * e))
     ear = 1.35 + .95 * step(-3.6, -1.2, y)
     cheek = cheek * step(ear - .3, ear + 1.0, z + .25 * e)
-    throat = -9.1 + 3.2 * step(5.2, 1.4, z)
-    cheek = cheek * step(throat - .9, throat + 1.1, y + .20 * e)
+    burn = step(1.0, 1.8, z) * step(4.1, 2.8, z + .3 * e) * step(4.0, 2.4, y + .3 * e) * step(-2.6, -.8, y)  # it hangs together with the hair before the ear
+    cheek = np.maximum(cheek, .72 * burn)
+    throat = -9.7 + 3.3 * step(5.4, 1.4, z)
+    cheek = cheek * step(throat - 1.3, throat + 1.6, y + .25 * e)
     bare = np.exp(-((ax - 1.75) / .62) ** 2 - ((y + 4.75) / .50) ** 2) * step(8, 10, z)  # beside the tuft below the lip
     cheek = cheek * (1 - .80 * bare)
-    out = 2.35 + (-1.0 - y) * .42
-    lip = step(-.95, -1.35, y + .12 * e + .18 * step(1.2, .2, ax)) * step(out + .35, out - .45, ax + .12 * e) * step(-3.9, -3.2, y) * step(8.6, 9.6, z) * (1 - .35 * step(.45, .1, ax))
+    out = 1.45 + 1.75 * np.clip((-1.2 - y) / 2.2, 0, 1) ** .8  # from under the wing of the nose down to outside the corner of the mouth
+    lip = step(-1.05, -1.45, y + .10 * e) * step(out + .30, out - .45, ax + .15 * e) * step(-3.9, -3.2, y) * step(8.6, 9.6, z) * (1 - .18 * step(.40, .1, ax))
     return lip, cheek
 
 
@@ -55,7 +57,7 @@ def flow(p, n):
     lip = step(-3.6, -2.9, y) * step(3.6, 2.9, ax) * step(8.6, 9.6, z)
     chin = step(3.2, 1.8, ax) * step(-3.6, -4.4, y)
     side = np.clip(1 - lip - chin, 0, 1)
-    d = np.stack([s * lip * (.55 + .25 * ax), -(.62 * lip + 1.0 * chin + 1.0 * side), .25 * chin - .34 * side * step(-6, -2, y) + .18 * side * step(-6, -8, y)], 1)
+    d = np.stack([s * lip * (.16 + .30 * ax), -(.80 * lip + 1.0 * chin + 1.0 * side), .25 * chin - .34 * side * step(-6, -2, y) + .18 * side * step(-6, -8, y)], 1)
     return unit(d - n * (d * n).sum(1, keepdims=True)), lip, chin, side
 
 
@@ -120,8 +122,8 @@ def main():
 
     def longs(s, q, nn):
         _, lip, chin, side = flow(q, nn); line = -2.7 + 5.7 * np.exp(-np.maximum(q[:, 2] - 2.3, 0) / 2.5)
-        down = .30 + .70 * step(line + .3, line - 4.0, q[:, 1])  # short by the cheek's line, full length at the jaw
-        throat = 1 - .72 * step(-7.6, -9.2, q[:, 1]) * step(10, 7, q[:, 2])
+        down = .36 + .54 * step(line + .3, line - 4.6, q[:, 1])  # short by the cheek's line, full length at the jaw
+        throat = 1 - .50 * step(-7.3, -9.8, q[:, 1]) * step(10, 7, q[:, 2])
         return lip * s["lip"] * (.75 + .16 * np.abs(q[:, 0])) + (chin * max(s["chin"], .01) + side * max(s["side"], s["chin"] * .5 if s["wide"] < 9 else 0) * down) * throat
 
     sets, highs, fades = [], [], []
@@ -132,10 +134,11 @@ def main():
         # which strands this style has: fewer towards its edge, each its own share of the length there
         lip, cheek = parts(sp); q = np.maximum(lip, cheek); ax = np.abs(sp[:, 0]); e = noise(sp)
         if s["wide"] < 9:
-            ring = step(s["wide"] + .5, s["wide"] - .5, ax + .25 * e) * step(-3.2, -3.9, sp[:, 1]) if s["wide"] else 0
-            corner = step(1.9, 2.3, ax) * step(3.4, 2.8, ax + .15 * e) * step(-2.4, -3.0, sp[:, 1]) * step(-5.2, -4.4, sp[:, 1]) if s["wide"] else 0
+            y_ = sp[:, 1]; edge = s["wide"] - .20 * np.maximum(-5.0 - y_, 0)  # narrower towards the point of the chin, without a cut edge
+            ring = step(edge + .75, edge - .75, ax + .30 * e) * step(-3.2, -3.9, y_) if s["wide"] else 0
+            corner = step(.80, .30, np.abs(ax - 2.85 - .22 * (y_ + 3.5)) + .15 * e) * step(-2.5, -3.1, y_) * step(-6.4, -5.0, y_) if s["wide"] else 0  # and one band from the moustache down to it
             q = np.maximum(lip, cheek * np.maximum(ring, corner))
-        q = q * (1 - .75 * step(-7.3, -8.8, sp[:, 1]) * step(9.5, 6.5, sp[:, 2]))  # a throat is shaved, not planted with lone hairs
+        q = q * (1 - .45 * step(-7.6, -9.6, sp[:, 1]) * step(9.5, 6.5, sp[:, 2]))  # a throat is shaved, not planted with lone hairs
         have = luck < q / np.maximum(np.maximum(lip, cheek), 1e-3)
         fades.append(np.where(have, np.clip(.12 + 1.0 * q, .05, 1), 0))
         print(name, "strands", int(have.sum()), "length", size.min().round(2), size.max().round(2))

@@ -17,7 +17,7 @@ export class Person {
     for (const k in w) { const i = at[k]; if (i === undefined || !w[k]) continue; const q = w[k] * s.moves_step, m = s.moves, o = i * n; for (let j = 0; j < n; j++) out[j] += m[o + j] * q; }
     const F = this.faces, b = c.body_points * 3, m = this.scan * 3, k = this.scale = c.scan_scale * s.head_scale, give = c.give, add = (src, o, q) => { for (let j = 0; j < m; j++) out[b + j] += src[o + j] * q * (1 - give[c.body_points + (j / 3 | 0)]); };
     const fi = F.face_names.indexOf(a.face.base); if (fi >= 0) add(F.faces, fi * m, F.face_step * k); F.trait_names.forEach((t, i) => { const v = a.face.traits[t]; if (v) add(F.traits, i * m, F.trait_step * k * v); });
-    this.asymmetry(a.seed ?? 1); this.straighten(); this.joints = s.joints; this.measureLegs(); this.restHair(out); this.normals(out, this.restNormal, c.skin_triangles); this.pieceNormals(out, this.restNormal); this.active = null; this.lids = null; this.express({}); this.openEyes(); this.express({}); return this;
+    this.asymmetry(a.seed ?? 1); this.straighten(); this.joints = s.joints; this.measureLegs(); this.restHair(out); this.normals(out, this.restNormal, c.skin_triangles); this.pieceNormals(out, this.restNormal); this.active = null; this.lids = this.shuts = null; this.express({}); this.openEyes(); this.express({}); this.closeEyes(); return this;
   }
   // The legs as nine balls from hip to ankle: what a skirt has to stay outside of. Radii from this body, places from the pose.
   measureLegs() {
@@ -46,6 +46,21 @@ export class Person {
     for (const e of [0, 1]) { const S = e ? 'Right' : 'Left', { c: m, r: seen } = this.iris(this.now, e), r = Math.max(seen, .0058), U = c.lid_up[e], L = c.lid_low[e], over = (child ? .9 : s.sex === 'f' ? 1.4 : 1.5) + .8 * old + .6 * asian + .15 * this.habit[0] * (e ? -1 : 1), under = (child ? 0 : s.sex === 'f' ? .3 : .5) + .3 * old + .3 * asian, up = (m[1] + r - over * .001 * k - mean(U)) * .9, low = (m[1] - r + under * .001 * k - mean(L)) * .9, A = rise('eyeBlink' + S, U), B = rise('eyeSquint' + S, U), C = rise('eyeBlink' + S, L), D = rise('eyeSquint' + S, L), q = 1 / (A * D - B * C); this.irisWide = clamp(.0061 / seen, 1, 1.25); /* an iris is 11 to 12.5 mm wide in everybody */ lids.push([clamp((up * D - B * low) * q, -.55, .25), clamp((A * low - C * up) * q, -.45, .25)]); }
     this.lids = lids; this.active = null;
   }
+  // What a whole blink does to this person's points. The scan's own move is made for one head: here it goes as far as this eye needs it (.7 to 1.8 times), and each place of the upper lid's edge is brought to the
+  // lower one's, over its wet rim, with less and less of it up the lid. Kept for each eye as points and moves. The same in compose.py and people_composer.gd.
+  closeEyes() {
+    const c = this.core, p = this.now, k = c.expression_step * this.shape.head_scale; let from = 0; this.shuts = [0, 1].map(e => {
+      const i = this.expressionIndex['eyeBlink' + (e ? 'Right' : 'Left')], m = new Map(), s = e ? -1 : 1, [U, L] = c.lid_edge[e], n = U.length; for (let j = c.expression_at[i]; j < c.expression_at[i + 1]; j++) m.set(c.expression_point[j] + c.body_points, [0, 1, 2].map(a => c.expression_move[j * 3 + a] * k));
+      const at = (q, a) => m.get(q)?.[a] ?? 0, row = L.map(q => [p[q * 3] * s, q]).sort((a, b) => a[0] - b[0]), low = (x, f) => { if (x <= row[0][0]) return f(row[0][1]); for (let j = 1; j < row.length; j++) if (x <= row[j][0]) { const t = (x - row[j - 1][0]) / (row[j][0] - row[j - 1][0] || 1); return f(row[j - 1][1]) * (1 - t) + f(row[j][1]) * t; } return f(row[row.length - 1][1]); };
+      const need = U.map((q, j) => low(p[q * 3] * s, l => p[l * 3 + 1]) - p[q * 3 + 1] - .0003 - .0007 * Math.min(1, Math.min(j, n - 1 - j) / 4)), does = U.map(q => at(q, 1) - low(p[q * 3] * s, l => at(l, 1))), far = clamp(need.reduce((t, v, j) => t + v * does[j], 0) / does.reduce((t, v) => t + v * v, 0), .7, 1.8);
+      let R = U.map((q, j) => j && j < n - 1 ? [need[j] - far * does[j], low(p[q * 3] * s, l => p[l * 3 + 2] + far * at(l, 2)) + .0004 - p[q * 3 + 2] - far * at(q, 2)] : [0, 0]); for (let t = 0; t < 2; t++) R = R.map((v, j) => j && j < n - 1 ? [Math.min(v[0], (R[j - 1][0] + 2 * v[0] + R[j + 1][0]) / 4), (R[j - 1][1] + 2 * v[1] + R[j + 1][1]) / 4] : v);
+      for (const v of m.values()) for (let a = 0; a < 3; a++) v[a] *= far; for (let j = from; j < from + c.lid_count[e]; j++) { const q = c.lid_point[j], f = Math.min(Math.floor(c.lid_at[j]), n - 2), g = c.lid_at[j] - f, w = c.lid_share[j]; if (!m.has(q)) m.set(q, [0, 0, 0]); const v = m.get(q); for (const a of [0, 1]) v[a + 1] += (R[f][a] * (1 - g) + R[f + 1][a] * g) * w; }
+      // the lid lies over the ball and over the clear skin that stands out before it
+      const B = c.eye_belt[e], mid = [0, 0, 0]; let r0 = 0; for (const q of B) for (let a = 0; a < 3; a++) mid[a] += p[q * 3 + a] / B.length; for (const q of B) r0 += Math.hypot(p[q * 3] - mid[0], p[q * 3 + 1] - mid[1], p[q * 3 + 2] - mid[2]) / B.length; for (const q of B) for (let a = 0; a < 3; a++) mid[a] += at(q, a) / B.length;
+      for (let j = from; j < from + c.lid_count[e]; j++) { const q = c.lid_point[j]; if (!c.scan_skin[q - c.body_points]) continue; const m_ = m.get(q), v = [0, 1, 2].map(a => p[q * 3 + a] + m_[a] - mid[a]), r = Math.hypot(...v), want = r0 * (1 + c.cornea * Math.max(0, (v[2] / r - .87) / .13)) + .0007; if (v[2] > 0 && want > r) for (let a = 0; a < 3; a++) m_[a] += v[a] * (want / r - 1); }
+      from += c.lid_count[e]; return { points: Uint32Array.from(m.keys()), moves: Float32Array.from([...m.values()].flat()) };
+    });
+  }
   restHair(p) { const c = this.core, h = this.hairs, o = this.count, k = this.scale; for (let i = 0; i < h; i++) for (let e = 0; e < 3; e++) { let s = c.hair_offset[i * 3 + e] * k; for (let j = 0; j < 4; j++) s += c.hair_share[i * 4 + j] * p[c.hair_point[i * 4 + j] * 3 + e]; p[(o + i) * 3 + e] = s; } }
   normals(p, out, t) { out.fill(0); for (let i = 0; i < t.length; i += 3) this.face(p, out, t[i], t[i + 1], t[i + 2]); this.unit(out); }
   face(p, out, a, b, c) { a *= 3; b *= 3; c *= 3; const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; out[a] += x; out[a + 1] += y; out[a + 2] += z; out[b] += x; out[b + 1] += y; out[b + 2] += z; out[c] += x; out[c + 1] += y; out[c + 2] += z; }
@@ -59,14 +74,14 @@ export class Person {
     for (let i = 0; i < this.hairs; i++) { const a = c.hair_point[i * 4] * 3, b = (this.count + i) * 3; out[b] = out[a]; out[b + 1] = out[a + 1]; out[b + 2] = out[a + 2]; }
   }
   // weights by name; true when the points changed
-  // at rest the upper lids lie a little over the iris; a blink closes what is left
+  // at rest the upper lids lie a little over the iris; a blink closes what is left: `close` is how much of it is done
   // Forces on the lids add up in a recording of somebody else; here they stop where a living eye would: only a blink closes it.
   relaxed(w) {
-    const o = { ...w }, b = o.blink ?? 0, v = k => w[k] ?? 0; delete o.blink; let shut = 0;
+    const o = { ...w }, b = o.blink ?? 0, v = k => w[k] ?? 0; delete o.blink;
     for (const s of ['Left', 'Right']) {
       const wide = v('eyeWide' + s), rest = this.lids?.[s === 'Left' ? 0 : 1] ?? [0, 0], k = rest[0] > 0 ? rest[0] * (1 - Math.min(1, Math.max(wide, v('surprise')))) : rest[0], press = .60 * Math.max(v('eyeSquint' + s), 0) + .34 * Math.max(v('cheekSquint' + s), 0) + .45 * Math.max(-wide, 0) + .18 * Math.max(v('browDown' + s), 0), much = press > .42 ? (.42 + .16 * (1 - Math.exp(-(press - .42) / .5))) / press : 1;
       if (wide > 0) o['eyeWide' + s] = .85 * (1 - Math.exp(-wide / .85)); else if (wide < 0) o['eyeWide' + s] = wide * much; if (v('eyeSquint' + s) > 0) o['eyeSquint' + s] = v('eyeSquint' + s) * much; if (v('cheekSquint' + s) > 0) o['cheekSquint' + s] = v('cheekSquint' + s) * Math.sqrt(much);
-      const q = Math.min(1, Math.max(0, b + v('eyeBlink' + s))); o['eyeBlink' + s] = k + (1 - k) * q; shut += q / 2; o['eyeSquint' + s] = (o['eyeSquint' + s] ?? 0) + rest[1];
+      const q = Math.min(1, Math.max(0, b + v('eyeBlink' + s))); o['eyeBlink' + s] = k + (rest[0] - k) * q; o['close' + s] = q; if (wide > 0) o['eyeWide' + s] *= 1 - q; o['eyeSquint' + s] = (o['eyeSquint' + s] ?? 0) + rest[1];
     }
     // nobody is even: one lid hangs a little lower, one brow stands higher, one corner of the mouth is firmer; always the same for the same person
     const h = this.habit, one = (n, x) => { if (Math.abs(x) > .001) o[n] = (o[n] ?? 0) + x; }; one('browOuterUpLeft', Math.max(0, h[2]) * .07); one('browOuterUpRight', Math.max(0, -h[2]) * .07); one('browDownLeft', .05 + Math.max(0, -h[2]) * .04); one('browDownRight', .05 + Math.max(0, h[2]) * .04); one('mouthSmileLeft', .11 + Math.max(0, h[3]) * .05); one('mouthSmileRight', .11 + Math.max(0, -h[3]) * .05); one('cheekSquintLeft', .12); one('cheekSquintRight', .12); one('mouthDimpleLeft', .06); one('mouthDimpleRight', .06); one('mouthPressLeft', Math.max(0, h[4]) * .12); one('mouthPressRight', Math.max(0, -h[4]) * .12); one(h[5] > 0 ? 'mouthLeft' : 'mouthRight', Math.abs(h[5]) * .06);
@@ -89,9 +104,11 @@ export class Person {
   // `act` comes from acted(): it lies under what is asked for, and gives way to a feeling that is asked for
   express(w, act = null) {
     const asked = act ? Math.min(1, Math.max(0, ...['joy', 'sadness', 'anger', 'surprise'].map(n => w[n] ?? 0), ...Object.keys(w).filter(n => !/^(look|blink|eyeBlink|eyeLook|joy|sad|ang|sur)/.test(n)).map(n => Math.abs(w[n]) * 1.5))) : 0;
-    w = this.relaxed(w); if (act) { const k = 1 - asked; act.names.forEach((n, i) => { const v = act.weights[i] * k; if (Math.abs(v) > .002) w[n] = Math.round(((w[n] ?? 0) + v) * 1000) / 1000; }); this.folds = this.folds.map((f, i) => Math.min(1.15, f + act.folds[i] * k)); }
+    w = this.relaxed(w); if (act) { const k = 1 - asked; act.names.forEach((n, i) => { const v = act.weights[i] * k; if (n.startsWith('eyeBlink')) n = 'close' + n.slice(8); if (Math.abs(v) > .002) w[n] = Math.round(((w[n] ?? 0) + v) * 1000) / 1000; }); this.folds = this.folds.map((f, i) => Math.min(1.15, f + act.folds[i] * k)); }
+    for (const s of ['Left', 'Right']) { const q = w['close' + s] ?? 0; if (q < 0) w['eyeBlink' + s] += q; w['close' + s] = clamp(q); }
     const key = JSON.stringify(w); if (key === this.active) return false; this.active = key; const c = this.core, p = this.now, k = c.expression_step * this.shape.head_scale, off = c.body_points; p.set(this.base);
     for (const n in w) { const i = this.expressionIndex[n], v = w[n] * k; if (i === undefined || !v) continue; for (let j = c.expression_at[i]; j < c.expression_at[i + 1]; j++) { const q = (c.expression_point[j] + off) * 3; p[q] += c.expression_move[j * 3] * v; p[q + 1] += c.expression_move[j * 3 + 1] * v; p[q + 2] += c.expression_move[j * 3 + 2] * v; } }
+    if (this.shuts) ['Left', 'Right'].forEach((s, e) => { const q = w['close' + s], { points: t, moves: m } = this.shuts[e]; if (q) for (let j = 0; j < t.length; j++) for (let a = 0; a < 3; a++) p[t[j] * 3 + a] += m[j * 3 + a] * q; });
     this.restHair(p); if (key === '{}') this.normal.set(this.restNormal); else { const t = this.faceTriangles ??= c.skin_triangles.filter((_, i, a) => { const j = i - i % 3; return a[j] >= off && a[j + 1] >= off && a[j + 2] >= off; }), s = this.touched ??= new Set(t), full = this.fullNormal ??= new Float32Array(this.all * 3); this.normals(p, full, c.skin_triangles); this.normal.set(full); this.pieceNormals(p, this.normal); void s; } return true;
   }
   clip(name) { const m = this.shape.sex === 'f' ? this.woman : this.man; return { m, c: m.clips.find(c => c.name === name) }; }

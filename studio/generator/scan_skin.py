@@ -24,6 +24,9 @@ MARKS = [(-4.45, 3.42, -4.23, 29.78), (-4.7, 3.4, -4.45, 29.75), (-2.12, 3.35, -
          (-3.3, 2.93, -3.3, 29.33), (-4.0, 3.04, -3.95, 29.44), (-2.5, 3.04, -2.5, 29.38), (-3.2, 4.30, -3.3, 30.72), (0, 3.65, 0, 30.12), (0, .1, 0, 27.0), (-1.87, -.20, -1.69, 26.33), (-1.35, -1.05, -1.3, 25.85), (0, -1.0, 0, 25.75),
          (0, -2.25, 0, 24.85), (-2.35, -3.52, -2.5, 23.4), (0, -3.28, 0, 23.72), (0, -3.95, 0, 23.1), (0, -5.30, 0, 21.75), (0, -6.7, 0, 20.4), (0, -7.9, 0, 19.4), (0, 8.0, 0, 34.0), (-4.5, 5.6, -4.3, 32.0), (-5.5, 0, -5.2, 27.0)]
 
+# what belongs to the one person of the scan: a scar on the chin, a scratch beside the nose. Middle and half size on our drawing of SIZE, and where the clean skin laid over it comes from
+SCARS = [(1834, 2252, 62, 40, -150, 34), (1937, 1090, 42, 58, -96, 44)]
+
 
 @njit(cache=True)
 def draw(P, T, W, H, Z, I, B):
@@ -128,6 +131,7 @@ def main():
     look = lambda im: cv2.remap(im, big[0], big[1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     al = cv2.imread(os.path.join(FACE, "Face_Albedo.jpg")); al = clean(al); al = look(al).astype("f4") / 255
     ro = look(cv2.imread(os.path.join(FACE, "Face_Roughness.jpg"), 0)).astype("f4") / 255; no = cv2.imread(os.path.join(FACE, "Face_Normal.jpg")).astype("f4") / 127.5 - 1; nx, ny = no[..., 2], no[..., 1]
+    al, ro = healed(al), healed(ro)
     # which way green points: slopes of a real surface have no curl
     c = slice(3000, 5000); curl = lambda s: np.abs(np.gradient(nx[c, c], axis=0) - s * np.gradient(ny[c, c], axis=1)).mean(); down = 1 if curl(1) < curl(-1) else -1; ny = ny * down; print("green points", "down" if down > 0 else "up", curl(1), curl(-1))
     nx, ny = nx - cv2.GaussianBlur(nx, (0, 0), 40), ny - cv2.GaussianBlur(ny, (0, 0), 40)  # the relief of the skin, not of the head
@@ -135,11 +139,13 @@ def main():
     nx, ny = a * co + b * si, (-a * si + b * co) * mirror
     # colour as melanin and blood: the lines of pigment() turned round
     lin = np.where(al <= .04045, al / 12.92, ((al + .055) / 1.055) ** 2.4)[..., ::-1]; y = -np.log(np.clip(lin, .004, 1) / np.array([.875, .785, .700], "f4")); M = np.array([[.56, .82, 1.06], [.045, .42, .34]], "f4"); inv = np.linalg.pinv(M).astype("f4"); s = y @ inv; mel, blood = s[..., 0], s[..., 1]
-    broad = lambda q: q - .4 * (cv2.resize(cv2.GaussianBlur(cv2.resize(q, (512, 512), interpolation=cv2.INTER_AREA), (0, 0), 28), (SIZE, SIZE)) - np.median(q))  # less of the photograph's own light and shade
-    mel, blood = broad(mel), broad(blood)
     x_, y_, z_ = np.abs(place[..., 0]), place[..., 1], place[..., 2]; u_ = np.arange(SIZE)[None] / SIZE; face = (u_ < .8).astype("f4") * (np.arange(SIZE)[:, None] / SIZE < .8)
+    marks = cv2.resize(cv2.imread(os.path.join(OUT, "face_marks.png"), -1), (SIZE, SIZE))[..., 2].astype("f4") / 255
+    # the shade of the photograph, of one person's shaved temples and of the skin round this mouth are not everybody's: only what is finer than a centimetre stays. The lips' red is no skin's
+    plain = face * (marks < .03) * (1 - step(1.9, 1.5, np.hypot(x_ - 3.1, (y_ - 3.6) * 1.3)))
+    mel, blood = (q - (cv2.resize(even(q, plain), (SIZE, SIZE), interpolation=cv2.INTER_CUBIC) - np.median(q[plain > .5])) * (.88 - .30 * step(3.2, 1.6, np.hypot(x_ - 3.1, (y_ - 3.6) * 1.2))) * (1 - marks) - .4 * marks * (cv2.resize(even(q, np.ones_like(q), 28), (SIZE, SIZE)) - np.median(q)) for q in (mel, blood))
     calm = face.astype(bool) & (y_ > -2) & (y_ < 2) & (x_ > 3) & (x_ < 5.5) & (z_ > 6); mm, mb = np.median(mel[calm]), np.median(blood[calm]); print("melanin", mm, "blood", mb)
-    marks = cv2.resize(cv2.imread(os.path.join(OUT, "face_marks.png"), -1), (SIZE, SIZE))[..., 2].astype("f4") / 255; lip = cv2.GaussianBlur(marks, (0, 0), 4)
+    lip = cv2.GaussianBlur(marks, (0, 0), 4)
     have = face * sound * step(-9.2, -6.8, y_); ear = step(6.7, 7.4, x_) * step(-3, -2, y_) * step(5.8, 5, y_); have = have * (1 - .92 * ear); hidden = 1 - step(1.2, 1.55, np.hypot((u_ / .8 - .5) / .070, ((1 - np.arange(SIZE)[:, None] / SIZE - .2) / .8 - .4345) / .020)); have = (have * (1 - hidden)).astype("f4"); crown = step(8.0, 10.5, y_) + step(-1, -4, z_); have = have * (1 - .5 * np.clip(crown, 0, 1))
     rough_mid = np.median(ro[calm])
     for name in ("young", "old"):
@@ -148,7 +154,7 @@ def main():
             f, g = os.path.join(KEEP, f"face_{name}_{k}.png"), os.path.join(OUT, f"face_{name}_{k}.jpg")
             q[k] = cv2.imread(f).astype("f4") / 255
         pig, rel = q["pigment"][..., ::-1], q["relief"][..., ::-1]; old = name == "old"
-        m = np.clip(1 + (mel - mm) / max(mm, .2) * .85, .3, 2.4); bl = np.clip(.95 + (blood - mb) * .75, .1, 1.55 + 1.2 * lip); r = np.clip(.565 + (ro - rough_mid) * 1.0, .3, .9)
+        e = (mel - mm) / max(mm, .2) * .85; dark = np.maximum(e, 0); m = np.clip(1 + np.where((y_ < -1.0) | (z_ < 8), np.minimum(e, 0) + dark / (1 + dark / .45), e), .3, 2.4); bl = np.clip(.95 + (blood - mb) * .75, .1, 1.55 + 1.2 * lip); r = np.clip(.565 + (ro - rough_mid) * 1.0, .3, .9)
         A = np.stack([m * .5, bl / 3, r], -1); w = (have * (.72 if old else .92))[..., None]; A = pig * (1 - w) + A * w
         fine = have * (.75 if old else 1.0); X1, Y1 = rel[..., 0] * 2 - 1, rel[..., 1] * 2 - 1; keep = 1 - fine * (.25 if old else .85); gain = 1.15 + .35 * lip
         X2 = X1 * keep + nx * fine * gain; Y2 = Y1 * keep - ny * fine * gain  # rows run down, the drawing's v runs up
@@ -159,6 +165,20 @@ def main():
         print(name, "done")
     if "-v" in sys.argv:
         cv2.imwrite(sys.argv[-1], cv2.resize(np.clip(al * have[..., None] + .15, 0, 1) * 255, (1400, 1400), interpolation=cv2.INTER_AREA))
+
+
+def even(q, w, wide=11, size=512):
+    """The broad course of q over the places w speaks for, on a small picture."""
+    small = lambda a: cv2.resize(a.astype("f4"), (size, size), interpolation=cv2.INTER_AREA); return cv2.GaussianBlur(small(q * w), (0, 0), wide) / np.maximum(cv2.GaussianBlur(small(w), (0, 0), wide), 1e-3)
+
+
+def healed(q):
+    """Lays clean skin from beside over each scar, at the tone the place has round it."""
+    q = q.astype("f4")
+    for x, y, a, b, dx, dy in SCARS:
+        r = 3 * max(a, b); me, from_ = (slice(y - r, y + r), slice(x - r, x + r)), (slice(y + dy - r, y + dy + r), slice(x + dx - r, x + dx + r)); v, u = np.mgrid[-r:r, -r:r]; far = np.hypot(u / a, v / b); w = np.clip((1.35 - far) / .5, 0, 1); w = w * w * (3 - 2 * w); near = (far > 1.35).astype("f4"); soft = lambda p, m: cv2.GaussianBlur(p * (m[..., None] if p.ndim == 3 else m), (0, 0), 34) / np.maximum(cv2.GaussianBlur(m, (0, 0), 34), 1e-3)[(...,) + (None,) * (p.ndim - 2)]
+        here, there = q[me].copy(), q[from_].copy(); q[me] = here + (there - soft(there, np.ones_like(near)) + soft(here, near) - here) * (w[..., None] if q.ndim == 3 else w)
+    return q
 
 
 def clean(al):

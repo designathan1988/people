@@ -1,0 +1,363 @@
+"""groom.py : the haircuts as a hairdresser leaves them. The strands that were measured and combed (build_scan_hair.py, comb.py, sleek.py, pony.py) get what they lacked: a hairline that thins out,
+height at the crown, a tail and a bun that are seen from the front, waves and curls where the cut is called so, clippers' work at the sides, braids that begin at the skin.
+
+Once a file (it marks what it has done), after pony.py and before build_crowd.py. Usage: python3 groom.py [cut ...]"""
+import os
+import sys
+
+import numpy as np
+from numba import njit, prange
+from scipy.spatial import cKDTree
+
+import build_hair as bh
+import build_scan_hair as bs
+import comb
+import pack
+import paths
+from build_hair import step, unit
+
+HAIR = os.path.join(paths.PEOPLE, "hair"); C = np.array([0, 4.5, -.5])  # the middle of the head, centimetres
+
+
+@njit(parallel=True, cache=True)
+def _away(D, low, cell, X, d, n):
+    for i in prange(len(X)):
+        g = np.zeros(3); d[i] = bh.away(D, low, cell, X[i], g); n[i] = g
+
+
+def away(D, X):
+    """How far points are from the skin, and the way out."""
+    Y = X.reshape(-1, 3).astype("f8"); d, n = np.empty(len(Y)), np.empty((len(Y), 3)); _away(D, bh.LOW, bh.CELL, Y, d, n); return d.reshape(X.shape[:-1]), n.reshape(X.shape)
+
+
+def length(X):
+    return np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1)
+
+
+def way(X):
+    """Centimetres from the root, at every point."""
+    return np.concatenate([np.zeros((len(X), 1)), np.cumsum(np.linalg.norm(np.diff(X, axis=1), axis=2), 1)], 1)
+
+
+def spaced(X, m, upto=None):
+    """The same paths told by m points at even steps, as far as upto (centimetres a strand)."""
+    s = way(X); L = s[:, -1] if upto is None else np.minimum(upto, s[:, -1]); out = np.empty((len(X), m, 3)); t = np.linspace(0, 1, m)
+    for i in range(len(X)):
+        for e in range(3):
+            out[i, :, e] = np.interp(t * L[i], s[i], X[i, :, e])
+    return out
+
+
+def smooth(X, rounds):
+    for _ in range(rounds):
+        X[:, 1:-1] = X[:, 1:-1] * .5 + (X[:, :-2] + X[:, 2:]) * .25
+    return X
+
+
+def standing(D, X, least):
+    """No point nearer to the skin than this (a number, or one a point); the roots stay."""
+    root = X[:, 0].copy()
+    for _ in range(3):
+        d, n = away(D, X); X = X + n * np.maximum(least - d, 0)[..., None]
+    X[:, 0] = root; return X
+
+
+def lying(D, X, high):
+    """No point farther from the skin than high (a number, or one a point)."""
+    root = X[:, 0].copy()
+    for _ in range(3):
+        d, n = away(D, X); X = X - n * np.maximum(d - high, 0)[..., None]
+    X[:, 0] = root; return X
+
+
+def locks(X, many, r, at=(.0, .35, .7, 1.0)):
+    """Which of so many locks each strand belongs to: those whose paths are alike."""
+    m = X.shape[1]; F = np.concatenate([X[:, int(a * (m - 1))] * w for a, w in zip(at, (1.0, .8, .7, .6))], 1); return cKDTree(F[r.choice(len(X), many, replace=len(X) < many)]).query(F)[1]
+
+
+# ---- the hairline
+
+def line(p):
+    """Centimetres behind the front hairline, as straight and as uneven as it is on people: no waves of one size."""
+    q = p * np.array([1.0, 1, 1]); u = q[:, 0] * 1.3 + q[:, 2] * .9 - q[:, 1] * .7; bh_wave = .16 * np.sin(u * 1.9) + .12 * np.sin(u * 5.1 + 1) + .08 * np.sin(u * 13.7 + 2 * np.sin(u * 3)); return bh.inside(p) - bh_wave + .16 * np.sin(u * .83 + 1.1) * np.sin(u * .31 + 4) + .10 * np.sin(u * 2.7 + 3 * np.sin(u * .71))
+
+
+def thick(d):
+    """How much of the hair stands so far behind the line: single hairs, then more, all of it after thirteen millimetres."""
+    return .03 * step(-.5, -.1, d) + .37 * step(-.2, .4, d) + .60 * step(.2, 1.15, d)
+
+
+def shell(p):
+    """The ear, on which no hair of the head grows."""
+    a = np.abs(p[:, 0]); return (a > 7.5) & (p[:, 1] < 3.8) & (p[:, 2] > -2.7) & (p[:, 2] < 1.7) | bs.bare_ear(p)
+
+
+def roots(head, many, r, dense):
+    """Places on the skin where hair grows, as thick as dense(points) says (0..1), with the way out."""
+    p, t = head.middle, head.t; w = head.area * dense(p) * (p[:, 1] > -9) * ~shell(p); q, n = np.zeros((0, 3)), np.zeros((0, 3))
+    while len(q) < many:
+        i = r.choice(len(p), many * 2, p=w / w.sum()); a = r.random((len(i), 2)); a = np.where(a.sum(1, keepdims=True) > 1, 1 - a, a); s = np.stack([1 - a.sum(1), a[:, 0], a[:, 1]], 1); x = (head.p[t[i]] * s[..., None]).sum(1); ok = (r.random(len(i)) < np.clip(dense(x) / np.maximum(dense(p[i]), 1e-6), 0, 1.5) / 1.5) & ~shell(x)
+        q, n = np.concatenate([q, x[ok]]), np.concatenate([n, unit((head.n[t[i]] * s[..., None]).sum(1))[ok]])
+    return q[:many], n[:many]
+
+
+def grown(p):
+    """How thick hair stands all over the head: the front line, the temples, the nape, whose line runs out in single hairs."""
+    front = thick(line(p)); t = step(-1.5, -4.5, p[:, 2]); low = 1.9 - 4.3 * t - .4 * step(4, 0, np.abs(p[:, 0])) * t + .25 * np.sin(p[:, 0] * 2.1 + np.sin(p[:, 0] * .9)); back = .05 * step(low - .9, low, p[:, 1]) + .95 * step(low - .2, low + 1.6, p[:, 1])
+    return np.where(p[:, 2] > 0, front, back) * ~shell(p)
+
+
+def burn(p):
+    """Before the ear: 0 above, 1 where a sideburn grows, which is never drawn back."""
+    return step(4.2, 2.6, p[:, 1]) * step(-1.2, -.4, p[:, 2]) * (np.abs(p[:, 0]) > 5)
+
+
+def down_of(q, n, m, r, long, lean=(0, -1.0, -.25), turn=.18, off=.10):
+    """Short hairs that lie on the skin and point down, or as lean says."""
+    w = np.broadcast_to(np.asarray(lean, float), q.shape) + r.normal(size=q.shape) * turn; w = unit(w - (w * n).sum(1, keepdims=True) * n); s = np.linspace(0, 1, m)[None, :, None] * long[:, None, None]; side = np.cross(w, n) * (r.normal(size=(len(q), 1)) * .10); return q[:, None] + w[:, None] * s + side[:, None] * s * s + n[:, None] * (np.minimum(s * .35, off + s * .06) - s * s / 20)
+
+
+def drawn_back(D, q, T, k, layer, r, many, height, stop=1.35):
+    """Paths over the head from every root to the knot at T: many points; height(places on the head as directions): centimetres the hair stands off there; layer 0 inner to 1 outer."""
+    r0 = np.linalg.norm(q - C, axis=1); u0 = (q - C) / r0[:, None]; w = np.arccos(np.clip(u0 @ k, -1, 1)); t = np.linspace(0, 1, many)[None, :, None]; sw = np.maximum(np.sin(w), 1e-3)[:, None, None]
+    U = (np.sin((1 - t) * w[:, None, None]) * u0[:, None] + np.sin(t * w[:, None, None]) * k) / sw; side = unit(np.cross(u0, k)); lock = locks(np.stack([u0, unit(u0 + k)], 1) * 9, 520, r, (0, 1.0)); bow = (r.normal(size=520) * .016)[lock] + r.normal(size=len(q)) * .006
+    U = unit(U + side[:, None] * (bow[:, None] * np.sin(np.pi * t[0, :, 0])[None])[..., None]); X = C + U * r0[:, None, None]; s = np.clip(t[0, :, 0], 0, 1); rise = step(0, .30, s) * step(1.0, .80, s) + 1e-3; lift = .05 + (.10 + .90 * layer[:, None]) * (.32 + height(U)) * rise[None] + (r.normal(size=520) * .05)[lock][:, None] * rise
+    for _ in range(4):
+        d, g = away(D, X); X = X + g * (lift - d)[..., None]; X[:, 0] = q
+    return X
+
+
+def ringed(q, T, k):
+    """Where round the knot each hair comes in: from above at its top, from below at its foot. As an angle, and the two ways across the knot."""
+    a_ = np.array([1.0, 0, 0]); b_ = unit(np.cross(k, a_)); b_ = b_ * np.sign(b_[1]); v = q - C; v = v - (v @ k)[:, None] * k; return np.arctan2(v @ b_, v @ a_), a_, b_
+
+
+def on_skin(D, k):
+    s = np.linspace(8, 16, 800); d, _ = away(D, C + s[:, None] * k); return C + k * s[np.argmin(np.abs(d))]
+
+
+def tied(name, head, D, n_all, m, r):
+    """A tail or a bun, high at the back of the crown, where it is seen from the front too; hair drawn there loosely, with height over the crown; fine hairs along the line, a few loose locks before the ears."""
+    tail = name.startswith("ponytail"); up = np.radians(57 if tail else 52); k = np.array([0, np.sin(up), -np.cos(up)]); T = on_skin(D, k); fine, loose, wound, side_ = 3400, 540, 460 if tail else 0, 700; many = n_all - fine - loose - wound - side_
+    q, n = roots(head, many, r, lambda p: grown(p) * (1 - .97 * burn(p))); layer = r.random(many) ** .8; ang, a_, b_ = ringed(q, T, k); deep = np.sqrt(np.clip(.15 + .85 * layer * r.random(many) ** .15, 0, 1)); crown = unit(np.array([0, 1.0, -.15]))
+    X = drawn_back(D, q, T, k, layer, r, 60, lambda U: (1.15 if tail else 1.0) * np.exp(-(np.arccos(np.clip(U @ crown, -1, 1)) / .62) ** 2) + .22 * np.exp(-((np.abs(U[..., 0]) - .75) / .3) ** 2)); neck = 1.0  # half the width where it is tied
+    disc = np.stack([np.cos(ang), np.sin(ang)], 1) * deep[:, None]; end = T + k * 1.15 + (disc[:, :1] * a_ + disc[:, 1:] * b_) * neck; e = step(.70, 1, np.linspace(0, 1, 60))[None, :, None]; X = X + (end[:, None] - X[:, -1:]) * e; X = standing(D, X, .04)
+    lock = locks(np.stack([disc * 3, disc * 3], 1), 90, r, (0, 1.0)); g = np.random.default_rng(11)
+    if tail:
+        long = 37.0; s = np.linspace(0, 1, 70) * long; tilt = np.radians(74 - 166 * (1 - np.exp(-s / 6.8))); d = np.stack([0 * s, np.sin(tilt), -np.cos(tilt)], 1); p = np.concatenate([np.zeros((1, 3)), np.cumsum((d[1:] + d[:-1]) * .5 * np.diff(s)[:, None], 0)]); over = np.stack([0 * s, np.cos(tilt), np.sin(tilt)], 1)
+        wide = neck * (1 + 2.5 * (1 - np.exp(-np.maximum(s - .8, 0) / 5.5)) - 1.5 * step(.5, 1, s / long)); flat = .78; q2 = disc * (1 + .16 * r.normal(size=(many, 1))); lx, ly = g.normal(size=(2, 90)) * .55; ph = g.random((2, 90)) * 6.28; f = step(3, 14, s)
+        Y = T + k * 1.15 + p[None] + (q2[:, :1] * wide[None] + (lx[lock][:, None] + .55 * np.sin(s[None] / 15 * 6.28 + ph[0][lock][:, None])) * f[None])[..., None] * a_ + (q2[:, 1:] * wide[None] * flat + (ly[lock][:, None] + .45 * np.sin(s[None] / 17 * 6.28 + ph[1][lock][:, None])) * f[None])[..., None] * over[None]
+        mid = np.zeros((90, 70, 3)); np.add.at(mid, lock, Y); mid /= np.maximum(np.bincount(lock, minlength=90), 1)[:, None, None]; Y = Y + (mid[lock] - Y) * ((.12 + .5 * g.random(90))[lock][:, None] * step(8, 34, s)[None])[..., None]; Y = Y + (r.normal(size=(many, 1, 3)) * .22) * f[None, :, None] * np.linspace(.2, 1, 70)[None, :, None]
+        reach = long * (1 - .34 * g.random(90)[lock] ** 1.2 - .24 * r.random(many) ** 1.5 - .35 * (r.random(many) < .12) * r.random(many)); Z = np.concatenate([X, Y[:, 1:]], 1); base = way(X)[:, -1]; upto = base + reach
+    else:
+        turns, R, thin = 1.70, 2.6, 1.62; f = np.linspace(0, 1, 90); fi = 2 * np.pi * turns * f; ring = R * step(-.05, .22, f) * (1 + .10 * f); hi = 1.15 + 3.3 * step(0, .16, f) - 2.9 * step(.16, 1.0, f); c = T + k * hi[:, None] + (np.cos(fi)[:, None] * a_ + np.sin(fi)[:, None] * b_) * ring[:, None]; tg = unit(np.gradient(c, axis=0)); A = unit(np.cross(tg, k + 1e-3)); B = np.cross(A, tg); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); fat = thin * (.72 + .28 * step(0, .2, f)) * (1 - .45 * step(.80, 1, f)); lay = ang[:, None] + s[None] / 8.5 * 2 * np.pi + (g.normal(size=90) * .25)[lock][:, None]; rad = np.sqrt(np.clip(deep ** 2 + .03 * r.normal(size=many), 0, 1.15))[:, None] * fat[None]
+        Y = c[None] + (A[None] * np.cos(lay)[..., None] + B[None] * np.sin(lay)[..., None]) * rad[..., None] + (r.normal(size=(many, 1, 3)) * .06 + (g.normal(size=(90, 1, 3)) * .10)[lock]) * step(.05, .2, f)[None, :, None]; stray = r.random(many) < .012; Y += (r.normal(size=(many, 1, 3)) * .55 * stray[:, None, None]) * (f ** 2)[None, :, None]
+        Z = np.concatenate([X, Y[:, 4:]], 1); upto = way(Z)[:, -1] * (1 - .20 * r.random(many) ** 1.5)
+    Z = smooth(Z, 3); sZ = way(Z); base = sZ[:, 59]; out = np.empty((many, m, 3)); h = np.linspace(0, 1, m); near = 1 + 1.5 * np.exp(-((h - .40) / .10) ** 2) if tail else np.ones(m)  # points stand closer where it turns at the knot
+    for i in range(many):
+        L = min(upto[i], sZ[i, -1]); at = base[i] / L; w = np.interp(np.linspace(0, 1, 200), [0, 1], [1, 1]) + (1.6 * np.exp(-((np.linspace(0, 1, 200) - at - .05) / .07) ** 2) if tail else 0); c_ = np.concatenate([[0], np.cumsum((w[1:] + w[:-1]) / 2)]); u = np.interp(h, c_ / c_[-1], np.linspace(0, 1, 200)) * L
+        for e_ in range(3):
+            out[i, :, e_] = np.interp(u, sZ[i], Z[i, :, e_])
+    out = standing(D, out, .05); parts, normals, tags = [out], [n], [np.zeros(many, int)]
+    if wound:  # the tie: an elastic wound round the hair where it leaves the head
+        a = np.linspace(0, 1, m)[None] * 2 * np.pi * 1.25 + r.random((wound, 1)) * 6.28; v = r.random((wound, 2)) * 2 - 1; rr = neck * 1.02 + .26 + .20 * v[:, :1] * np.sqrt(np.clip(1 - v[:, 1:] ** 2, 0, 1)); hh = 1.35 + .42 * v[:, 1:]; W = T + (np.cos(a) * rr)[..., None] * a_ + (np.sin(a) * rr)[..., None] * b_ + hh[..., None] * k; parts.append(W); normals.append(np.repeat(k[None], wound, 0)); tags.append(np.full(wound, 1))
+    P, N = zip(*[small(head, D, q, k, fine, m, r), aside(head, D, loose, m, r), sideburns(head, side_, m, r)]); parts += P; normals += N; tags += [np.zeros(fine, int), np.repeat([2, 3], [loose // 2, loose - loose // 2]), np.zeros(side_, int)]
+    return np.concatenate(parts), np.concatenate(normals), np.concatenate(tags)
+
+
+def small(head, D, q0, k, many, m, r, curl=1.0):
+    """New hair along the whole line: fine, short, each its own way, most of it lying back with the rest, some of it curling out at the temples and the nape."""
+    def where(p):
+        d = np.where(p[:, 2] > 0, line(p), 9); low = 1.9 - 4.3 * step(-1.5, -4.5, p[:, 2]); e = np.where(p[:, 2] <= 0, p[:, 1] - low, 9); return np.exp(-((d - .15) / .42) ** 2) + .5 * np.exp(-((e - .3) / .8) ** 2) * (p[:, 1] < 6) + 1e-9
+    q, n = roots(head, many, r, lambda p: where(p) * (1 - .8 * burn(p))); d = np.where(q[:, 2] > 0, line(q), .5); v = k * 12 + C - q; v = unit(v - (v * n).sum(1, keepdims=True) * n); temple = step(3.5, 6, np.abs(q[:, 0])) * (q[:, 2] > 0); v = unit(v + r.normal(size=v.shape) * (.30 + .30 * curl * temple[:, None]) + np.array([0, -1.0, 0]) * (curl * temple * .55 * r.random(many) + .5 * (q[:, 2] <= 0) * r.random(many))[:, None]); v = unit(v - (v * n).sum(1, keepdims=True) * n * .92)
+    L = (.35 + 1.7 * r.random(many) ** 1.8) * (.55 + .75 * step(-.5, .7, d)) * (1 + (.7 * curl - .4) * temple); s = np.linspace(0, 1, m)[None, :, None] * L[:, None, None]; side = np.cross(v, n) * (r.normal(size=(many, 1)) * .16); X = q[:, None] + v[:, None] * s + side[:, None] * s * s + n[:, None] * (np.minimum(s * .30, .06 + s * .07) - s * s / 22); return smooth(lying(D, standing(D, X, .03), .06 + .13 * s[..., 0]), 1), n
+
+
+def aside(head, D, many, m, r):
+    """The loose locks that frame the face: thin ones from the temple down before the ear, bent out a little and in again below the cheek, ending by single hairs."""
+    out, nor = [], []; F = head.middle; front = np.flatnonzero((np.abs(F[:, 0]) > 5.2) & (F[:, 2] > .2) & (F[:, 1] < 9) & (F[:, 1] > -9)); g = np.random.default_rng(3); each = many // 6
+    for sign in (1, -1):
+        for b, (y0, z0, long, wide) in enumerate(((7.6, 4.7, 13.5, .30), (6.6, 4.0, 9.5, .26), (5.4, 3.2, 6.0, .24))):  # where it grows, how long it is, how wide at the root
+            many_ = each + (many - 6 * each if sign < 0 and b == 2 else 0); place = np.array([6.3 * sign, y0, z0]); p, n = roots(head, many_, r, lambda x: np.exp(-(np.linalg.norm(x[:, 1:] - place[1:], axis=1) / wide) ** 2) * (x[:, 0] * sign > 4) + 1e-12); L = long * (1.05 if sign > 0 else .92) * (1 - .42 * r.random(many_) ** 1.5); drop = np.linspace(0, 1, m)[None] * L[:, None]; ph, ph2 = g.random(2) * 6.28; near_ = step(0, 3, drop); own = r.normal(size=(2, many_, 1)) * .13 * (1 - .55 * step(.2, .8, drop / long)) * near_; loose = (r.random((many_, 1)) < .10) * r.normal(size=(2, many_, 1)) * .35 * near_
+            y = p[:, 1:2] - drop * .985; z = p[:, 2:3] * (1 - near_) + near_ * (z0 - .35 - .055 * drop + .42 * np.sin(drop / 5.4 * 3.14 + ph)) + own[0] + loose[0]
+            near = cKDTree(F[front][:, 1:]).query(np.stack([y, z], -1).reshape(-1, 2), k=6)[1]; same = np.where(np.sign(F[front][near][:, :, 0]) == sign, np.abs(F[front][near][:, :, 0]), 0).max(1).reshape(y.shape); same = np.where(same > 0, same, 6.4); x = np.maximum(same, np.maximum.accumulate(same, 1) - .06 * drop); x = x + .10 + (.32 + .22 * np.sin(drop / 6 * 3.14 + ph2)) * step(0, 4, drop) + own[1] * .8 + np.abs(loose[1])
+            X = np.stack([sign * x, y, z], -1); X = X + (p - X[:, 0])[:, None] * np.exp(-drop / 1.2)[..., None]; X[:, 0] = p; out.append(standing(D, smooth(X, 4), .12)); nor.append(n)
+    return np.concatenate(out), np.concatenate(nor)
+
+
+def sideburns(head, many, m, r, low=-.6, full=2.6, long=1.0):
+    """Short fine hair before the ear that runs out in single hairs. low: how far down the last of it grows, full: from where on there is all of it."""
+    q, n = roots(head, many, r, lambda p: burn(p) * step(-.35, .7, line(p)) * step(low, full, p[:, 1]) + 1e-9); return down_of(q, n, m, r, long * (.5 + .9 * r.random(many)) * np.clip(.45 + (q[:, 1] - low - .6) / 5, .35, 1.2), (0, -1.0, -.12)), n
+
+
+def nape(D, X, r, low=-5.0, high=.30):
+    """Behind the ears and down the neck cut hair is shorn into the skin: it lies closer the lower it is, and ends by single hairs in no straight line."""
+    y, z = X[..., 1], X[..., 2]; back = (z < -1.0) & (y < 2.5); cap = np.where(back, high + 3.2 * step(-3.5, 2.5, y), 9.0); root = X[:, 0].copy(); d, n = away(D, X); X = X - n * np.maximum(d - cap, 0)[..., None]; X[:, 0] = root; g = np.random.default_rng(2)
+    end = low + .10 * np.abs(X[..., 0]) ** 1.4 + (g.normal(size=160) * .45)[locks(X, 160, r)][:, None] + (1.9 * r.random(len(X)) ** 1.7)[:, None]; return bs.above(X, (z < -1.0) & (y < end) & (np.arange(X.shape[1]) > 0)[None], X.shape[1])
+
+
+def kept(h, a):
+    """The strands of a cut as they are drawn, their ways out of the skin."""
+    _, P = comb.strands(h, a); return P.astype("f8"), a["strand_normal"] / 127.0
+
+
+def relined(head, D, X, n, r, fine, k, short=None, front=1.5):
+    """The same cut with a hairline that thins out: what grows within a centimetre and a half of it is planted anew, as thick as hair stands there, each hair going the way of those beside it; short fine hairs among them.
+    k: which way the fine hairs lie; short(places): how long hair is there at most. As many strands as before."""
+    many, m = X.shape[:2]; q = X[:, 0]; t = step(-1.5, -4.5, q[:, 2]); low = 1.9 - 4.3 * t; edge = np.where(q[:, 2] > 0, line(q) < front, q[:, 1] - low < 1.7) | shell(q); S = X[~edge]; L = length(S); full = S[L > np.percentile(L, 20)]
+    ref = roots(head, 40000, r, lambda p: np.ones(len(p)))[0]; w = grown(ref) * (ref[:, 1] > -6); t = step(-1.5, -4.5, ref[:, 2]); near = np.where(ref[:, 2] > 0, line(ref) < front, ref[:, 1] - 1.9 + 4.3 * t < 1.7); inner = cKDTree(q[~edge]).query_ball_point(ref[~near & (w > .9)][:2000], 1.0, return_length=True).mean() / np.pi; area = head.area[(head.middle[:, 1] > -30)].sum()
+    want = int(np.clip(inner * area * (w * near).sum() / len(ref), 200, .5 * many)); p, pn = roots(head, want, r, lambda x: grown(x) * np.where(x[:, 2] > 0, line(x) < front, x[:, 1] - 1.9 + 4.3 * step(-1.5, -4.5, x[:, 2]) < 1.7) + 1e-12); N = p[:, None] + bs.between(full if len(full) > 500 else S, p, r, .9)
+    if short is not None:
+        N = spaced(N, m, np.minimum(short(p) * (.8 + .4 * r.random(want)), length(N)))
+    d = np.where(p[:, 2] > 0, line(p), 9); some = np.flatnonzero((d < 1.2) & (r.random(want) < .55 * step(1.2, .1, d))); N[some] = spaced(N[some], m, length(N[some]) * (.25 + .6 * r.random(len(some)))); N = standing(D, N, np.minimum(.04 + .05 * way(N), .15)); Y, yn = small(head, D, None, k, fine, m, r, 0.0); spare = len(S) + want + fine - many; stay = np.ones(len(S), bool)
+    if spare > 0:  # what is hidden goes first
+        deep = bs.covered(head, S)[:, m // 3:].mean(1); stay[r.choice(len(S), min(spare, len(S) - 1), replace=False, p=(lambda z: z / z.sum())(step(np.percentile(deep, 30), np.percentile(deep, 90), deep) + .02))] = False
+    return np.concatenate([S[stay], N, Y])[:many], np.concatenate([n[~edge][stay], pn, yn])[:many]
+
+
+# ---- what is done to which cut: (strands, ways out, tags or none, how many guides each tag has, what changes in the cut's description)
+
+def tie_up(name, head, D, h, a, r):
+    X, n, tag = tied(name, head, D, h["strands"], h["shape_points"], r); return X, n, (tag, {0: None, **({1: 6} if (tag == 1).any() else {}), 2: 9, 3: 9}), dict(knot=1)
+
+
+BACK = unit(np.array([0, .75, -.66]))
+
+
+def barbered(head, D, X, n, r, fine=2600, k=BACK, side=1500, low=-1.2, full=.8, end=-5.0, short=None):
+    """What all short cuts share: the soft line in front, sideburns that point down and run out, the nape shorn into the skin."""
+    many, m = X.shape[:2]; far = burn(X[:, 0]) > .5; X, n = relined(head, D, X[~far], n[~far], r, fine, k, short); X = nape(D, X, r, end); far = burn(X[:, 0]) > .5; X, n = X[~far], n[~far]; side = max(side, many - len(X)); Y, yn = sideburns(head, side, m, r, low, full); stay = r.permutation(len(X))[:many - side]; return np.concatenate([X[stay], Y]), np.concatenate([n[stay], yn])
+
+
+def slick(name, head, D, h, a, r):
+    X, n = barbered(head, D, *kept(h, a), r); return X, n, None, {}
+
+
+def quiffed(name, head, D, h, a, r):
+    """The hair over the forehead stands up and is laid back from there: highest in front, lower towards the crown, close at the sides."""
+    X, n = kept(h, a); m = X.shape[1]; q = X[:, 0]; w = step(6.5, 9.5, q[:, 1]) * step(-7, 3.5, q[:, 2]) * step(7.2, 4.6, np.abs(q[:, 0])) * step(3.0, 8.0, length(X)); t = np.linspace(0, 1, m)[None]; g = np.random.default_rng(6); lock = locks(X, 150, r, (0, .5, .8, 1)); u = step(0, .42, t) * (1 - .62 * step(.45, 1, t))
+    front = step(-2.0, 6.5, q[:, 2]); rise = (1.0 + 2.3 * front) * (.88 + .24 * g.random(150)[lock]) * (.70 + .30 * r.random(len(X)) ** .5); X = X + (np.array([0, 1.0, 0])[None, None] * (rise * w)[:, None, None] + np.array([0, 0, 1.0])[None, None] * ((1.5 * front - .2) * w)[:, None, None] + np.array([1.0, 0, 0])[None, None] * ((g.normal(size=150) * .28)[lock] * w)[:, None, None]) * u[..., None]
+    X = smooth(X, 1); X, n = barbered(head, D, X, n, r, 1800); return X, n, None, {}
+
+
+def clippers(head, D, X, n, r, long, top, many, fine=1500, lean=(0, -1.0, -.45), low=-1.6, full=.6):
+    """The sides and the back shorn: long(places): what the clippers leave there, none of it where top(places) is 1. Cut anew, as thick as the skin has it; the top stays as it was."""
+    all_, m = X.shape[:2]; keep = r.random(len(X)) < top(X[:, 0]); X, n = X[keep], n[keep]; q, qn = roots(head, many, r, lambda p: np.where(p[:, 1] < 4, np.maximum(grown(p), burn(p) * step(low, full, p[:, 1]) * step(-.35, .7, line(p))), grown(p)) * (1 - top(p)) + 1e-12); L = long(q) * (.75 + .5 * r.random(many)); lift = step(.4, 1.6, L)
+    Y = down_of(q, qn, m, r, L, lean, .20, .06); Y = Y + qn[:, None] * (np.linspace(0, 1, m)[None] * (L * .42 * (1 - .5 * lift))[:, None])[..., None]; Z, zn = small(head, D, None, BACK, fine, m, r, 0.0); room = all_ - many - fine; stay = r.permutation(len(X))[:room]; return np.concatenate([X[stay], Y, Z]), np.concatenate([n[stay], qn, zn])
+
+
+def faded(name, head, D, h, a, r):
+    """A fade: next to nothing at the ears and the nape, then longer and longer up to the hair on top, which lies forward."""
+    X, n = kept(h, a)
+    X = smooth(lying(D, X, .12 + (1.25 + 1.0 * step(3.5, 8, X[..., 2])) * step(0, 2.5, way(X))), 1); top = lambda p: step(8.6, 10.6, p[:, 1] + .12 * np.maximum(p[:, 2], 0)); long = lambda p: .10 + 2.3 * step(1.5, 10.0, p[:, 1] + .10 * np.maximum(p[:, 2], 0)) ** 1.7; X, n = relined(head, D, X, n, r, 400, np.array([0, .3, .95]), None, 1.2)
+    X, n = clippers(head, D, X, n, r, long, top, 36000); return X, n, None, {}
+
+
+def buzzed(name, head, D, h, a, r):
+    """Clipped alike all over, a little shorter at the sides, the line in front straight and soft."""
+    X, n = kept(h, a); many, m = X.shape[:2]; long = lambda p: .30 + .50 * step(2, 9, p[:, 1]); q, qn = roots(head, many - 1500, r, lambda p: np.where(p[:, 1] < 4, np.maximum(grown(p), burn(p) * step(-1.2, .8, p[:, 1]) * step(-.35, .7, line(p))), grown(p)) + 1e-12); f = q - np.array([.8, 13.5, -6.5]); lean = unit(f * [1, .6, 1]) + np.array([0, -.8, 0]) * step(8, 3, q[:, 1])[:, None]; L = long(q) * (.75 + .5 * r.random(len(q))) * np.where(q[:, 2] > 0, .55 + .45 * step(0, 1.2, line(q)), 1)
+    Y = down_of(q, qn, m, r, L, lean, .22, .05); Y = Y + qn[:, None] * (np.linspace(0, 1, m)[None] * (L * .55)[:, None])[..., None]; Z, zn = small(head, D, None, np.array([0, .3, .95]), 1500, m, r, 0.0); return np.concatenate([Y, spaced(Z, m, np.minimum(length(Z), .7))]), np.concatenate([qn, zn]), None, {}
+
+
+def of(source, name):
+    """The strands of another cut, as they were before this."""
+    return kept(*pack.read(os.path.join(source, name + ".people")))
+
+
+def closed_sides(X):
+    """Between what falls before the shoulder and what falls behind it hair leaves the neck bare from the ear down: both are drawn towards each other there, and part only on the shoulder."""
+    X = X.copy(); at = np.linalg.norm(X[..., 1:] - np.array([-13.0, 0]), axis=2); y, z = X[..., 1], X[..., 2]; j = np.argmin(np.abs(y + 13), 1); reach = y.min(1) < -11; front = np.where(reach, z[np.arange(len(X)), j] > -1.0, False); behind = reach & ~front; heights = np.arange(3, -20, -1.0); del at
+    for sign in (1, -1):
+        gap = []; edge = []
+        for v in heights:
+            on = (np.abs(y - v) < .8) & (X[..., 0] * sign > 3.0); f, b = z[on & front[:, None]], z[on & behind[:, None]]; f, b = (np.percentile(f, 2) if len(f) > 40 else 0, np.percentile(b, 98) if len(b) > 40 else 0); gap.append(max(f - b, 0)); edge.append((f, b))
+        gap = np.convolve(np.pad(np.array(gap), 2, mode="edge"), np.ones(5) / 5, "valid"); edge = np.array(edge); h = -heights; g = np.interp(-y, h, gap) * step(3.5, .5, y) * step(-24, -15, y) * (X[..., 0] * sign > 1.5); f, b = np.interp(-y, h, edge[:, 0]), np.interp(-y, h, edge[:, 1])
+        X[..., 2] += np.where(front[:, None], -g * .62 * np.exp(-np.maximum(z - f, 0) / 2.6), np.where(behind[:, None], g * .50 * np.exp(-np.maximum(b - z, 0) / 2.6), 0))
+    return X
+
+
+def rested(D, X, r, high=1.5):
+    """What falls before the shoulders lies on the chest, and behind them on the back, instead of hanging before them: as deep as there is hair, no farther."""
+    layer = r.random(len(X))[:, None]; y = X[..., 1]; cap = .15 + high * layer + 9 * step(-13.5, -8.0, y); root = X[:, 0].copy(); L = np.linalg.norm(np.diff(X, axis=1), axis=2)
+    for _ in range(12):
+        d, n = away(D, X); n[..., 1] *= .3; n = unit(n); pull = np.clip(d - cap, 0, 1.1) * (d < 8.9); X = X - n * pull[..., None]; X[:, 1:-1] = X[:, 1:-1] * .6 + (X[:, :-2] + X[:, 2:]) * .2
+    for j in range(1, X.shape[1]):  # as long as it was
+        v = X[:, j] - X[:, j - 1]; X[:, j] = X[:, j - 1] + v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6) * L[:, j - 1:j]
+    X[:, 0] = root; return standing(D, X, np.minimum(.12, .02 + .05 * way(X)))
+
+
+def filled(head, D, X, n, r, many, least=1.0):
+    """Where little hair lies over the skin, along partings and at the crown, more of it grows: as much is taken from what is hidden."""
+    q, qn = roots(head, 24000, r, lambda p: grown(p) * (p[:, 1] > 5)); thin = np.clip(least - bs.cover(X, q), 0, 1) ** 1.2 * (np.where(q[:, 2] > 0, line(q) > .6, True)); k = r.choice(len(q), many, replace=False, p=(thin + 1e-9) / (thin + 1e-9).sum()); S = X[length(X) > np.percentile(length(X), 30)]; Y = q[k][:, None] + bs.between(S, q[k], r, .6); Y = standing(D, Y, np.minimum(.05 + .05 * way(Y), .12))
+    deep = bs.covered(head, X)[:, X.shape[1] // 3:].mean(1); p = step(np.percentile(deep, 40), np.percentile(deep, 95), deep) + .01; out = r.choice(len(X), many, replace=False, p=p / p.sum()); stay = np.ones(len(X), bool); stay[out] = False; return np.concatenate([X[stay], Y]), np.concatenate([n[stay], qn[k]])
+
+
+def across(X):
+    """Two ways across each strand: along the head or body it lies on, and out from it."""
+    T = unit(np.gradient(X, axis=1)); mid = np.array([0, 4.0, -1.0]); o = X - mid; o[..., 1] = np.where(X[..., 1] < 4, 0, o[..., 1]); A = unit(np.cross(T, unit(o))); return T, A, np.cross(A, T)
+
+
+def tide(q, r, wide=5.0):
+    """A number between 0 and 1 for each place of the head that differs little from place to place."""
+    k = r.normal(size=(6, 3)) / wide; a = r.random(6) * 6.28; return (np.sin(q @ k.T + a).sum(1) / 4.4 + .5)
+
+
+def waved(X, r, high, long, start, many=240):
+    """Waves: hair that lies side by side swings to the same side at the same height, each lock a little its own way. high, long: centimetres a wave swings and measures; start: how far from the root it begins."""
+    s = way(X); g = np.random.default_rng(21); lock = locks(X, many, r); q = X[:, 0]; mid = np.zeros((many, 3)); np.add.at(mid, lock, q); mid /= np.maximum(np.bincount(lock, minlength=many), 1)[:, None]; phase = (tide(mid, g, 6.0) * 1.1 + g.normal(size=many) * .07)[lock] + r.normal(size=len(X)) * .022; step_ = (long * (.88 + .26 * g.random(many)))[lock][:, None]
+    T, A, B = across(X); far = X[..., 1] * -1; a = 2 * np.pi * ((s + .35 * far * .0) / step_ + phase[:, None]); amp = (high * (.70 + .6 * g.random(many)))[lock][:, None] * step(start, start + long, s) * (1 + .25 * step(.7, 1, s / s[:, -1:])); C_ = np.zeros((many, X.shape[1], 3)); np.add.at(C_, lock, X); C_ /= np.maximum(np.bincount(lock, minlength=many), 1)[:, None, None]
+    X = X + (C_[lock] - X) * (.38 * step(start, start + 14, s))[..., None]; return X + A * (np.sin(a) * amp)[..., None] + B * ((np.cos(a + .5) * .42 + .22) * amp)[..., None]
+
+
+def ringlets(X, r, wide, turn, start, many=430, thick=.34):
+    """Curls: every lock winds round the way it falls. wide: its radius, turn: how far down one turn goes."""
+    n, m = X.shape[:2]; g = np.random.default_rng(22); lock = locks(X, many, r); s = way(X); C_ = np.zeros((many, m, 3)); count = np.maximum(np.bincount(lock, minlength=many), 1); np.add.at(C_, lock, X); C_ = smooth(C_ / count[:, None, None], 3); T, A, B = across(C_); sL = way(C_)
+    sense = np.where(g.random(many) < .5, 1, -1); step_ = turn * (.82 + .4 * g.random(many)); a = 2 * np.pi * sense[lock][:, None] * (sL[lock] / step_[lock][:, None] + g.random(many)[lock][:, None] + r.normal(size=(n, 1)) * .035); w = (wide * (.72 + .5 * g.random(many)))[lock][:, None] * step(start, start + 7, s)
+    own = X - C_[lock]; near = np.linalg.norm(own, axis=2, keepdims=True); limit = thick * (.6 + .8 * g.random(many))[lock][:, None, None]; tight = own * np.minimum(1, limit / np.maximum(near, 1e-6)); k = step(start * .5, start + 7, s)[..., None]; stray = (r.random(n) < .05)[:, None, None]; base = X * (1 - k) + (C_[lock] + tight) * k; X = np.where(stray, X * .5 + base * .5, base)
+    return X + A[lock] * (np.cos(a) * w)[..., None] + B[lock] * (np.sin(a) * w)[..., None]
+
+
+def fuller(X, by, r):
+    """Volume: the whole of it stands off the head by so much more from the ears down."""
+    s = way(X); T, A, B = across(X); return X + B * (by * step(2, 14, s) * (.4 + .6 * r.random((len(X), 1))))[..., None]
+
+
+def ended(X, r, hem, uneven=2.2):
+    """Cut at one height, each lock a little higher or lower, single hairs much."""
+    lock = locks(X, 170, r); g = np.random.default_rng(23); return bs.above(X, X[..., 1] < hem + ((g.random(170) - .4) * uneven)[lock][:, None] + (r.random(len(X)) ** 2.2 * uneven * 1.6)[:, None], X.shape[1])
+
+
+def long_cut(name, head, D, h, a, r, source=HAIR):
+    """The long cuts: one length whatever the parting, partings without bare places, hair that lies on chest and back; waves and curls in those that are called so."""
+    kind, _, comb_ = name.rpartition("_") if name.endswith(("_side", "_fringe", "_middle")) else (name, "", ""); base = dict(curly="long_wavy", shoulder="long_wavy", blowout="blowout" if comb_ != "side" else "long_straight").get(kind, kind); base = "long_straight" if comb_ == "side" and kind in ("curly", "shoulder", "long_wavy") else base
+    X, n = of(source, base + ("_" + comb_ if comb_ in ("side", "fringe") else "")); many = h["strands"]; m = dict(long_wavy=32, shoulder=30, blowout=32, curly=48).get(kind, h["shape_points"]); room = int(many * h["shape_points"] / m); pick = r.permutation(len(X))[:room]; X, n = X[pick], n[pick]
+    hem = dict(long_straight=-31, long_wavy=-33, blowout=-30, shoulder=-13.5, curly=-24)[kind]; X = ended(X, r, hem - dict(curly=9, long_wavy=2, shoulder=1.5).get(kind, 0)); X, n = filled(head, D, X, n, r, int(.05 * len(X))); X = spaced(X, m); X = closed_sides(X); X = rested(D, X, r, dict(curly=2.6, blowout=2.4, long_wavy=2.0).get(kind, 1.5)); keep = X.copy(); brow = (X[:, -1, 1] > 1.5) & (X[:, -1, 2] > 5) & (X[:, 0, 1] > 6)  # a fringe stays straight
+    if kind == "long_wavy":
+        X = waved(fuller(X, .5, r), r, 1.15, 9.5, 7)
+    elif kind == "shoulder":
+        X = waved(fuller(X, .5, r), r, .95, 7.5, 6)
+    elif kind == "blowout":
+        X = waved(fuller(X, .7, r), r, .75, 13, 9, 160)
+    elif kind == "curly":
+        X = ringlets(fuller(X, .9, r), r, 1.0, 4.6, 4.5)
+    X[brow] = keep[brow]; X = standing(D, X, np.minimum(.12, .02 + .05 * way(X))); return X, n, None, dict(bends=dict(curly=42, long_wavy=28, shoulder=26, blowout=26).get(kind, 19), width=1.2 * (many / room) ** .5)
+
+
+RECIPES = dict(ponytail=tie_up, bun=tie_up, slick_back=slick, quiff=quiffed, fade=faded, buzz=buzzed)
+for k_ in ("long_straight", "long_wavy", "shoulder", "curly", "blowout"):
+    for v_ in ("", "_side", "_fringe"):
+        RECIPES[k_ + v_] = long_cut
+
+
+def main(names, source=HAIR):
+    head = bh.Head(); D = head.d.astype("f8")
+    for name in names or RECIPES:
+        h, a = pack.read(os.path.join(source, name + ".people"))
+        if h.get("groomed"):
+            continue
+        r = np.random.default_rng(5); X, n, own, new = RECIPES[name](name, head, D, h, a, r, *([source] if RECIPES[name] is long_cut else [])); c = dict(bs.BASE, **bs.SOURCES[name]) | dict(m=X.shape[1]) | new
+        bs.stored(name, c, X, n, head, D, r, "groomed", own, comb.SHORT, groomed=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
