@@ -337,7 +337,7 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 			p.merge({"marks": picture("skins/%s_marks.png" % part), "is_face": part == "face", "tone": Vector2(a.number("skin.melanin"), a.number("skin.blood")), "freckles": a.number("skin.freckles"), "aged": a.number("skin.age"),
 				"pores": a.number("skin.pores"), "oil": a.number("skin.oil"), "stubble": maxf(a.number("beard.shadow"), under), "gloss": a.number("makeup.gloss"), "lipstick": a.number("makeup.lips"), "blush": a.number("makeup.blush"),
 				"eye_shadow": a.number("makeup.eyes"), "lip_colour": _vec(a.colour("makeup.lip_color")), "shadow_colour": _vec(a.colour("makeup.eye_color")), "beard_colour": _vec(hair, 0.8),
-				"hair_colour": _vec(hair.lerp(Color(0.33, 0.322, 0.308), a.number("hair.grey"))), "scalp": 0.0 if style == "none" or style == "" else 2.0 if style.begins_with("cur") and style != "curtains" or style == "afro" else 1.8 if style.begins_with("bun") or style.begins_with("ponytail") or style.begins_with("braids") or style == "buzz" else 1.0})
+				"hair_colour": _vec(hair.lerp(Color(0.33, 0.322, 0.308), a.number("hair.grey"))), "scalp": 0.0 if style == "none" or style == "" else 2.0 if style.begins_with("cur") and style != "curtains" or style == "afro" else 1.8 if style.begins_with("bun") or style.begins_with("ponytail") or style == "buzz" else 1.0})
 		"eye":
 			m.shader = shader("eye")
 			p.merge({"eye_map": picture("skins/eye_map.png"), "iris_dark": _vec(a.colour("eyes.dark")), "iris_light": _vec(a.colour("eyes.light")), "pupil": a.number("eyes.pupil"), "veins": a.number("eyes.veins"), "aged": a.number("skin.age")})
@@ -360,7 +360,7 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 			var man: bool = not is_woman(a.body)
 			var paint: bool = mascara > 0.3
 			# lashes stay dark when the hair turns grey; a man's are fewer and lighter. The same numbers in renderer.js
-			var lash: Vector3 = _vec(own, 0.07 if paint else 0.22 if man else 0.13) + (Vector3.ZERO if paint else Vector3(0.010, 0.008, 0.007) * grey)
+			var lash: Vector3 = _vec(own, 0.07 if paint else 0.30 if man else 0.24) + (Vector3.ZERO if paint else Vector3(0.010, 0.008, 0.007) * grey)
 			p.merge({"colour": lash, "dense": 1.0 if paint else (0.68 if man else 0.88) - 0.15 * grey, "rooted": 0.3 + 0.6 * mascara, "opaque": 0.88 + 0.12 * mascara} if surface == "lash" else {"colour": brow, "dense": a.number("brows.density")})
 		_:
 			m.shader = shader("cloth")

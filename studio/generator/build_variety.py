@@ -5,7 +5,7 @@ import os
 import paths
 
 SKIN = [.25, .45, .6, .8, 1.0, 1.3, 1.6, 1.9, 2.3, 2.7, 3.1]
-CLOTH = ["#d9d5cc", "#22242a", "#3d4a5c", "#8c2f39", "#1f6b45", "#c27a3e", "#a8793e", "#4f6b5a", "#7a5a78", "#2b4a7e", "#c9a7a0", "#d9a441", "#5c6470", "#93a7b8", "#e8e4da", "#6b3f3a"]
+CLOTH = ["#d9d5cc", "#22242a", "#3d4a5c", "#8c2f39", "#1f6b45", "#c27a3e", "#a8793e", "#4f6b5a", "#7a5a78", "#2b4a7e", "#2f5d62", "#d9a441", "#5c6470", "#93a7b8", "#e8e4da", "#6b3f3a"]
 DARK = ["#2a2f3d", "#1b1c22", "#3b3630", "#474c55", "#39353a", "#23283a", "#5a5146"]
 DENIM = ["#41597c", "#2c3a55", "#6d87a8", "#25282f"]
 SHOE = ["#e9e7e1", "#1f2126", "#2b4a7e", "#8c2f39", "#5d6470", "#c9b79a"]
@@ -49,7 +49,7 @@ def person(i, sex, age, wear, skin, hair, outfit, **k):
 CAST = [
     person(0, "f", "adult", "casual", .85, dict(style="long_wavy", color="#2a1a10", tip_color="#6b4526"), dict(top=g("tee_fitted"), bottom=g("jeans_slim"), shoes=g("sneaker")), brows=dict(density=.6), eyes=dict(dark="#241609", light="#553c22"), makeup=dict(lips=.25, lip_color="#a8505a", mascara=.5)),
     person(1, "f", "adult", "sport", 2.3, dict(style="ponytail", color="#0d0908"), dict(top=g("tank", "#c2473f"), bottom=g("leggings"), shoes=g("runner", "#3a3f4a", tint3="#c2473f")), brows=dict(density=.55), makeup=dict(lips=.3, lip_color="#7a2f35", mascara=.6), eyes=dict(dark="#0c0604", light="#2c1a10")),
-    person(2, "f", "adult", "smart", .42, dict(style="bob", color="#6e3b1f"), dict(top=g("blouse"), bottom=g("skirt_midi"), shoes=g("flats", "#5a2a2a")), freckles=.5, brows=dict(density=.6), makeup=dict(lips=.2, lip_color="#b0605c", mascara=.5), eyes=dict(dark="#1e2416", light="#525a40")),
+    person(2, "f", "adult", "smart", .42, dict(style="bob", color="#6e3b1f"), dict(top=g("blouse", "#2f5d62"), bottom=g("skirt_midi"), shoes=g("flats", "#5a2a2a")), freckles=.5, brows=dict(density=.6), makeup=dict(lips=.2, lip_color="#b0605c", mascara=.5), eyes=dict(dark="#1e2416", light="#525a40")),
     person(3, "f", "adult", "business", .75, dict(style="bun", color="#120c0a"), dict(top=g("blazer_fitted"), bottom=g("trousers_wide", "#2b2a30"), shoes=g("flats", "#1c1a1a")), makeup=dict(lips=.55, lip_color="#8a2f35", eyes=.35, mascara=.7), brows=dict(density=.5)),
     person(4, "f", "young", "casual", 1.7, dict(style="curls", color="#1f120b"), dict(full=g("dress_summer", "#3f7a72", tint2="#f2e6c8"), shoes=g("hightop", "#e9e5da")), brows=dict(density=.7)),
     person(5, "f", "elder", "casual", .55, dict(style="bob", color="#4a3a30", grey=.92), dict(top=g("sweater", "#6d7f95"), bottom=g("trousers_wide", "#4a443d"), shoes=g("loafer", "#4a3226")), brows=dict(density=.4), makeup=dict(lips=.35, lip_color="#9a4a4a", blush=.35)),
@@ -61,7 +61,7 @@ CAST = [
     person(11, "m", "adult", "business", .7, dict(style="slick_back", color="#17100c", grey=.12), dict(top=g("blazer"), bottom=g("trousers", "#23283a"), shoes=g("oxford")), skin_age=.35, beard=dict(style="none", length=1, shadow=.8), brows=dict(density=1), eyes=dict(dark="#2b3237", light="#8c989c")),
     person(12, "m", "young", "casual", 1.3, dict(style="curly_top", color="#2a1a10"), dict(top=g("hoodie", "#8c4a34"), bottom=g("jeans", "#2c3a55"), shoes=g("hightop")), brows=dict(density=.65), eyes=dict(dark="#241609", light="#553c22")),
     person(13, "m", "elder", "casual", 1.1, dict(style="side_part", color="#3a2e28", grey=.88), dict(top=g("shirt_short"), bottom=g("trousers", "#6b6152"), shoes=g("loafer", "#3a261a")), beard=dict(style="moustache", length=1, shadow=.2), brows=dict(density=1)),
-    person(14, "m", "child", "casual", .5, dict(style="mop", color="#6a4526", length=.82), dict(top=g("tee", "#3f6f93", tint2="#f2efe6", pattern="stripes"), bottom=g("shorts"), shoes=g("sneaker", "#3a4a5e")), freckles=.4, brows=dict(density=.45), eyes=dict(dark="#222f3a", light="#6a7d88")),
+    person(14, "m", "child", "casual", .5, dict(style="side_part", color="#3b2616", length=.9, volume=.85), dict(top=g("tee", "#3f6f93", tint2="#f2efe6", pattern="stripes"), bottom=g("shorts"), shoes=g("sneaker", "#3a4a5e")), freckles=.4, brows=dict(density=.45), eyes=dict(dark="#222f3a", light="#6a7d88")),
     person(15, "m", "child", "sport", 2.7, dict(style="buzz", color="#0c0806"), dict(top=g("jersey"), bottom=g("shorts_sport"), shoes=g("runner", "#e9e7e1", tint3="#1f6b45")), brows=dict(density=.6), eyes=dict(dark="#0c0604", light="#2c1a10")),
 ]
 

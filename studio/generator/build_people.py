@@ -33,7 +33,7 @@ def picture(name, size):
 
 def brow(a):
     """The hairs of the brows, linear: the same numbers as in renderer.js and person_appearance.gd."""
-    own = linear(a["brows"].get("color") or a["hair"]["color"]); own = own * (.60 if own[0] > .01 else .75); return mix(own, np.array([.345, .300, .255]), min(1, a["hair"]["grey"] * .8))
+    own = linear(a["brows"].get("color") or a["hair"]["color"]); own = own * (.60 if own[0] > .01 else .75); return mix(own, np.array([.370, .305, .275]), min(1, a["hair"]["grey"] * .8))
 
 
 # ---- skin: the lines of PIGMENT in scene.glsl.js
@@ -73,8 +73,21 @@ def fract(x):
     return x - np.floor(x)
 
 
-def print_(mx, my, k):
-    """The printed patterns of PRINT, over metres."""
+def edge(d, e): return np.clip(.5 - d / e, 0, 1)
+
+
+def flower(x, y, r, e):
+    l = np.hypot(x, y); k = np.abs(np.cos(np.arctan2(y, x) * 2.5)); f = edge(l - r * (.5 + .5 * k ** .55), e)
+    return mix(f, .12 + .88 * edge(l - r * .10, e), edge(l - r * .24, e))
+
+
+def leaf(x, y, r, e):
+    t = x / r; y = np.abs(y); w = r * .34 * np.maximum(1 - t * t, 0) ** .75 * (1 - .25 * t)
+    return edge(y - w + np.maximum(np.abs(t) - .97, 0) * r, e) * (1 - .7 * edge(y - r * .018, e))
+
+
+def print_(mx, my, k, e):
+    """The printed patterns of PRINT, over metres; e: metres in one point of the picture."""
     if k == "stripes":
         return step(-.12, .12, np.sin(my * 6.2832 / .030))
     if k == "pinstripe":
@@ -84,19 +97,11 @@ def print_(mx, my, k):
         return np.clip(sum(s) * .36 + sum(t) * .3, 0, 1)
     if k == "dots":
         gx, gy = mx / .022, my / .022; gx = gx + .5 * (np.floor(gy) % 2); return step(.0042, .0036, np.hypot((fract(gx) - .5) * .022, (fract(gy) - .5) * .022))
-    cell = lambda x, y: fract(np.sin(x * 127.1 + y * 311.7) * 43758.5453); o = np.zeros_like(mx)
-    for L, z in ((0, .052), (1, .031)):
-        gx, gy = mx / z + L * 3.7, my / z + L * 3.7; ix, iy = np.floor(gx), np.floor(gy)
-        for y in (-1, 0, 1):
-            for x in (-1, 0, 1):
-                cx, cy = ix + x, iy + y; a, b = cell(cx + L * 17, cy + L * 17), cell(cx + 31 + L * 9, cy + 31 + L * 9); qx, qy = (gx - cx - .25 - .5 * a) * z, (gy - cy - .25 - .5 * b) * z
-                t = a * 6.2832; qx, qy = np.cos(t) * qx - np.sin(t) * qy, np.sin(t) * qx + np.cos(t) * qy
-                if k == "flowers":
-                    l = np.hypot(qx, qy); f = step(.003, -.001, l - z * (.24 + .16 * b) * (.62 + .38 * np.abs(np.cos(np.arctan2(qy, qx) * 2.5)))) * (1 - .75 * step(z * .075, z * .06, l))
-                else:
-                    w = z * .16 * np.sin(np.clip((qx / z + .42) / .84, 0, 1) * 3.1416) * (.75 + .5 * b); f = step(.0006, -.0004, np.abs(qy) - w) * (np.abs(qx) <= z * .42) * (1 - .8 * step(.0007, .0002, np.abs(qy)))
-                o = np.maximum(o, f)
-    return o
+    cell = lambda x, y: fract(np.sin(x * 127.1 + y * 311.7) * 43758.5453); z = .040 if k == "flowers" else .039; gy = my / z; gx = mx / z + .5 * (np.floor(gy) % 2); ix, iy = np.floor(gx), np.floor(gy); a, b = cell(ix, iy), cell(ix + 31, iy + 31)
+    turn = lambda x, y, t: (np.cos(t) * x - np.sin(t) * y, np.sin(t) * x + np.cos(t) * y)
+    x, y = turn((gx - ix - .5) * z - (b - .5) * z * .1, (gy - iy - .5) * z - (cell(ix + 57, iy + 57) - .5) * z * .1, a * 6.2832); o = flower(x, y, z * (.27 + .09 * b), e) if k == "flowers" else leaf(x, y, z * (.40 + .05 * b), e)
+    hx, hy = mx / z + .5 * (np.floor(my / z + .5) % 2) + .25, my / z + .5; x, y = turn((fract(hx) - .5) * z, (fract(hy) - .5) * z, cell(np.floor(hx) + 11, np.floor(hy) + 11) * 6.2832)
+    return np.maximum(o, flower(x, y, z * .11, e) * .85 if k == "flowers" else leaf(x, y, z * .15, e) * .8)
 
 
 def cloth(w, size):
@@ -105,11 +110,11 @@ def cloth(w, size):
     t1, t2, t3 = pick("colour"), pick("tint2"), pick("tint3"); u, v = np.meshgrid((np.arange(W) + .5) / W, 1 - (np.arange(H) + .5) / H); z = I[..., 2] * 2; pattern = g.get("pattern", l.get("pattern", "none")); shoe = bool(l.get("shoe"))
     c = np.tile(t1, (H, W, 1)); mid = step(.25, .75, z) * (1 - step(1.25, 1.75, z))
     if pattern != "none":
-        q = max(.2, g.get("print_size") or 1); c = mix(c, linear(g["print_colour"]) if g.get("print_colour") else t2, print_(u * w["metres"] / q, v * w["metres"] / q, pattern) * (1 - step(.2, .6, z)))
+        q = max(.2, g.get("print_size") or 1); c = mix(c, linear(g["print_colour"]) if g.get("print_colour") else t2, print_(u * w["metres"] / q, v * w["metres"] / q, pattern, w["metres"] / q / W) * (1 - step(.2, .6, z)))
     c = mix(mix(c, t2, mid), t3, step(1.25, 1.75, z)); worn = g.get("worn", l.get("worn", 0)) or 0; d = I[..., 1] * .025
     if worn:
-        k = worn * (step(-.05, .22, I[..., 0] - .8) * .45 + .35 * step(.0045, .001, np.abs(d - .0035)) + .09); c = mix(c, c * 1.7 + [.045, .05, .055], np.clip(k, 0, .8))
-    c = c * (.72 + .34 * step(.45, .95, I[..., 0]))[..., None]; metal = I[..., 3] if I.shape[2] > 3 else I[..., 0] * 0; c = mix(c, mix(np.array([.62, .60, .56]), t2, .35), step(.25, .6, metal))
+        A = I[..., 3] if I.shape[2] > 3 else I[..., 0] * 0; fade = np.where(A < .26, A * 5, 0) * (not shoe); k = worn * (step(-.02, .24, I[..., 0] - .8) * .24 + .35 * step(.0045, .001, np.abs(d - .0035)) + .03 + .86 * fade); c = mix(c, c * 1.6 + [.075, .080, .085], np.clip(k, 0, .94))
+    pale = step(.22, .60, c @ np.array([.2126, .7152, .0722])); c = c * mix(mix(.76, 1, pale), mix(1.06, 1, pale), step(.45, .95, I[..., 0]))[..., None]; metal = I[..., 3] if I.shape[2] > 3 else I[..., 0] * 0; c = mix(c, mix(np.array([.62, .60, .56]), t2, .35), step(.25, .6, metal))
     r = np.clip(mix(np.full((H, W), g.get("rough") or l.get("rough", .8)), .62, mid * shoe), .12, 1); r = mix(r, .34, step(.25, .6, metal)); return np.clip(c, 0, 1), N[..., :3], np.dstack([.55 + .45 * step(.35, .85, I[..., 0]), r, step(.25, .6, metal)]), t1
 
 

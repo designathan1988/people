@@ -422,7 +422,9 @@ func _outfit() -> Array[Dictionary]:
 		var d: PeopleStore.Garment = _store.garment(name)
 		var fit: PackedVector3Array = d.fit(_store.fit_of(_a.body))
 		var hang: float = float(_store.pack("outfits/" + name).head.get("hang", -1.0))
-		var skin: PackedVector3Array = _p if hang < 0.0 else _worn(hang)  # what it is tied to
+		var looks: PackedVector4Array = PackedVector4Array()
+		looks.resize(_store.body_points)
+		var skin: PackedVector3Array = _p if hang < 0.0 else _worn(hang, looks)  # what it is tied to
 		var p: PackedVector3Array = PackedVector3Array()
 		p.resize(d.count)
 		var wide: float = PeopleTailor.number(g, "wide", 1.0)
@@ -450,8 +452,7 @@ func _outfit() -> Array[Dictionary]:
 				weights = weights.duplicate()
 				_hem(p, cover.lows, d, bones, weights)
 			far = cover.tucked(p)
-			if name.begins_with("skirt"):
-				_let_out(list, Drum.new(p, d.index, _model.joints[27], true), cover)
+			_let_out(list, Drum.new(p, d.index, _model.joints[27], true), cover)
 		var n: PackedVector3Array = PackedVector3Array()
 		n.resize(d.count)
 		for i: int in range(0, d.index.size(), 3):
@@ -471,7 +472,7 @@ func _outfit() -> Array[Dictionary]:
 		for i: int in d.hides.size():
 			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
 				hidden[d.hides[i]] = 1
-		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": _n if hang < 0.0 else _worn_n(skin)})
+		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": _n if hang < 0.0 else _worn_n(skin, looks)})
 	var trousers: PackedVector3Array = PackedVector3Array()
 	for w: Dictionary in list:
 		if w["slot"] == "bottom":
@@ -488,7 +489,7 @@ const ARMS: PackedInt32Array = [9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 2
 
 ## The trunk as cloth feels it, one smooth form: a tape round it at every height, which spans from breast to breast and over the hollow of the back; below what stands out cloth comes in no steeper than
 ## `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin. The same as worn in outfit.js and in compose.py.
-func _worn(hang: float) -> PackedVector3Array:
+func _worn(hang: float, looks: PackedVector4Array) -> PackedVector3Array:
 	const ROWS: int = 56
 	const A: int = 72
 	var j: PackedVector3Array = _model.joints
@@ -565,11 +566,17 @@ func _worn(hang: float) -> PackedVector3Array:
 		var g: int = int(h) * A
 		var m: float = lerpf(lerpf(tape[g + a], tape[g + b], f - floorf(f)), lerpf(tape[g + A + a], tape[g + A + b], f - floorf(f)), h - int(h))
 		out[i] = out[i].lerp(Vector3(m * sin(t), y, z0 + m * cos(t)), on)
+		var w: int = maxi(0, int(minf(ROWS - 1.001, h + 0.5)) - 1)
+		var look: Vector3 = Vector3(sin(t), (tape[w * A + a] - tape[mini(w + 2, ROWS - 1) * A + a]) / (2.0 * dy), cos(t)).normalized() * on
+		looks[i] = Vector4(look.x, look.y, look.z, on)
 	return out
 
 
-func _worn_n(skin: PackedVector3Array) -> PackedVector3Array:
+## Which way it looks: outwards from its axis, for between the legs skin looks down.
+func _worn_n(skin: PackedVector3Array, looks: PackedVector4Array) -> PackedVector3Array:
 	var n: PackedVector3Array = _normals(skin)
+	for i: int in _store.body_points:
+		n[i] = (n[i] * (1.0 - looks[i].w) + Vector3(looks[i].x, looks[i].y, looks[i].z)).normalized()
 	for i: int in range(_store.body_points, n.size()):
 		n[i] = _n[i]
 	return n

@@ -23,7 +23,7 @@ view.setup(library, library.cast()[0])      # one of the sixteen
 view.setup(library, library.person(1234))   # or the person of a number: always the same one
 
 # every frame
-view.set_level(library.level_for(distance_to_camera))
+view.set_level(library.level_for(distance_to_camera, view.level))   # the level now shown gives the change some margin
 view.pose(root_transform, &"walkN1", seconds, &"idle", other_seconds, blend)
 view.face(weights)                          # 13 values, in the order of PeopleComposer.FACE
 
@@ -32,13 +32,13 @@ view.release()
 
 - `PeopleLibrary.clip_speed(appearance, clip)` says how fast to move a person so the feet do not slide.
 - `PeopleLibrary.wind` moves the hair. `PersonView.set_hair_share()` draws fewer strands on slow machines.
-- People are composed on worker threads: one light model for levels 2 and 3, one full model for levels 0 and 1, each only when it is asked for. Until the full one is finished, who was already seen from afar stays at level 2; the sixteen have level 2 ready at once. `PersonView.is_composed()` and the signal `shown` tell when it is done. Ask for level 1 a little before the person comes near.
+- People are composed on worker threads: one light model for levels 2 and 3, one full model for levels 0 and 1, each only when it is asked for. Until the full one is finished, who was already seen from afar stays at level 2. All people are composed, the sixteen too, so nobody is ever shown from an old file. A change between levels 1 and 2 takes a quarter of a second, point by point (`PeopleLibrary.blend_seconds`, 0 = at once). `PersonView.is_composed()` and the signal `shown` tell when it is done. Ask for level 1 a little before the person comes near.
 - Lights that reach people from behind should cast shadows. A light without shadows passes through the head and draws a bright line on the lower lip.
 - A `DirectionalLight3D` with a wide `light_angular_distance` (above about 1 degree) draws dotted, grainy shadows on arms and sleeves: that is how Godot samples such lights. Keep the sun near 0.5, or use 0.
 - `shadow_blur` also widens the gap that Godot leaves round whatever casts a shadow. Above about 0.6 the hair loses its shade on the forehead. The demo uses blur 0.5, `shadow_bias` 0.02 and `shadow_normal_bias` 1; that looks like the page.
 - Close meshes leave the graphics card when nobody shows them. The last eight people let go of are kept in memory for who comes back.
 - Levels 2 and 3 are drawn by `PeopleCrowd`: people with the same look share one draw. Reuse looks in a big crowd.
-- `close.glb` and `near.glb` hold the same people for other tools and for checking. The addon does not read them, because it dresses and shapes people while the game runs; it does read `medium.glb`, `far.glb` and `crowd_1024.png` of the sixteen.
+- `close.glb` and `near.glb` hold the same people for other tools and for checking. The addon does not read them, because it dresses and shapes people while the game runs; nor does it read `medium.glb`, `far.glb` and `crowd_1024.png`: they are for use on their own.
 - To export the game, turn on the plugin *People* in Project Settings. It adds the `.people` and `.json` files. Or write `*.people, *.json` in the export preset's filter for non-resource files.
 
 ## Add a person
@@ -99,7 +99,7 @@ Look at a new garment in the studio in `walkN1`, `run`, `sitIdle`, `crouchIdle`,
 
 ## Add a face
 
-Faces are people who do not exist. `studio/generator/people.json` lists them: `photo` is the number of a drawn person, `sculpt` and `rest` are small corrections.
+Faces are people who do not exist. `studio/generator/people.json` lists them: `photo` is the number of a drawn person, `sculpt` and `rest` are small corrections. `apart` moves groups of faces away from their mean, `traits` has the names of the studio's sliders and is baked into the face (the sliders begin at 0 again), `brow` takes parts of the brow off (`lower`, `upper`, `tail`) and says its least thickness (`fill`).
 
 1. `python synthetic.py <codes_folder> <weights.pt> <out_folder> <numbers>` draws a person from the front, the left and the right (needs the free sources below and PyTorch on the processor).
 2. `python fit_people.py <folder> <numbers>` measures the head from the three pictures. `python real_faces.py` carries it to the points of the game's faces.
@@ -140,11 +140,11 @@ Seen from beyond nine metres, hair is one skin (`hair_hull.py`). `python hair_hu
 - From `near` on, skin under cloth is drawn in (`UNDER` and `EDGE` in `compose.py`, the same in `people_composer.gd`), so that coarse cloth never shows it.
 - Fewer hairs are wider ones (`COVER` in `people_hair.gd`).
 
-After any change of a body, a garment, a haircut or a movement run, in this order: `build_variety.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`. The ready `medium.glb` and `far.glb` are imported files: open the project once in the editor, or run Godot with `--headless --import`, before you look.
+After any change of a body, a garment, a haircut or a movement run, in this order: `build_variety.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`. After a haircut or a beard run `build_hair_far.py` before `build_people.py`: it lays the real strands round the head and writes light, cover and direction for the hair seen from afar. `python studio/tools/check_levels.py` says whether anything seen from afar is older than what it was made from. The ready `medium.glb` and `far.glb` are imported files: open the project once in the editor, or run Godot with `--headless --import`, before you look.
 
 ## Add or change a movement
 
-`build_motion.py` holds a list: for every clip the recording it comes from, its first and last frame and what is done to it. Run it, then `python build_crowd.py`. It writes `library/motion_man.people` and `motion_woman.people`. The 61 names, the skeleton and the length of the walks are the game's: do not change them.
+`build_motion.py` holds a list: for every clip the recording it comes from, its first and last frame and what is done to it. Run it, then `python build_crowd.py`. It writes `library/motion_man.people`, `motion_woman.people`, `motion_girl.people` and `motion_boy.people`: the same clips, frames and times, worked out on their own bodies. The 61 names, the skeleton and the length of the walks are the game's: do not change them.
 
 - `rocket.py` reads the full recordings of Microsoft Rocketbox (`read_fbx.py` turns the FBX files into arrays once), `retarget.py` lays any BVH file on the skeleton, `posture.py` takes the lasting stoop out.
 - `touch.py` measures how deep hands, forearms and elbows go into the body, the clothes and each other on dressed people of four sizes, and moves them out. `python touch.py <clip>` prints what is left.
@@ -156,7 +156,7 @@ A face never acts apart from its body. `build_acting.py` lists two kinds of cuts
 - `WHOLE`: movements taken whole, body, fingers, head, gaze, blinks and face of one actor at the same frames. They go to `<cache>/acted/`, from where `build_motion.py` takes them untouched.
 - `FACES`: faces alone, for the other movements. `WARM`, `JOY` and `TENSE` say which movement gets which; all others are calm.
 
-The face numbers are Apple's blend shape coefficients, 0 to 1, and are laid on as recorded; only what the actor's resting face reads is taken off (`performance.py`). Do not limit, smooth or add to them: that is what made faces look like masks. `library/acting.people` keeps them as a few modes, and how deep the skin folds at each moment.
+The face numbers are Apple's blend shape coefficients, 0 to 1, and are laid on as recorded; only what the actor's resting face reads is taken off (`performance.py`). Do not limit, smooth or add to them: that is what made faces look like masks. The one exception is `meant()`: anger, argument, disgust, tension and grief are turned a little, because on these heads they read as smiles. After a new `acting.people` run `python build_levels.py body`. `library/acting.people` keeps them as a few modes, and how deep the skin folds at each moment.
 
 In the game `PersonView.pose()` plays the acting of the clip by itself. `PersonView.face()` adds the thirteen shapes on top and lets the acting fade while a feeling is asked for.
 
@@ -214,7 +214,13 @@ Needs Python 3.11 or newer with `numpy scipy opencv-python numba meshoptimizer p
 
 `studio/generator/paths.py` says where it looks for them; set `PEOPLE_SOURCES`, `PEOPLE_KIT` (the folder with `reference/`) and `PEOPLE_CACHE` for other places.
 
-Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `pony.py` (it ties the ponytail: hair on the head as far as a small knot, then the tail), `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `women.py`, `builds.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `pony.py` (it ties the ponytail: hair on the head as far as a small knot, then the tail), `groom.py` (hairlines, sideburns, lengths, waves and curls of 27 cuts, one recipe a cut), `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `fitted.py`, `vee.py`, `covers.py`, `trims.py`, `build_levels.py`, `build_hair_far.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+
+- `women.py` gives the women their builds from the anatomical shapes of the body model (chest, waist, hips, arms, hands), `builds.py` gives men and children theirs and everybody the hands and calves. The joints stay where the reference has them. After `women.py again` run `builds.py 0 1 2 3 4 5`. Person 4 and the children keep their plain bodies.
+- `fitted.py` ties tops and dresses to the body as cloth feels it: one smooth form that spans from breast to breast and over the hollow of the back (`compose.worn`, the same in `outfit.js` and `people_composer.gd`). Such a garment has `hang` in its head. `covers.py` says what each garment hides; run it after every change of a body or a top.
+- `trims.py` comes after everything that draws the garments' pictures: buttons with rim, holes and thread, buttonholes, where jeans are washed out. It also packs the pictures tighter without changing a point.
+- `shoes.py` makes shoes with their socks; socks take the shoe's second colour (`tint2`). Run `build_levels.py` for the shoes afterwards.
+- `weaves.py`: the fourth channel of a weave says how much its threads shine. `tricot` is the weave of leggings and track jackets.
 
 `comb.py`, `sleek.py`, `calm.py` and `eyes.py` work on each file once and mark it; they leave marked files alone. So do `unlined.py`, which takes the turned-in strip out of every hem (its long stiff faces came through the cloth as tears), `tie.py`, which gives the suit its tie back from afar, `leaves.py`, which turns the bands of collars the right way out, lays jacket collars on the shoulders and puts single points of a jacket's hem in line and takes the crumpled tongue out of high shoes, and `vee.py`, which clears stains of old creases from the blouse's neck and the jackets' hems. Run them in that order. After `comb.py` or `sleek.py` always run `build_crowd.py`: it brings the game's copy of every strand up to date (`python3 studio/tools/check_strands.py` tells whether it is). The faces' `_skin.jpg` were touched up after `photo_skin.py`: running it again undoes that.
 

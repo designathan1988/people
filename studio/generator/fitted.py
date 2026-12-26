@@ -58,13 +58,26 @@ def take_in(name, folder=None):
         on = step(J[51, 1] + .015 * S, J[51, 1] - .070 * S, y) * (1 - step(.10, .45, arm)) * step(y0 + .02 * S, y0 + .09 * S, y); on *= (1 - step(y_waist - .012, y_waist - .035, y)) if dress else 1.0; goal = read_off(R, y0, dy, y, t) + np.interp(y, [y_hip, y_waist, y_bust - .04 * S, y_bust], [hip, waist, (waist + bust) / 2, bust])
         new = slow + (goal - slow) * on + fold * (1 - (1 - keep) * on); more = new - r; near, i = cKDTree(q[src]).query(q, k=12); w = np.exp(-(near / .012) ** 2) + 1e-9; new = np.where(shell, new, r + (w * more[src][i]).sum(1) / w.sum(1)); was = P.copy(); P[:, 0] = np.sin(t) * new; P[:, 2] = z0 + np.cos(t) * new; print("taken in", name, "up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
         if name in ("tank", "dress_long"):
-            bare(P, T, arm, b, (R, y0, dy, z0))
-        out_of_skin(P, T, b)
+            bare(P, T, arm, b, (R, y0, dy, z0), a["uv"] / 65535 * h["metres"])
+        if name not in ("blazer", "blazer_fitted", "coat"):  # their fronts have corners
+            for Q in places.values():
+                rims(Q, T)
+        out_of_skin(P, T, b, arm)
         if own:
             narrower(f, h, a, T, P, r, slow, goal, on, keep, arm < .5)
+        if name in ("blazer", "blazer_fitted", "coat"):  # a stiff sleeve and the shirt's cuff stay with the forearm and do not turn with the hand
+            B = a["bones"]; left = P[:, 0] > 0
+            for i in range(4):
+                hand = np.isin(B[:, i], [9, 10, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]); B[hand, i] = np.where(left, 18, 19)[hand]
     # tied to the skin right beneath, on the form cloth feels
-    k0 = "f" if "f" in bodies else next(iter(bodies)); b = bodies[k0]; n = b.b; X = b.worn(hang); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; sw = b.c["shares"][:n] / 65535; sa = np.where(np.isin(b.c["bones"][:n], compose.ARMS), sw, 0).sum(1); tri = tri[sa[tri].mean(1) < .4]; c = X[tri]; look = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); mid = c.mean(1); mid[:, 2] -= b.joints[27, 2] + .01; mid[:, 1] = 0; tri = tri[((look * mid).sum(1) > .3 * np.linalg.norm(look, axis=1) * np.linalg.norm(mid, axis=1)) | (c[:, :, 1].mean(1) > b.joints[51, 1] - .03)]  # none of those between the legs
-    at = np.flatnonzero(arm < .35); idx, s = nearest(places[k0][at], X, tri); tie = a["tie"].astype(int); share = a["tie_share"] / 65535.0; tie[at] = np.c_[idx, idx[:, :1]]; share[at] = np.c_[s, np.zeros(len(at))]; share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
+    k0 = "f" if "f" in bodies else next(iter(bodies)); b = bodies[k0]; n = b.b; X = b.worn(hang); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; sw = b.c["shares"][:n] / 65535; sa = np.where(np.isin(b.c["bones"][:n], compose.ARMS), sw, 0).sum(1); tri = tri[sa[tri].mean(1) < .4]; q = X[tri]; look = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); mid = q.mean(1); mid[:, 2] -= b.joints[27, 2] + .01; mid[:, 1] = 0; tri = tri[((look * mid).sum(1) > .3 * np.linalg.norm(look, axis=1) * np.linalg.norm(mid, axis=1)) | (q[:, :, 1].mean(1) > b.joints[51, 1] - .03)]  # none of those between the legs
+    at = np.flatnonzero(arm < .35); idx, s = nearest(places[k0][at], X, tri); tie = a["tie"].astype(int); share = a["tie_share"] / 65535.0; tie[at] = np.c_[idx, idx[:, :1]]; share[at] = np.c_[s, np.zeros(len(at))]
+    one = np.unique(np.round(places[k0], 5), axis=0, return_inverse=True)[1].reshape(-1); comp = connected_components(coo_matrix((np.ones(3 * len(T)), (one[T].ravel(), np.roll(one[T], -1, 1).ravel())), (one.max() + 1,) * 2), directed=False)[1][one]; main = np.flatnonzero(used & (comp == np.bincount(comp[used]).argmax()) & (arm < .35)); beneath = cKDTree(places[k0][main])
+    for z in np.unique(comp[used]):  # a button goes with the cloth right under it and keeps its shape
+        m = np.flatnonzero(used & (comp == z))
+        if len(m) < 90 and np.ptp(places[k0][m], axis=0).max() < .05 and arm[m].max() < .35:
+            i = main[beneath.query(places[k0][m].mean(0))[1]]; tie[m] = tie[i]; share[m] = share[i]
+    share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
     off = {k: places[k] - (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) for k, b in bodies.items()}; h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
     for k, v in off.items():
         a["fit_" + k] = np.round(v / h["step"]).astype("i2")
@@ -79,23 +92,40 @@ def settle(P, T, uv, arm, much):
     have = many[one] > 0; move = go[one] / np.maximum(many[one], 1)[:, None]; near, i = cKDTree(P[have]).query(P[~have], k=6); w = 1 / (near + 1e-3) ** 2; move[~have] = (w[..., None] * move[have][i]).sum(1) / w.sum(1, keepdims=True) * step(.05, .015, near[:, 0])[:, None]; P += move
 
 
-def out_of_skin(P, T, b, least=.0035):
+def rims(P, T, rounds=8, which=None):
+    """Hems, necklines and armholes are even lines: every border is smoothed along itself, without growing shorter, and the cloth beside it goes along."""
+    one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; X = np.zeros((n, 3)); X[one] = P; e = np.stack([one[T], np.roll(one[T], -1, 1)], 2).reshape(-1, 2); e = e[e[:, 0] != e[:, 1]]; s, inv, c = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True); e = s[c == 1]; deg = np.bincount(e.ravel(), minlength=n); line = (deg == 2) & (True if which is None else which(X))
+    if not len(e):
+        return
+    A = coo_matrix((np.ones(2 * len(e)), (e.ravel(), e[:, ::-1].ravel())), (n, n)).tocsr(); Y = X.copy()
+    for _ in range(rounds):
+        for k in (.5, -.52):
+            Y[line] += k * ((A @ Y)[line] / 2 - Y[line])
+    at = np.flatnonzero(line); near, i = cKDTree(X[at]).query(X, k=4); w = 1 / (near + 5e-4) ** 2; go = (w[..., None] * (Y - X)[at][i]).sum(1) / w.sum(1, keepdims=True) * step(.018 if which is None else .045, .002, near[:, 0])[:, None]; go[at] = (Y - X)[at]; P += go[one]
+
+
+def out_of_skin(P, T, b, arm, least=.0035):
     """No cloth in the skin: what lies in it comes out, and the cloth round it a little."""
-    n = b.b; tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p); at = np.unique(T)
+    n = b.b; tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p); at = np.unique(T); sleeve = arm[at] > .3; own = tri[np.where(np.isin(b.c["bones"][:n], compose.ARMS), b.c["shares"][:n] / 65535, 0).sum(1)[tri].mean(1) < .45]
     for _ in range(2):
-        idx, s = nearest(P[at], b.p, tri); skin = (b.p[idx] * s[..., None]).sum(1); out = (N[idx] * s[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[at] - skin) * out).sum(1); near, i = cKDTree(P[at]).query(P[at], k=16); under = np.where(near < .006, g[i], -9).max(1) > g + .0004; want = np.where(under, least - .0022, least)  # of two layers the inner one stays the inner one
+        idx, s = nearest(P[at], b.p, own); i2, s2 = nearest(P[at][sleeve], b.p, tri); idx[sleeve], s[sleeve] = i2, s2  # the arm says nothing about the trunk's cloth
+        skin = (b.p[idx] * s[..., None]).sum(1); out = (N[idx] * s[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[at] - skin) * out).sum(1); near, i = cKDTree(P[at]).query(P[at], k=16); under = np.where(near < .006, g[i], -9).max(1) > g + .0004; want = np.where(under, least - .0022, least)  # of two layers the inner one stays the inner one
         lack = np.where((g < want) & (g > -.020), want - g, 0); move = out * lack[:, None]; w = np.exp(-(near / .012) ** 2); soft = (w[..., None] * move[i]).sum(1) / w.sum(1, keepdims=True); P[at] += np.where((lack > 0)[:, None], move, soft)
 
 
-def bare(P, T, arm, b, form):
+def bare(P, T, arm, b, form, uv):
     """Without sleeves: the armhole ends a finger below the armpit, its border and the straps lie on the skin."""
     J = b.joints; n = b.b; X = b.p[:n]; w = np.where(np.isin(b.c["bones"][:n], compose.ARMS), b.c["shares"][:n] / 65535, 0).sum(1); pit = X[(w > .35) & (w < .65) & (np.abs(X[:, 0]) > .08) & (X[:, 1] < J[51, 1])][:, 1].min(); one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); e = np.sort(np.stack([one[T], np.roll(one[T], -1, 1)], 2).reshape(-1, 2), 1); _, inv, c = np.unique(e, axis=0, return_inverse=True, return_counts=True)
     rim = np.isin(one, e[c[inv.reshape(-1)] == 1]) & (np.abs(P[:, 0]) > .075) & (P[:, 1] > J[51, 1] - .26) & (P[:, 1] < J[51, 1] + .09); tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p)
     for s in (1, -1):
-        r = np.flatnonzero(rim & (P[:, 0] * s > 0)); y = P[r, 1]; up = max(0, pit - .012 - y.min()); lift = up * step(y.min() + .16, y.min(), y); d, i = cKDTree(P[r]).query(P, k=4); k = 1 / (d + 1e-3) ** 2; P[:, 1] += (k * lift[i]).sum(1) / k.sum(1) * step(.11, .0, d[:, 0]) * (P[:, 0] * s > 0)
-        R, y0, dy, z0 = form; t = np.arctan2(P[:, 0], P[:, 2] - z0); far = np.hypot(P[:, 0], P[:, 2] - z0); m = (d[:, 0] < .12) & (P[:, 0] * s > 0) & (P[:, 1] < J[51, 1] - .05); need = np.where(m, np.maximum(far, read_off(R, y0, dy, P[:, 1], t) + .004), far); P[:, 0] = np.sin(t) * need; P[:, 2] = z0 + np.cos(t) * need
+        r = np.flatnonzero(rim & (P[:, 0] * s > 0)); y = P[r, 1]; up = max(0, pit - .026 - y.min()); lift = up * step(y.min() + .16, y.min(), y); d, i = cKDTree(P[r]).query(P, k=4); k = 1 / (d + 1e-3) ** 2; P[:, 1] += (k * lift[i]).sum(1) / k.sum(1) * step(.17, .0, d[:, 0]) * (P[:, 0] * s > 0)
+        R, y0, dy, z0 = form; t = np.arctan2(P[:, 0], P[:, 2] - z0); far = np.hypot(P[:, 0], P[:, 2] - z0); m = step(.12, .07, d[:, 0]) * (P[:, 0] * s > 0) * step(J[51, 1] - .045, J[51, 1] - .090, P[:, 1]); need = far + np.maximum(read_off(R, y0, dy, P[:, 1], t) + .004 - far, 0) * m; P[:, 0] = np.sin(t) * need; P[:, 2] = z0 + np.cos(t) * need
         d = cKDTree(P[r]).query(P)[0]; m = np.flatnonzero((P[:, 0] * s > 0) & ((d < .05) | (P[:, 1] > J[51, 1] - .02))); idx, q = nearest(P[m], b.p, tri); skin = (b.p[idx] * q[..., None]).sum(1); out = (N[idx] * q[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[m] - skin) * out).sum(1); k = np.maximum(step(.05, .012, d[m]), step(J[51, 1] - .02, J[51, 1] + .03, P[m, 1])); near, j = cKDTree(P[m]).query(P[m], k=16); level = np.where(near < .012, g[j], -9).max(1)  # of its two layers the outer one lies at 5 mm, the turned one stays beneath it
         want = .0055 + np.clip(g - level, -.0030, 0); P[m] += out * ((np.minimum(g, want) - g) * k + np.maximum(0, want - .0008 - g))[:, None]
+    near = (step(.13, .07, cKDTree(P[np.flatnonzero(rim)]).query(P)[0]) * step(J[51, 1] - .01, J[51, 1] - .05, P[:, 1]))[:, None]
+    for _ in range(5):  # what was pushed together beside it lies flat again
+        Q = P.copy(); settle(Q, T, uv, arm, 1.0); P += (Q - P) * near
+    rims(P, T, 60, lambda X: (np.abs(X[:, 0]) > .075) & (X[:, 1] > J[51, 1] - .26) & (X[:, 1] < J[51, 1] + .09))  # one curve all round, before and behind
 
 
 def falls(name, folder=None, top=.24):

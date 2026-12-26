@@ -64,12 +64,12 @@ def laps(R, hip, who, w=None):
     ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); skins = touch.dressed(ref, True)[1]; w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
     for c, sg in (("l", 1), ("r", -1)):
         hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; V = skins["thigh_" + c][0]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
-        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); fold = lady and steep < .55; first = (.47 if c == "l" else .53) if fold else (.60 if c == "l" else .67)
+        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); fold = lady and steep < .55; first = (.47 if c == "l" else .53) if fold else (.60 if c == "l" else .67) + .12 * steep
         for f in np.linspace(first, .16, 24):
-            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .022]) if not fold else np.array([sg * .058, at[1], top + .044 + (.026 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]
+            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .014]) if not fold else np.array([sg * .058, at[1], top + .044 + (.020 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]; o = I["thigh_" + ("r" if c == "l" else "l")]; want = (want + np.einsum("tij,j->ti", R[:, o], rest - J[o]) + P[:, o]) / 2 if fold else want
             if np.linalg.norm(want - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
-        way = r.unit(kn - th); go = np.array([-sg * .60, 0, .02]) + way * .80 if fold else way - np.array([sg * (.22 + .10 * steep), 0, .06]); along = r.unit(np.einsum("tij,j->ti", Rt, r.unit(go))); down = np.einsum("tij,j->ti", Rt, np.array([sg * .18 * (not fold), 0, -1.0])); a0, n0, _ = palm(J, c); y = r.unit(down - along * (down * along).sum(1, keepdims=True)); turn = np.stack([along, y, np.cross(along, y)], 2) @ np.stack([a0, n0, np.cross(a0, n0)], 1).T
+        way = r.unit(kn - th); go = np.array([-sg * .60, 0, .02]) + way * .80 if fold else way - np.array([sg * (.22 + .50 * steep), 0, .06 + .22 * steep]); along = r.unit(np.einsum("tij,j->ti", Rt, r.unit(go))); down = np.einsum("tij,j->ti", Rt, np.array([sg * .18 * (not fold), 0, -1.0])); a0, n0, _ = palm(J, c); y = r.unit(down - along * (down * along).sum(1, keepdims=True)); turn = np.stack([along, y, np.cross(along, y)], 2) @ np.stack([a0, n0, np.cross(a0, n0)], 1).T
         pole = (P[:, sh] + want) / 2 + np.array([sg * (.16 if fold else .10), -.10, -.12]); old = R[:, [hand] + fingers_of(c)]; R = r.two_bones(R, J, hip, sh, el, hand, P[:, hand] * (1 - W) + want * W, P[:, el] * (1 - W) + pole * W); R[:, hand] = acting.slerp(old[:, 0], turn, W); rests = hands.resting(J, c, hands.LAID)
         for k, b in enumerate(fingers_of(c)):
             R[:, b] = acting.slerp(old[:, 1 + k], turn @ rests.get(r.NAMES[b], np.eye(3)), W)
@@ -190,7 +190,7 @@ def hung(R, hip, who, walks=False):
     """The hand of an arm that hangs is two or three centimetres from the thigh, and the whole arm brings it there: a forearm that stands off by itself seems to carry a bucket."""
     ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); _, skins, arms = touch.dressed(ref, touch.seated(R)); front = r.unit(r.smooth(R[:, I["pelvis"], :, 2] * [1, 0, 1], 4)); left = np.cross([0, 1.0, 0], front)
     for c, sg in (("l", 1), ("r", -1)):
-        sh, el, wr = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); u, f = r.unit(el - sh), r.unit(wr - el); A, B = np.linalg.norm(J[I["forearm_" + c]] - J[I["upperarm_" + c]]), np.linalg.norm(J[I["hand_" + c]] - J[I["forearm_" + c]]); k = footing.ramp(-u[:, 1], .80, .93) * footing.ramp(-f[:, 1], .80, .93)
+        sh, el, wr = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); u, f = r.unit(el - sh), r.unit(wr - el); A, B = np.linalg.norm(J[I["forearm_" + c]] - J[I["upperarm_" + c]]), np.linalg.norm(J[I["middle_01_" + c]] - J[I["forearm_" + c]]); k = footing.ramp(-u[:, 1], .80, .93) * footing.ramp(-f[:, 1], .80, .93)
         if k.max() < .3:
             continue
         a0, n0, _ = palm(J, c); tip = r.unit(P[:, I["middle_03_" + c]] - P[:, I["middle_02_" + c]]); H = R[:, I["hand_" + c]]
@@ -199,7 +199,7 @@ def hung(R, hip, who, walks=False):
         x = touch.posed(R, P, J, *arms["hand_" + c]); gap = np.full(len(R), 9.0)
         for name in ("thigh_" + c, "pelvis"):
             V, N, tree = skins[name]; b = I[name]; y = np.einsum("tij,tpi->tpj", R[:, b], x - P[:, b][:, None]) + J[b]; d, i = tree.query(y.reshape(-1, 3)); d = d * np.sign(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1)); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
-        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .022, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
+        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .020, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
         for _ in range(4):
             a2 -= (A * np.sin(a2) + B * np.sin(a2 + lean) - want) / (A * np.cos(a2) + B * np.cos(a2 + lean))
         a2 = np.maximum(a2, np.minimum(a, np.radians(3))); k = r.smooth(k, 2); R[:, I["upperarm_" + c]] = around(front, (a2 - a) * k * sg) @ R[:, I["upperarm_" + c]]; low = [I["forearm_" + c], I["hand_" + c]] + fingers_of(c); R[:, low] = around(front, (a2 + lean - b) * k * sg)[:, None] @ R[:, low]

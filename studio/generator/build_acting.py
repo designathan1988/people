@@ -1,7 +1,7 @@
 """The acted movements: talk, listen, argue, angry, laugh, nervous as whole performances (body, fingers, head, gaze, blinks and face of one actor at the same moments),
 and quieter stretches of real faces for all the other movements. Everything comes from BEAT, as it was recorded; see performance.py.
 
-python3 build_acting.py [faces] -> <cache>/acted/<man|woman|boy|girl>_<clip>.npz (build_motion.py puts them into the movement library) and people/library/acting.people. Then calm.py, build_levels.py body."""
+python3 build_acting.py [faces|bodies] -> <cache>/acted/<man|woman|boy|girl>_<clip>.npz (build_motion.py puts them into the movement library) and people/library/acting.people. Then calm.py, build_levels.py body."""
 import json
 import os
 import sys
@@ -83,7 +83,7 @@ def body(take, a, b, who):
     if take in STILL:
         q, h2 = calm.quiet(q, h2, 1 / RATE, True)
     R2, h2 = footing.planted(r.globals_(q), h2, ref, 1 / RATE, True, flat=True, apart=dict(man=.26, woman=.20, boy=.21, girl=.175)[who], turnout=14.0, over=J[r.I["pelvis"]][2] - J[r.I["foot_l"]][2] - .018 * size, gap=.07)
-    R2 = r.globals_(bm.square(r.locals_(R2), h2, who)); R2 = hands.able(touch.freed(hands.able(R2, J), h2, ref), J); d = touch.measure(R2, h2, ref); print("  ", who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"}, flush=True)
+    R2 = r.globals_(bm.square(r.locals_(R2), h2, who)); R2 = bm.hung(hands.able(touch.freed(hands.able(R2, J), h2, ref), J), h2, who); d = touch.measure(R2, h2, ref); print("  ", who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"}, flush=True)
     q = r.locals_(R2); q[-1] = q[0] * np.where((q[-1] * q[0]).sum(-1, keepdims=True) < 0, -1, 1); h2[-1] = h2[0]; return q, h2
 
 
@@ -106,11 +106,15 @@ if __name__ == "__main__":
         W.append(w); tracks.append(dict(name=name, start=at, frames=len(w))); at += len(w)
     for clip, two in WHOLE.items():
         for who, cut in zip(("man", "woman"), two):
-            add(clip + "_" + who, meant(clip, face(*cut))); print(clip, who, cut, "%.1f s" % ((cut[2] - cut[1]) / RATE), flush=True)
+            if "bodies" not in sys.argv:
+                add(clip + "_" + who, meant(clip, face(*cut)))
+            print(clip, who, cut, "%.1f s" % ((cut[2] - cut[1]) / RATE), flush=True)
             if "faces" not in sys.argv:
                 for one in (who, dict(man="boy", woman="girl")[who]):
                     q, hip = body(*cut, one); np.savez_compressed(os.path.join(out, one + "_" + clip + ".npz"), q=q.astype("f4"), hip=hip.astype("f4"), rate=RATE, loops=True)
         clips[clip] = dict(man=clip + "_man", woman=clip + "_woman", own=False)
+    if "bodies" in sys.argv:
+        sys.exit()
     for name, cut in FACES.items():
         add(name, meant(name, face(*cut, silent=name.startswith(("calm", "warm", "tense")))))
     W = np.concatenate(W); q, b, off = squeezed(W, MODES); qs, bs = np.abs(q).max() / 32700, np.abs(b).max() / 32700; print("frames", len(W), "modes", MODES, "largest error of 95 frames in 100: %.2f mm" % off)

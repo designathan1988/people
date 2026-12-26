@@ -120,7 +120,7 @@ def pieces_of(t):
 
 def garment(name):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, d = pack.read(f); d = {k: v for k, v in d.items() if not k.startswith("index_")}
-    fit = next(k for k in "fmgb" if "fit_" + k in d); b = compose.Body(dict(body=dict(f=0, m=8, g=6, b=14)[fit])); P = compose.garment_points(d, h, fit, b.p); t = d["index"].astype("u4")
+    fit = next(k for k in "fmgb" if "fit_" + k in d); b = compose.Body(dict(body=dict(f=0, m=8, g=6, b=14)[fit])); P = compose.garment_points(d, h, fit, b); t = d["index"].astype("u4")
     n = compose.gather(P, t.astype(int), len(P), compose.twins(d, d["fit_" + fit].astype(int)))
     out = []; hold = tidy.doubled(P, t).astype("u1")
     for l in (1, 2, 3):

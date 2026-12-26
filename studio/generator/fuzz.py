@@ -125,7 +125,8 @@ def ribbons():
     pieces["brow"] = np.array(rows)
     rows = []
     for idx, share, w, s in zip(*lashes()):
-        hair(idx, share, np.zeros((len(idx), 3)), w, s, rows)
+        lash = (p[idx] * share[..., None]).sum(1); long = np.linalg.norm(np.diff(lash, axis=0), axis=1).sum(); t = np.linspace(0, 1, len(idx)); curl = np.stack([0 * t, .08 * t + .47 * t * t, -.14 * t * t], 1) * long if len(idx) == 5 else np.zeros((len(idx), 3))  # upper lashes turn up towards their tips
+        hair(idx, share, curl, w, s, rows)
     pieces["lash"] = np.array(rows)
     cat = np.concatenate
     return dict(idx=cat(P), share=cat(W), offset=cat(O), along=cat(H), seed=cat(S), width=cat(D), pieces=pieces)

@@ -135,7 +135,8 @@
     },
     "outfit": {
      "top": {
-      "name": "blouse"
+      "name": "blouse",
+      "colour": "#2f5d62"
      },
      "bottom": {
       "name": "skirt_midi"
@@ -743,9 +744,10 @@
      "traits": {}
     },
     "hair": {
-     "style": "mop",
-     "color": "#6a4526",
-     "length": 0.82
+     "style": "side_part",
+     "color": "#3b2616",
+     "length": 0.9,
+     "volume": 0.85
     },
     "outfit": {
      "top": {

@@ -223,7 +223,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 	var neck: float = joints[42].y
 	var jacket: bool = name.begins_with("blazer") or name == "coat" or name.begins_with("denim")
 	o.lies = o.top and name != "coat"
-	o.high = leg * (1.0 if padded else 0.78) + 0.010
+	o.high = leg * (1.0 if padded else 0.78) + (0.017 if padded else 0.010)
 	var even: PackedFloat32Array = gap.duplicate()  # its small folds and the inner side of its hem stay what they are on a lap
 	for turn: int in (6 if o.lies else 0):
 		var f: PackedFloat32Array = even.duplicate()

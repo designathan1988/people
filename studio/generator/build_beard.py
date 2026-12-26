@@ -17,13 +17,26 @@ from build_hair import CELL, LOW, step, unit
 
 G, K, STRANDS = 320, 20, 42000
 # lengths in centimetres; wide: how far out from the middle the chin's hair reaches; loose: how far hair stands off
+LIFT = .30  # the shader of the hair lifts every strand 2.6 mm along its normal: right for a head, a black rim round a jaw. The normals of a beard are this short, so it is lifted by less than a millimetre
 STYLES = {
     "moustache": dict(name="Bigode", lip=.95, chin=0, side=0, wide=0, loose=.5),
     "goatee": dict(name="Cavanhaque", lip=.72, chin=1.3, side=0, wide=2.3, loose=.6),
-    "short": dict(name="Barba curta", lip=.50, chin=.68, side=.46, wide=9, loose=.70),
-    "full": dict(name="Barba cheia", lip=.95, chin=2.6, side=1.35, wide=9, loose=.85),
+    "short": dict(name="Barba curta", lip=.50, chin=.68, side=.46, wide=9, loose=.40),
+    "full": dict(name="Barba cheia", lip=.95, chin=2.6, side=1.35, wide=9, loose=.65),
     "long": dict(name="Barba longa", lip=1.25, chin=8.0, side=2.4, wide=9, loose=1.0),
 }
+
+
+# the edge of the jaw from the lobe of the ear to the chin
+EDGE = np.array([[7.1, -.6, .6], [6.75, -3.0, 1.9], [6.0, -5.0, 4.0], [4.3, -6.9, 7.2], [2.3, -8.0, 9.4]])
+
+
+def rim(p):
+    """1 on the edge of the jaw and before the ear, where one looks along the skin and hairs pile up; 0 on cheek and chin."""
+    q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]; far = np.full(len(p), 9.0)
+    for a, b in zip(EDGE, EDGE[1:]):
+        t = np.clip(((q - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)[:, None]; far = np.minimum(far, np.linalg.norm(q - a - t * (b - a), axis=1))
+    return np.maximum(step(1.7, .5, far), step(4.2, 2.6, p[:, 2])) * step(1.5, 3.5, q[:, 0])
 
 
 def noise(p):
@@ -37,11 +50,11 @@ def parts(p):
     e = noise(p)
     line = -2.7 + 5.7 * np.exp(-np.maximum(z - 2.3, 0) / 2.5)  # from the sideburn down in a bow to the corner of the mouth
     cheek = step(line + .9, line - 1.0, y + .30 * e)
-    cheek = cheek * (.45 + .55 * step(line, line - 2.4, y + .3 * e))
+    cheek = cheek * (.55 + .45 * step(line, line - 2.4, y + .3 * e))
     ear = 1.35 + .95 * step(-3.6, -1.2, y)
     cheek = cheek * step(ear - .3, ear + 1.0, z + .25 * e)
     burn = step(1.0, 1.8, z) * step(4.1, 2.8, z + .3 * e) * step(4.0, 2.4, y + .3 * e) * step(-2.6, -.8, y)  # it hangs together with the hair before the ear
-    cheek = np.maximum(cheek, .72 * burn)
+    cheek = np.maximum(cheek, .60 * burn)
     throat = -9.7 + 3.3 * step(5.4, 1.4, z)
     cheek = cheek * step(throat - 1.3, throat + 1.6, y + .25 * e)
     bare = np.exp(-((ax - 1.75) / .62) ** 2 - ((y + 4.75) / .50) ** 2) * step(8, 10, z)  # beside the tuft below the lip
@@ -64,7 +77,7 @@ def flow(p, n):
 def grow(D, x, n, size, loose, long):
     """Guides leave the skin at a slant, bend along it and, when long, hang and gather below the chin."""
     P = np.zeros((G, K, 3)); high = np.zeros((G, K)); P[:, 0] = x; g = np.zeros(3); sub = 3
-    f, *_ = flow(x, n); d = unit(f + n * (.15 + .55 * loose)); p = x.copy(); ds = np.maximum(size, .001) / (K - 1) / sub; s = np.zeros(G)
+    f, *_ = flow(x, n); d = unit(f + n * (.12 + .40 * loose)); p = x.copy(); ds = np.maximum(size, .001) / (K - 1) / sub; s = np.zeros(G)
     away = np.zeros(G); skin = n.copy()
     for k in range(1, K):
         for _ in range(sub):
@@ -124,6 +137,7 @@ def main():
         _, lip, chin, side = flow(q, nn); line = -2.7 + 5.7 * np.exp(-np.maximum(q[:, 2] - 2.3, 0) / 2.5)
         down = .36 + .54 * step(line + .3, line - 4.6, q[:, 1])  # short by the cheek's line, full length at the jaw
         throat = 1 - .50 * step(-7.3, -9.8, q[:, 1]) * step(10, 7, q[:, 2])
+        down = down * (1 - .42 * rim(q))
         return lip * s["lip"] * (.75 + .16 * np.abs(q[:, 0])) + (chin * max(s["chin"], .01) + side * max(s["side"], s["chin"] * .5 if s["wide"] < 9 else 0) * down) * throat
 
     sets, highs, fades = [], [], []
@@ -139,6 +153,7 @@ def main():
             corner = step(.80, .30, np.abs(ax - 2.85 - .22 * (y_ + 3.5)) + .15 * e) * step(-2.5, -3.1, y_) * step(-6.4, -5.0, y_) if s["wide"] else 0  # and one band from the moustache down to it
             q = np.maximum(lip, cheek * np.maximum(ring, corner))
         q = q * (1 - .45 * step(-7.6, -9.6, sp[:, 1]) * step(9.5, 6.5, sp[:, 2]))  # a throat is shaved, not planted with lone hairs
+        q = q * (1 - .45 * rim(sp))
         have = luck < q / np.maximum(np.maximum(lip, cheek), 1e-3)
         fades.append(np.where(have, np.clip(.12 + 1.0 * q, .05, 1), 0))
         print(name, "strands", int(have.sum()), "length", size.min().round(2), size.max().round(2))
@@ -148,7 +163,7 @@ def main():
     size = pack.write(os.path.join(bh.OUT, "beard.people"), dict(guides=i2(np.stack(sets), 500), high=np.round(np.clip(np.stack(highs), 0, 5) * 50).astype("u1"), guide_point=tri[t].astype("u4"), guide_share=b.astype("f4"),
         strand_guide=g.astype("u2"), strand_share=np.round(w * 65535).astype("u2"), strand_offset=i2(sp - mid, 2000), strand_lock=i2(sp[li][near] - sp, 2000), strand_big=i2(sp[bi][wide] - sp, 2000),
         strand_seed=u1(np.stack([r.random(STRANDS), r.random(lock)[near], r.random(STRANDS), np.ones(STRANDS)], 1)), big_seed=u1(np.stack([r.random(big)[wide], r.random(big)[wide], r.random(STRANDS), r.random(STRANDS)], 1)),
-        strand_fade=u1(np.stack(fades)), strand_normal=np.round(sn * 127).astype("i1")),
+        strand_fade=u1(np.stack(fades)), strand_normal=np.round(sn * LIFT * 127).astype("i1")),
         kind="beard", points=K, count=G, strands=STRANDS, sets=list(STYLES), step=.002, offset_step=.0005, high_step=.02)
     json.dump({k: v["name"] for k, v in STYLES.items()}, open(os.path.join(bh.OUT, "beard.json"), "w"), ensure_ascii=False, indent=1); print("beard", size, "area", (area * np.maximum(*parts(p[tri].mean(1)))).sum().round(1))
 

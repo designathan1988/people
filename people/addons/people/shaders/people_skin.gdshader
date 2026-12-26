@@ -190,5 +190,6 @@ void fragment() {
 		float thin = smoothstep(7.4, 8.6, abs(place.x)) * (1.0 - smoothstep(4.8, 6.2, place.y)) * smoothstep(-3.2, -1.6, place.y);
 		BACKLIGHT = vec3(0.09, 0.024, 0.014) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
 	}
-	SSS_STRENGTH = (is_face ? 0.40 : 0.30) * smoothstep(0.1, 0.55, r.z);
+	float point = abs(2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)) * (PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : -VERTEX.z); // metres in one point of the screen
+	SSS_STRENGTH = (is_face ? 0.40 : 0.30) * smoothstep(0.1, 0.55, r.z) * (1.0 - smoothstep(0.0011, 0.0021, point)); // from some metres off light creeps less than a point, and the engine draws stripes instead
 }

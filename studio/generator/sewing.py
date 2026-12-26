@@ -254,7 +254,7 @@ def lapels(q, width=.085, leaf=.042, stand=.028, notch=.68, gorge=.88, nick=.034
     for _ in range(12):
         nrm[1:-1] += .5 * (.5 * (nrm[2:] + nrm[:-2]) - nrm[1:-1])
     nrm = unit(nrm)[:28]; tang = unit(np.gradient(whole, axis=0))[:28]; side = unit(np.cross(tang, nrm)); side *= np.sign((side * np.array([1, -.5, 0])).sum(1))[:, None]; side[-1] = unit(side[-1] * [0, 1, 1]); fall_ = unit(side * (1 - .75 * b)[:, None] - np.array([0, 1.0, 0]) * (b * .9)[:, None]); m = .5
-    seam = lambda v: laid(K + (N - K) * (v / m) if v <= m else N + (C - N) * ((v - m) / (1 - m)), off); rows = []; hold = 1 - step(0, .085 * S, g_)
+    seam = lambda v: laid(K + (N - K) * (v / m) if v <= m else N + (C - N) * ((v - m) / (1 - m)), off); rows = []; hold = np.clip(1 - g_ / (.100 * S), 0, 1)  # straight from its corner on
     for v in (0, .06, .20, .35, m, .75, 1.0):
         y = fold + fall_ * (leaf * S * v) + nrm * (.004 * min(v / .2, 1)); rows.append(y + (seam(v) - y[0]) * hold[:, None])
     rows.insert(0, rows[0] + np.array([0, -.013, 0]) * S * b[:, None] - (side * .008 + nrm * .008) * S * (1 - b)[:, None])  # what stands behind the fold, down to the seam
@@ -342,6 +342,15 @@ def tie(q, zone=2, length=.40, width=.036, start=None, over=None):
     if n[: r * c][:, 2].mean() < 0:
         T = T[:, ::-1]
     a = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.grid = p; a.hold = held(p); return a
+
+
+def flap(q, x, y, wide, deep, slant=.0, zone=0, lift=.0034):
+    """A pocket's flap on both fronts: a leaf of its own, sewn on along its upper edge, its lower corners a little round. x, y: the middle of that edge."""
+    out = []; m = q.p[:, 2] > q.d.J["spine_02"][2] - .03; tree = cKDTree(q.p[m][:, :2]); qp = q.p[m]
+    for s in (1, -1):
+        v = np.array([0, .08, .35, .7, .92, 1.0]); u = np.linspace(-1, 1, 11); round_ = 1 - .10 * np.clip((np.abs(u) - .8) / .2, 0, 1) ** 2; X = s * (x + u * wide / 2) * np.ones((6, 1)); Y = y + slant * u * wide / 2 - v[:, None] * deep * round_; i = tree.query(np.stack([X, Y], 2).reshape(-1, 2), k=5)[1]; p = np.stack([X, Y, qp[i][..., 2].mean(1).reshape(X.shape)], 2)
+        p = smooth_above(q, p, np.array([.0006, .0024, lift, lift, lift, lift - .0006]), 4); T0 = grid_faces(6, 11); T0 = T0 if normals(p.reshape(-1, 3), T0)[:, 2].mean() > 0 else T0[:, ::-1]; P, T = thick(p.reshape(-1, 3), T0, 6, 11, .0020, True); a = Part(P, T, zone, sides=(np.arange(len(T)) >= len(T0)) * 1, flat=flat(p, True)); a.hold = held(p); a.whole = True; out.append(a)
+    return out
 
 
 def zipper(q, low, zone=1):

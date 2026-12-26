@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "generator"))
 import bodies
+import compose
 import cloth
 import headfit
 import mh
@@ -38,7 +39,7 @@ def main():
         h, a = pack.read(os.path.join(paths.PEOPLE, "library", "shapes", "shape_%02d.people" % ref)); p = a["points"][:mh.BODY_VERTS].astype(float); tip = p[8441:8466].mean(0); tips[ref] = tip
         far = np.linalg.norm(p - tip, axis=1); i, b = bump(p, tri, far < .032); w = float(b[far[i] < .014].max() - np.median(b)); bad += w > LIMIT
         print("body %02d  %.2f mm%s" % (ref, w * 1000, "   SHOWS" if w > LIMIT else ""))
-    kinds = dict(f=0, m=8, g=6, b=14)
+    kinds = dict(f=0, m=8, g=6, b=14); who = {}
     for f in sorted(glob.glob(os.path.join(paths.PEOPLE, "outfits", "*.people"))):
         name = os.path.basename(f)[:-7]; h, a = pack.read(f)
         if h["slot"] not in ("top", "full") or len(sys.argv) > 1 and name not in sys.argv[1:]:
@@ -47,7 +48,7 @@ def main():
         for k, ref in kinds.items():
             if "fit_" + k not in a:
                 continue
-            B = pack.read(os.path.join(paths.PEOPLE, "library", "shapes", "shape_%02d.people" % ref))[1]["points"].astype(float); p = a["fit_" + k] * h.get("step", 1.0) + (B[a["tie"].astype(int)] * (a["tie_share"] / 65535.0)[..., None]).sum(1)
+            who.setdefault(ref, compose.Body(dict(body=ref)) if ref not in who else None); p = compose.garment_points(a, h, k, who[ref])
             t = a["index"].reshape(-1, 3).astype(int); worst = 0.0
             for side in (1, -1):
                 c = tips[ref] * [side, 1, 1]; far = np.where(p[:, 2] > c[2] - .015, np.hypot(p[:, 0] - c[0], p[:, 1] - c[1] + .01), 9); i, b = bump(p, t, (far < .055), .022)

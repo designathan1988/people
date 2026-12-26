@@ -87,7 +87,7 @@ func colour(path: String, fallback: String = "#000000") -> Color:
 func brow_colour() -> Color:
 	var own: Color = colour("brows.color", text("hair.color"))
 	var part: float = 0.60 if own.r > 0.01 else 0.75
-	return Color(own.r * part, own.g * part, own.b * part).lerp(Color(0.345, 0.300, 0.255), minf(1.0, number("hair.grey") * 0.8))
+	return Color(own.r * part, own.g * part, own.b * part).lerp(Color(0.370, 0.305, 0.275), minf(1.0, number("hair.grey") * 0.8))
 
 
 ## The garment worn at "top", "bottom", "full", "shoes" or "accessory"; empty when there is none.
@@ -204,7 +204,7 @@ static func from_seed(number_: int, variety: Dictionary, body_: int = -1) -> Per
 	else:
 		dice.skip(2)
 	var lips: float = dice.next()
-	if sex == "f" and not child and lips < 0.4:
+	if b["makeup"] == true and lips < 0.4:
 		makeup["lips"] = dice.between(0.2, 0.6)
 		makeup["lip_color"] = dice.pick(["#8a2f35", "#a4484a", "#7a2a3a"])
 		makeup["eyes"] = dice.between(0.0, 0.4)

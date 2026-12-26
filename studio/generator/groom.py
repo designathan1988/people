@@ -79,7 +79,7 @@ def locks(X, many, r, at=(.0, .35, .7, 1.0)):
 
 def line(p):
     """Centimetres behind the front hairline, as straight and as uneven as it is on people: no waves of one size."""
-    q = p * np.array([1.0, 1, 1]); u = q[:, 0] * 1.3 + q[:, 2] * .9 - q[:, 1] * .7; bh_wave = .16 * np.sin(u * 1.9) + .12 * np.sin(u * 5.1 + 1) + .08 * np.sin(u * 13.7 + 2 * np.sin(u * 3)); return bh.inside(p) - bh_wave + .16 * np.sin(u * .83 + 1.1) * np.sin(u * .31 + 4) + .10 * np.sin(u * 2.7 + 3 * np.sin(u * .71))
+    u = p[:, 0] * 1.3 + p[:, 2] * .9 - p[:, 1] * .7; old = .16 * np.sin(u * 1.9) + .12 * np.sin(u * 5.1 + 1) + .08 * np.sin(u * 13.7 + 2 * np.sin(u * 3)); return bh.inside(p) - old + .16 * np.sin(u * .83 + 1.1) * np.sin(u * .31 + 4) + .10 * np.sin(u * 2.7 + 3 * np.sin(u * .71))
 
 
 def thick(d):
@@ -117,7 +117,7 @@ def down_of(q, n, m, r, long, lean=(0, -1.0, -.25), turn=.18, off=.10):
     w = np.broadcast_to(np.asarray(lean, float), q.shape) + r.normal(size=q.shape) * turn; w = unit(w - (w * n).sum(1, keepdims=True) * n); s = np.linspace(0, 1, m)[None, :, None] * long[:, None, None]; side = np.cross(w, n) * (r.normal(size=(len(q), 1)) * .10); return q[:, None] + w[:, None] * s + side[:, None] * s * s + n[:, None] * (np.minimum(s * .35, off + s * .06) - s * s / 20)
 
 
-def drawn_back(D, q, T, k, layer, r, many, height, stop=1.35):
+def drawn_back(D, q, T, k, layer, r, many, height):
     """Paths over the head from every root to the knot at T: many points; height(places on the head as directions): centimetres the hair stands off there; layer 0 inner to 1 outer."""
     r0 = np.linalg.norm(q - C, axis=1); u0 = (q - C) / r0[:, None]; w = np.arccos(np.clip(u0 @ k, -1, 1)); t = np.linspace(0, 1, many)[None, :, None]; sw = np.maximum(np.sin(w), 1e-3)[:, None, None]
     U = (np.sin((1 - t) * w[:, None, None]) * u0[:, None] + np.sin(t * w[:, None, None]) * k) / sw; side = unit(np.cross(u0, k)); lock = locks(np.stack([u0, unit(u0 + k)], 1) * 9, 520, r, (0, 1.0)); bow = (r.normal(size=520) * .016)[lock] + r.normal(size=len(q)) * .006
@@ -274,7 +274,7 @@ def of(source, name):
 
 def closed_sides(X):
     """Between what falls before the shoulder and what falls behind it hair leaves the neck bare from the ear down: both are drawn towards each other there, and part only on the shoulder."""
-    X = X.copy(); at = np.linalg.norm(X[..., 1:] - np.array([-13.0, 0]), axis=2); y, z = X[..., 1], X[..., 2]; j = np.argmin(np.abs(y + 13), 1); reach = y.min(1) < -11; front = np.where(reach, z[np.arange(len(X)), j] > -1.0, False); behind = reach & ~front; heights = np.arange(3, -20, -1.0); del at
+    X = X.copy(); y, z = X[..., 1], X[..., 2]; j = np.argmin(np.abs(y + 13), 1); reach = y.min(1) < -11; front = np.where(reach, z[np.arange(len(X)), j] > -1.0, False); behind = reach & ~front; heights = np.arange(3, -20, -1.0)
     for sign in (1, -1):
         gap = []; edge = []
         for v in heights:
@@ -359,8 +359,11 @@ def long_cut(name, head, D, h, a, r, source=HAIR):
 def parted_side(name, head, D, h, a, r):
     """Parted at the side: both halves rise from the parting without a step, the longer one sweeps over, sides and back are cut short; the long hair comes down on them close to the head and thins out there, so that no wing stands off over the ears."""
     X, n = kept(h, a); q = X[:, 0]; m = X.shape[1]; row = (q[:, 2] > 0) & (q[:, 1] > 8.5); move = X[:, 5, 0] - q[:, 0]; c = np.linspace(-4.6, 4.6, 93); at = c[np.argmin([((move[row] > 0) != (q[row, 0] > x)).mean() for x in c])]; print("parted at %.1f" % at)
-    u = r.random((len(X), 1)); uneven = (np.random.default_rng(25).random(220) * 1.5)[locks(X, 220, r)][:, None]; X = bs.above(X, (np.abs(X[..., 0]) > 5.6) & (X[..., 1] < 4.7 + uneven + 3.4 * u ** 1.8) & (np.arange(m) > 1)[None], m); near = step(0, 5.0, np.abs(X[..., 0] - at)) + step(-4, -9, X[..., 2]); s = way(X); X = lying(D, X, .10 + (.16 + 1.70 * step(6.0, 11.8, X[..., 1])) * np.clip(.16 + .84 * near, 0, 1) * step(0, 2.2, s) * (1 - .52 * ((q[:, 0] - at) * np.sign(at) > 0) * step(-7, -3, q[:, 2]))[:, None] + .22 * u * step(5, 9, X[..., 1])); X = smooth(X, 2)
-    X, n = relined(head, D, X, n, r, 900, BACK, None, 1.3); X, n = filled(head, D, X, n, r, 2500, 1.2); top = lambda p: step(6.6, 8.4, p[:, 1] + .15 * np.maximum(p[:, 2], 0)); X, n = clippers(head, D, X, n, r, lambda p: .45 + 2.1 * step(1.0, 7.5, p[:, 1]), top, 30000, 1200, (0, -1.0, -.55), -1.6, .8); return X, n, None, {}
+    u = r.random((len(X), 1)); uneven = (np.random.default_rng(25).random(220) * 1.5)[locks(X, 220, r)][:, None]; X = bs.above(X, (np.abs(X[..., 0]) > 5.6) & (X[..., 1] < 5.0 + uneven + 3.6 * u ** 1.2) & (np.arange(m) > 1)[None], m); near = step(0, 5.0, np.abs(X[..., 0] - at)) + step(-4, -9, X[..., 2]); s = way(X); X = lying(D, X, .10 + (.16 + 1.70 * step(6.0, 11.8, X[..., 1])) * np.clip(.16 + .84 * near, 0, 1) * step(0, 2.2, s) * (1 - .52 * ((q[:, 0] - at) * np.sign(at) > 0) * step(-7, -3, q[:, 2]))[:, None] + .22 * u * step(5, 9, X[..., 1])); X = smooth(X, 2)
+    X, n = relined(head, D, X, n, r, 900, BACK, None, 1.3); X, n = filled(head, D, X, n, r, 2500, 1.2)
+    # what was planted at the line sweeps over with the rest: only now all of it is laid down, close to the head from the temples on, and ends there by single hairs
+    u = r.random((len(X), 1)); X = bs.above(X, (np.abs(X[..., 0]) > 5.4) & (X[..., 1] < 5.2 + 4.0 * u ** 1.2) & (np.arange(m) > 1)[None], m); side = step(8.2, 11.2, X[..., 1]); X = lying(D, X, np.minimum(.10 + .30 * way(X), .16 + .14 * u + 1.55 * side)); X = smooth(X, 1); X = standing(D, lying(D, X, .20 + .14 * u + 1.6 * side), np.minimum(.03 + .05 * way(X), .10)); top = lambda p: step(6.6, 8.4, p[:, 1] + .15 * np.maximum(p[:, 2], 0)); X, n = clippers(head, D, X, n, r, lambda p: .40 + 1.6 * step(1.0, 8.5, p[:, 1]), top, 30000, 1200, (0, -1.0, -.55), -1.6, .8)
+    y = X[..., 1]; X = lying(D, X, .13 + .025 * np.clip(y - 2, 0, 7) + .08 * r.random((len(X), 1)) + 1.6 * step(8.2, 11.2, y)); return X, n, None, {}  # no step where the long hair ends on the short: closer to the skin the lower it is
 
 
 def cropped(name, head, D, h, a, r):

@@ -328,7 +328,7 @@ def outfit(body):
             cover = drum(P, body.joints, d["index"].astype(int).reshape(-1, 3))
         bones, shares = d["bones"], d["shares"] / 255
         if slot == "bottom" and cover is not None:
-            skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit) if skirt else None); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); skirt and let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
+            skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit) if skirt else None); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
         any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit)
         n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
         levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]
