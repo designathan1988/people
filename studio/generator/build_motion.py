@@ -60,18 +60,22 @@ BOOK = {
 }
 
 
-def laps(R, hip, who, w=None, knee=False, far=.86, out=.20):
-    """Hands of who sits lie on the thighs, by the share w of every frame: a man's straight ahead, a woman's nearer to each other and turned inwards. knee: low in a car the thighs rise before the belly: there they lie on the knees (`far` of the thigh), the elbows farther `out`."""
+# in a low car: how far along the thigh the wrists lie, how far the elbows stand out and hang down from the line between shoulder and wrist (metres)
+KNEES = dict(man=(.93, .33, .03), woman=(.88, .20, .06), boy=(.93, .27, .02), girl=(.88, .30, .04))
+
+
+def laps(R, hip, who, w=None, knee=False):
+    """Hands of who sits lie on the thighs, by the share w of every frame: a man's straight ahead, a woman's nearer to each other and turned inwards. knee: low in a car the thighs rise before the belly: there they lie on the knees, the elbows up and out, see KNEES."""
     ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
     for c, sg in (("l", 1), ("r", -1)):
         hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
-        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); first = ((.50 if c == "l" else .55) if lady else (.60 if c == "l" else .64)) + .12 * steep; first = far if knee else first; bent_ = int(round(float(np.median(np.degrees(2 * np.arccos(np.clip(np.abs(r.locals_(R)[:, I["calf_" + c], 3]), 0, 1))))))) if knee else 0
+        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); first = ((.50 if c == "l" else .55) if lady else (.60 if c == "l" else .64)) + .12 * steep; first, out, drop = KNEES[who] if knee else (first, .08, .12); bent_ = int(round(float(np.median(np.degrees(2 * np.arccos(np.clip(np.abs(r.locals_(R)[:, I["calf_" + c], 3]), 0, 1))))))) if knee else 0
         for f in np.linspace(first, .16, 24):
             if np.linalg.norm(np.einsum("tij,j->ti", Rt, (kn - th) * f + [0, 0, .11]) + P[:, I["thigh_" + c]] - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
         inward = .42 if lady else .22; own = [hand] + fingers_of(c); base = R
         for _ in range(3):  # the hand points as the forearm comes, no wrist is bent sideways more than it can be; on its way to the thigh it goes over it, not through
-            turn, at, rests, _ = laid.laid(ref, c, round(float(f), 2), round(inward, 1), .022 if lady else .012, knee=bent_); want = np.einsum("tij,j->ti", Rt, at - th) + P[:, I["thigh_" + c]]; turn = Rt @ turn; go = P[:, hand] * (1 - W) + want * W + 4 * W * (1 - W) * (Rt @ np.array([sg * .03, 0, .07])); pole = (P[:, sh] + want) / 2 + np.array([sg * (out if knee else .08), -.12, -.12])
+            turn, at, rests, _ = laid.laid(ref, c, round(float(f), 2), round(inward, 1), .022 if lady else .012, knee=bent_); want = np.einsum("tij,j->ti", Rt, at - th) + P[:, I["thigh_" + c]]; turn = Rt @ turn; go = P[:, hand] * (1 - W) + want * W + 4 * W * (1 - W) * (Rt @ np.array([sg * .03, 0, .07])); pole = (P[:, sh] + want) / 2 + np.array([sg * out, -drop, -.12])
             R = r.two_bones(base, J, hip, sh, el, hand, go, P[:, el] * (1 - W) + pole * W); come = np.einsum("tji,tj->ti", Rt, want - r.places(R, J, hip)[:, el])[on]; way = np.median(np.arctan2(-sg * come[:, 0], come @ r.unit(kn - th))); inward = float(np.clip(inward, way - .25, way + .15))
         old = base[:, own]; R[:, hand] = acting.slerp(old[:, 0], turn, W)
         for k, b in enumerate(fingers_of(c)):
