@@ -47,6 +47,8 @@ def hides(name, folder=None):
         for w in who:
             b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); X = b.p[quads]; mid = X.mean(1); n = np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 1]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); A = P[T[:, 0]]; E1, E2 = P[T[:, 1]] - A, P[T[:, 2]] - A; C = P[T].mean(1); tree = cKDTree(C); d0 = tree.query(mid)[0]; at = np.flatnonzero(d0 < .12)
             e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1)[T]; g = np.sort(np.stack([e, np.roll(e, -1, 1)], 2).reshape(-1, 2), 1); _, inv, c = np.unique(g, axis=0, return_inverse=True, return_counts=True); rim = P[np.unique(np.stack([T, np.roll(T, -1, 1)], 2).reshape(-1, 2)[c[inv.reshape(-1)] == 1])];
+            if name in ("blazer", "blazer_fitted", "coat"):  # shirt and collar close a jacket to the neck: only its sleeves and its hem are openings
+                J = b.joints; rim = rim[(np.abs(rim[:, 0]) > J[51, 0] + .05) | (rim[:, 1] < J[43, 1] + .02)]
             edge = cKDTree(rim).query(mid[at])[0]; from_ = mid[at] - n[at] * np.where(edge > .030, .012, .001)[:, None]; got = []  # from beneath the skin: where it comes through the cloth it is hidden all the more
             for c0 in range(0, len(at), 500):
                 i = slice(c0, c0 + 500); order = [np.asarray(l, "i4")[np.argsort(((C[l] - x) ** 2).sum(1))] for l, x in zip(tree.query_ball_point(from_[i], .16), from_[i])]; got.append(escapes(from_[i], n[at[i]], WAYS, A, E1, E2, np.concatenate(order), np.r_[0, np.cumsum([len(x) for x in order])], .30))

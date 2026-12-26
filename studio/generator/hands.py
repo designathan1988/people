@@ -61,13 +61,13 @@ def turns(axis, a):
 
 
 def able(R, J):
-    """Wrists and fingers as far as they go in people: a wrist 65 degrees to the palm, 60 back, 30 to the little finger, 20 to the thumb; what is more in its twist the forearm does. No finger bends backwards."""
+    """Wrists and fingers as far as they go in people: a wrist 65 degrees to the palm, 60 back, 30 to the little finger, 20 to the thumb; what is more in its twist the forearm does. How a wrist bends is told by the way the hand is turned. No finger bends backwards."""
     R = R.copy()
     for c in "lr":
         a, n, s = palm(J, c); h, f = I["hand_" + c], I["forearm_" + c]; own = [h] + fingers_of(c); u = r.unit(J[h] - J[f]); M = np.swapaxes(R[:, f], 1, 2) @ R[:, h]; q = r.to_quat(M); q = q * np.where(q[:, 3:] < 0, -1, 1); t = 2 * np.arctan2(q[:, :3] @ u, q[:, 3]); t = (t + np.pi) % (2 * np.pi) - np.pi
-        S = M @ turns(u, -t); q = r.to_quat(S); q = q * np.where(q[:, 3:] < 0, -1, 1); l = np.linalg.norm(q[:, :3], axis=1); v = q[:, :3] / np.maximum(l, 1e-9)[:, None] * (2 * np.arctan2(l, q[:, 3]))[:, None]
+        S = turns(u, -t) @ M; q = r.to_quat(S); q = q * np.where(q[:, 3:] < 0, -1, 1); l = np.linalg.norm(q[:, :3], axis=1); v = q[:, :3] / np.maximum(l, 1e-9)[:, None] * (2 * np.arctan2(l, q[:, 3]))[:, None]
         fl, dv = (r.unit(np.cross(a, k) - u * (np.cross(a, k) @ u)) for k in (n, s)); x, y = soft(v @ fl, *np.radians((-60, 65))), soft(v @ dv, *np.radians((-30, 20))); w = x[:, None] * fl + y[:, None] * dv; l = np.linalg.norm(w, axis=1); g = w / np.maximum(l, 1e-9)[:, None]; S2 = r.to_mat(np.concatenate([g * np.sin(l / 2)[:, None], np.cos(l / 2)[:, None]], 1))
-        t2 = soft(t, *np.radians((-50, 50))); fore = R[:, f] @ turns(u, t - t2); hand = fore @ S2 @ turns(u, t2); D = hand @ np.swapaxes(R[:, h], 1, 2); R[:, own] = D[:, None] @ R[:, own]; R[:, f] = fore
+        t2 = soft(t, *np.radians((-50, 50))); fore = R[:, f] @ turns(u, t - t2); hand = R[:, f] @ turns(u, t) @ S2; D = hand @ np.swapaxes(R[:, h], 1, 2); R[:, own] = D[:, None] @ R[:, own]; R[:, f] = fore
         H = R[:, h]; bends, leans, dirs = {}, {}, {}
         for g_ in FOUR:
             for k in (1, 2, 3):

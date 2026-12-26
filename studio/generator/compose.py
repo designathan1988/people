@@ -269,12 +269,36 @@ def with_hem(P, low, bones, shares, joints):
     return b.astype("u1"), w
 
 
+def rest(shoe, leg, joints):
+    """The front of a hem rests on the shoe: over the instep it is lifted to the leather it would sink into, and what that is too much of breaks softly above it (see outfit.js)."""
+    A = 48; any_ = False
+    for knee, foot, sign in ((3, 7, 1), (4, 8, -1)):
+        F, K = joints[foot], joints[knee]; y1 = F[1] + .22; axis = lambda y, e: F[e] + (K[e] - F[e]) * np.maximum(0, (y - F[1]) / (K[1] - F[1]))
+        def polar(q):
+            dx, dz = q[:, 0] - axis(q[:, 1], 0), q[:, 2] - axis(q[:, 1], 2); return np.hypot(dx, dz), (np.arctan2(dx, dz) / np.pi + 1) * A / 2
+        def lines(g):
+            P, t = g["P"], g["levels"][0]; a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]]); m = P[a, 0] * sign > 0; a, b = a[m], b[m]; q = np.concatenate([P[a] + (P[b] - P[a]) * k for k in (0, .25, .5, .75)]); q = q[q[:, 1] <= y1]; r, f = polar(q); return q[:, 1], r, np.floor(f).astype(int) % A
+        low = np.full(A, 9.0); wide = np.zeros(A); up = np.zeros(A); y, r, a = lines(leg); ok = r < .2; y, r, a = y[ok], r[ok], a[ok]
+        for k in (-1, 0, 1):
+            np.minimum.at(low, (a + k) % A, y)
+        ok = y < low[a] + .012; np.maximum.at(wide, a[ok], r[ok]); y, r, a = lines(shoe); ok = (wide[a] > 0) & (r > wide[a] + .001); np.maximum.at(up, a[ok], y[ok] + .003 - low[a[ok]])
+        lift = np.minimum(.05, up) * step(.0, .60, np.cos(((np.arange(A) + .5) / A * 2 - 1) * np.pi)); lift = np.max([lift, np.roll(lift, 1), np.roll(lift, -1)], 0)
+        for _ in range(14):
+            lift = (np.roll(lift, 1) + 2 * lift + np.roll(lift, -1)) / 4
+        if lift.max() < .001:
+            continue
+        any_ = True; P = leg["P"].copy(); r, f = polar(P); f = f - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); y = P[:, 1].copy(); v = lift[a] * (1 - k) + lift[b] * k; s = np.maximum(0, (y - low[a] * (1 - k) - low[b] * k) / .15); on = (P[:, 0] * sign > 0) & (y <= y1) & (r <= .2) & (low[a] < 8) & (low[b] < 8) & (s < 1) & (v > 0)
+        q = 1 + v * .5 * s * (1 - s) / np.maximum(r, .02); Y = y + v * (1 - step(0, 1, s)); X = np.stack([axis(Y, 0) + (P[:, 0] - axis(y, 0)) * q, Y, axis(Y, 2) + (P[:, 2] - axis(y, 2)) * q], 1); X = np.where(on[:, None], X, P); leg["far"] = leg["far"] + X - leg["P"]; leg["P"] = X
+    if any_:
+        leg["N"] = gather(leg["P"], leg["index"], len(leg["P"]), leg["same"])
+
+
 def cuffs(out, joints):
     """Where trousers and shoes meet: a wide hem hangs over the shaft, a tight one goes into it (see outfit.js)."""
     find = lambda slot: next((g for g in out if g["slot"] == slot), None); shoe, leg = find("shoes"), find("bottom")
     if shoe is None or leg is None:
         return
-    H, A = 24, 48
+    rest(shoe, leg, joints); H, A = 24, 48
     for knee, foot, sign in ((3, 7, 1), (4, 8, -1)):
         F, K = joints[foot], joints[knee]; y0, y1 = F[1] - .07, F[1] + .22; axis = lambda y, e: F[e] + (K[e] - F[e]) * np.maximum(0, (y - F[1]) / (K[1] - F[1]))
         def polar(q):
@@ -314,6 +338,8 @@ def cuffs(out, joints):
             for c in range(4):
                 W[n, g["bones"][:, c]] += g["shares"][:, c] * (1 - e)
             b = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, b, 1); w /= w.sum(1, keepdims=True); b[w == 0] = 0; g["bones"], g["shares"] = b.astype("u1"), w
+            if g.get("lies") is not None:  # a lace goes with the leather it lies on, and ends where the hem covers it
+                j = g["lies"]; m = np.flatnonzero((j != n) & (old[:, 0] * sign > 0)); j = j[m]; P[m] = old[m] + P[j] - old[j]; gone[m] = deep[j] > -.001; g["bones"][m], g["shares"][m] = g["bones"][j], g["shares"][j]
         g["far"] = g["far"] + P - old; g["levels"] = [t[~gone[t].all(1)] for t in g["levels"]]; g["N"] = gather(P, g["index"], len(P), g["same"])
 
 
@@ -333,7 +359,7 @@ def outfit(body):
         any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit, "hang" in h)
         n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
         levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]
-        out.append(dict(slot=slot, name=g["name"], g=g, look=h["look"], metres=h["metres"], P=P, far=P if far is None else far, N=n, uv=d["uv"] / 65535, bones=bones, shares=shares, same=same, index=d["index"].astype(int), levels=[t[~gone[t].all(1)] for t in levels]))
+        out.append(dict(slot=slot, name=g["name"], g=g, look=h["look"], metres=h["metres"], P=P, far=P if far is None else far, N=n, uv=d["uv"] / 65535, bones=bones, shares=shares, same=same, index=d["index"].astype(int), levels=[t[~gone[t].all(1)] for t in levels], lies=d["lies"].astype(int) if "lies" in d else None))
     cuffs(out, body.joints); return out, hidden
 
 

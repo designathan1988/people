@@ -15,6 +15,7 @@ class Garment:
 	var weights: PackedFloat32Array
 	var same: PackedInt32Array  # the first point that shares each point's place: seams of the picture are none of the cloth
 	var hides: PackedInt32Array
+	var lies: PackedInt32Array  # laced shoes: the point of the leather each point of a lace lies on, itself for the rest
 	var look: Dictionary
 	var slot: String
 	var metres: float
@@ -246,6 +247,8 @@ static func _read_garment(p: PeoplePack) -> Garment:
 			g.hides.append(i)
 	g.look = p.head["look"]
 	g.slot = p.head["slot"]
+	if p.has("lies"):
+		g.lies = p.small("lies")
 	g.metres = p.number("metres")
 	var step: float = p.number("step")
 	var first: PackedInt32Array = PackedInt32Array()

@@ -15,6 +15,7 @@ import acting
 import calm
 import footing
 import hands
+import laid
 import pack
 import paths
 import posture
@@ -59,18 +60,20 @@ BOOK = {
 }
 
 
-def laps(R, hip, who, w=None, high=0.0):
-    """Hands of who sits, by the share w of every frame: a man's lie on his thighs, a woman's one on the other in her lap, above a skirt too."""
-    ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); skins = touch.dressed(ref, True)[1]; w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
+def laps(R, hip, who, w=None):
+    """Hands of who sits lie on the thighs, by the share w of every frame: a man's straight ahead, a woman's nearer to each other and turned inwards."""
+    ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); w = np.ones(len(R)) if w is None else w; W = w[:, None]; lady = ADULT[who] == "woman"
     for c, sg in (("l", 1), ("r", -1)):
-        hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; V = skins["thigh_" + c][0]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
-        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); fold = lady and steep < .55; first = (.47 if c == "l" else .53) if fold else (.60 if c == "l" else .67) + .12 * steep
+        hand, el, sh = I["hand_" + c], I["forearm_" + c], I["upperarm_" + c]; th, kn = J[I["thigh_" + c]], J[I["calf_" + c]]; Rt = R[:, I["thigh_" + c]]; reach = np.linalg.norm(J[el] - J[sh]) + np.linalg.norm(J[hand] - J[el]); on = w > .5
+        steep = np.clip(float(np.median((Rt @ r.unit(kn - th))[on, 1])) / .5, 0, 1); first = ((.50 if c == "l" else .55) if lady else (.60 if c == "l" else .64)) + .12 * steep
         for f in np.linspace(first, .16, 24):
-            at = th + (kn - th) * f; near = (np.abs((V - at) @ r.unit(kn - th)) < .018) & (np.abs(V[:, 0] - at[0]) < .02); top = V[near][:, 2].max(); rest = np.array([at[0] - sg * .012, at[1], top + .014]) if not fold else np.array([sg * .058, at[1], top + .044 + high + (.020 if c == "r" else 0)]); want = np.einsum("tij,j->ti", Rt, rest - th) + P[:, I["thigh_" + c]]; o = I["thigh_" + ("r" if c == "l" else "l")]; want = (want + np.einsum("tij,j->ti", R[:, o], rest - J[o]) + P[:, o]) / 2 if fold else want
-            if np.linalg.norm(want - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
+            if np.linalg.norm(np.einsum("tij,j->ti", Rt, (kn - th) * f + [0, 0, .11]) + P[:, I["thigh_" + c]] - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
-        way = r.unit(kn - th); go = np.array([-sg * .60, 0, .02]) + way * .80 if fold else way - np.array([sg * (.22 + .50 * steep), 0, .06 + .22 * steep]); along = r.unit(np.einsum("tij,j->ti", Rt, r.unit(go))); down = np.einsum("tij,j->ti", Rt, np.array([sg * .18 * (not fold), 0, -1.0])); a0, n0, _ = palm(J, c); y = r.unit(down - along * (down * along).sum(1, keepdims=True)); turn = np.stack([along, y, np.cross(along, y)], 2) @ np.stack([a0, n0, np.cross(a0, n0)], 1).T
-        pole = (P[:, sh] + want) / 2 + np.array([sg * (.16 if fold else .10), -.10, -.12]); old = R[:, [hand] + fingers_of(c)]; R = r.two_bones(R, J, hip, sh, el, hand, P[:, hand] * (1 - W) + want * W, P[:, el] * (1 - W) + pole * W); R[:, hand] = acting.slerp(old[:, 0], turn, W); rests = hands.resting(J, c, hands.LAID)
+        inward = .42 if lady else .22; own = [hand] + fingers_of(c); base = R
+        for _ in range(3):  # the hand points as the forearm comes, no wrist is bent sideways more than it can be
+            turn, at, rests, _ = laid.laid(ref, c, round(float(f), 2), round(inward, 1), .022 if lady else .012); want = np.einsum("tij,j->ti", Rt, at - th) + P[:, I["thigh_" + c]]; turn = Rt @ turn; pole = (P[:, sh] + want) / 2 + np.array([sg * .08, -.12, -.12])
+            R = r.two_bones(base, J, hip, sh, el, hand, P[:, hand] * (1 - W) + want * W, P[:, el] * (1 - W) + pole * W); come = np.einsum("tji,tj->ti", Rt, want - r.places(R, J, hip)[:, el])[on]; way = np.median(np.arctan2(-sg * come[:, 0], come @ r.unit(kn - th))); inward = float(np.clip(inward, way - .25, way + .15))
+        old = base[:, own]; R[:, hand] = acting.slerp(old[:, 0], turn, W)
         for k, b in enumerate(fingers_of(c)):
             R[:, b] = acting.slerp(old[:, 1 + k], turn @ rests.get(r.NAMES[b], np.eye(3)), W)
     return R
@@ -92,7 +95,7 @@ def vehicle(who, clip):
             k = I[bone]; mid = r.unit(np.median(q[:, k], 0)); d = posture.power(posture.times(posture.back(np.repeat(mid[None], n, 0)), q[:, k]), gain); out[:, k] = posture.times(np.repeat(q0[k][None], n, 0), d)
         out, _ = calm.quiet(out, np.zeros((n, 3)), .1, True); R = r.globals_(out); hip = np.repeat(hip0, n, 0); time = np.arange(n) / 10.0
     if clip not in GRASP:
-        return laps(R, hip, who, high=.016), hip, time
+        return laps(R, hip, who), hip, time
     P0, P = r.places(G[:1], J, hip0), r.places(R, J, hip); n = len(R)
     for c, sg in (("l", 1), ("r", -1)):
         hand = I["hand_" + c]; closed_ = K["motoRide"][1][0]; thumb = [closed_[hand].T @ closed_[I[f"thumb_0{k}_{c}"]] for k in (1, 2, 3)]

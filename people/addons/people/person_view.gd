@@ -458,10 +458,10 @@ func _place() -> void:
 	else:
 		transform = at
 	var motion: PeopleMotion = _library.motion_of(appearance.body)
-	var ways: Vector2 = _library.ways_of(appearance.body)
-	var hip: Vector3 = motion.lived(_clip, _turns, motion.sample(_clip, _seconds, _turns), _model.joints, ways.x, ways.y)
+	var ways: Vector3 = _library.ways_of(appearance.body)
+	var hip: Vector3 = motion.lived(_clip, _turns, motion.sample(_clip, _seconds, _turns), _model.joints, ways)
 	if _blend > 0.0:
-		hip = hip.lerp(motion.lived(_next, _other, motion.sample(_next, _next_seconds, _other), _model.joints, ways.x, ways.y), _blend)
+		hip = hip.lerp(motion.lived(_next, _other, motion.sample(_next, _next_seconds, _other), _model.joints, ways), _blend)
 		for b: int in PeopleMotion.BONES:
 			_turns[b] = _turns[b].slerp(_other[b], _blend)
 	_turns[NECK] *= _neck_tilt

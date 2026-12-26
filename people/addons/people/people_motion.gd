@@ -77,8 +77,19 @@ func sample(name: StringName, seconds: float, turns: Array[Quaternion]) -> Vecto
 
 
 ## What a body adds to every movement (studio/generator/ways.py, the same in the page's person.js): fuller people let their arms hang farther out, as long as they do hang;
-## old people stoop, their knees a little bent. Changes `turns` and gives back where the hips are. `joints` are the body's own, `arms` and `stoop` degrees.
-func lived(name: StringName, turns: Array[Quaternion], hip: Vector3, joints: PackedVector3Array, arms: float, stoop: float) -> Vector3:
+## old people stoop, their knees a little bent; the hands of who sits lie on the thighs one has. Changes `turns` and gives back where the hips are.
+## `joints` are the body's own, `ways` how far the arms hang out and how much it stoops (degrees), and how much higher the hands lie (metres).
+func lived(name: StringName, turns: Array[Quaternion], hip: Vector3, joints: PackedVector3Array, ways: Vector3) -> Vector3:
+	var arms: float = ways.x
+	var stoop: float = ways.y
+	var held: String = str(name)
+	if ways.z != 0.0 and (held.begins_with("sit") or held == "standUp" or held == "chairSit" or held.begins_with("carR") or held.begins_with("cabR")):
+		for side: int in 2:
+			var u: Quaternion = turns[51 + side]
+			var was: Quaternion = turns[18 + side]
+			var bent: float = smoothstep(35.0, 60.0, rad_to_deg(2.0 * acos(minf(1.0, absf(turns[3 + side].w)))))
+			turns[18 + side] = u.inverse() * Quaternion(Vector3.RIGHT, -ways.z / joints[9 + side].distance_to(joints[18 + side]) * bent) * u * was
+			turns[9 + side] = turns[18 + side].inverse() * was * turns[9 + side]
 	if arms != 0.0:
 		for side: int in 2:
 			var up: int = 51 + side
@@ -89,7 +100,6 @@ func lived(name: StringName, turns: Array[Quaternion], hip: Vector3, joints: Pac
 			var a: float = deg_to_rad(arms) * hangs * (1.0 if side == 0 else -1.0)
 			turns[fore] = u.inverse() * Quaternion(Vector3.BACK, -0.5 * a) * u * turns[fore]
 			turns[up] = Quaternion(Vector3.BACK, a) * u
-	var held: String = str(name)
 	if stoop == 0.0 or held.begins_with("car") or held.begins_with("cab") or held.begins_with("moto") or held.begins_with("bike"):
 		return hip
 	for i: int in STOOPS.size():

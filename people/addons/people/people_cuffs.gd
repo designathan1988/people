@@ -34,6 +34,7 @@ static func fit(list: Array[Dictionary], joints: PackedVector3Array) -> void:
 		side._foot = joints[l.y]
 		side._low = side._foot.y - 0.07
 		side._high = side._foot.y + 0.22
+		side._rest(shoe, leg, float(l.z))
 		side._meet(shoe, leg, l.x, float(l.z))
 
 
@@ -71,6 +72,72 @@ func _along(worn: Dictionary, sign_: float) -> PackedVector3Array:
 				var q: Vector2 = _polar(v)
 				out.append(Vector3(v.y, q.x, q.y))
 	return out
+
+
+## The front of a hem rests on the shoe: over the instep it is lifted to the leather it would sink into, and what that is too much of breaks softly above it (as Outfit.rest in outfit.js).
+func _rest(shoe: Dictionary, leg: Dictionary, sign_: float) -> void:
+	var low: PackedFloat32Array = _filled(A, 9.0)
+	var wide: PackedFloat32Array = _filled(A, 0.0)
+	var up: PackedFloat32Array = _filled(A, 0.0)
+	var least: float = _low
+	_low = -1.0
+	var hanging: PackedVector3Array = _along(leg, sign_)
+	var leather: PackedVector3Array = _along(shoe, sign_)
+	_low = least
+	for q: Vector3 in hanging:
+		if q.y < 0.2:
+			for k: int in range(-1, 2):
+				var a: int = (floori(q.z) + k + A) % A
+				low[a] = minf(low[a], q.x)
+	for q: Vector3 in hanging:
+		var a: int = floori(q.z) % A
+		if q.y < 0.2 and q.x < low[a] + 0.012:
+			wide[a] = maxf(wide[a], q.y)
+	for q: Vector3 in leather:
+		var a: int = floori(q.z) % A
+		if wide[a] > 0.0 and q.y > wide[a] + 0.001:
+			up[a] = maxf(up[a], q.x + 0.003 - low[a])
+	for a: int in A:
+		up[a] = minf(0.05, up[a]) * smoothstep(0.0, 0.60, cos(((a + 0.5) / A * 2.0 - 1.0) * PI))
+	var lift: PackedFloat32Array = up.duplicate()
+	for a: int in A:
+		lift[a] = maxf(up[a], maxf(up[(a + 1) % A], up[(a + A - 1) % A]))
+	var most: float = 0.0
+	for turn: int in 14:
+		var was: PackedFloat32Array = lift.duplicate()
+		most = 0.0
+		for a: int in A:
+			lift[a] = (was[(a + A - 1) % A] + 2.0 * was[a] + was[(a + 1) % A]) / 4.0
+			most = maxf(most, lift[a])
+	if most < 0.001:
+		return
+	var d: PeopleStore.Garment = leg["garment"]
+	var p: PackedVector3Array = PeoplePack.points(leg["p"]).duplicate()
+	var far: PackedVector3Array = PeoplePack.points(leg["far"]).duplicate()
+	for i: int in d.count:
+		var v: Vector3 = p[i]
+		if v.x * sign_ <= 0.0 or v.y > _high:
+			continue
+		var q: Vector2 = _polar(v)
+		var f: float = q.y - 0.5
+		var a: int = (floori(f) + A) % A
+		var b: int = (a + 1) % A
+		var k: float = f - floorf(f)
+		if q.x > 0.2 or low[a] > 8.0 or low[b] > 8.0:
+			continue
+		var by: float = lerpf(lift[a], lift[b], k)
+		var s: float = maxf(0.0, (v.y - lerpf(low[a], low[b], k)) / 0.15)
+		if s >= 1.0 or by <= 0.0:
+			continue
+		var out: float = 1.0 + by * 0.5 * s * (1.0 - s) / maxf(q.x, 0.02)
+		var y: float = v.y + by * (1.0 - smoothstep(0.0, 1.0, s))
+		var from: Vector2 = _axis(v.y)
+		var to: Vector2 = _axis(y) + (Vector2(v.x, v.z) - from) * out
+		p[i] = Vector3(to.x, y, to.y)
+		far[i] += p[i] - v
+	leg["p"] = p
+	leg["far"] = far
+	leg["n"] = _normals(d, p)
 
 
 func _meet(shoe: Dictionary, leg: Dictionary, knee: int, sign_: float) -> void:
@@ -126,6 +193,8 @@ func _draw_in(worn: Dictionary, wall: PackedFloat32Array, line: PackedFloat32Arr
 	var gone: PackedByteArray = worn["gone"]
 	if gone.is_empty():
 		gone.resize(d.count)
+	var was: PackedVector3Array = p.duplicate()
+	var above: PackedFloat32Array = _filled(d.count, -1.0)
 	for i: int in d.count:
 		var v: Vector3 = p[i]
 		if v.x * sign_ <= 0.0 or v.y > _high + 0.02 or v.y < _low:
@@ -139,6 +208,7 @@ func _draw_in(worn: Dictionary, wall: PackedFloat32Array, line: PackedFloat32Arr
 			continue
 		var l: float = lerpf(line[a], line[b], k)
 		var deep: float = v.y - l if over else l - v.y
+		above[i] = deep
 		if deep > 0.022:
 			gone[i] = 1
 		var e: float = smoothstep(-0.012, 0.001, deep)
@@ -155,6 +225,17 @@ func _draw_in(worn: Dictionary, wall: PackedFloat32Array, line: PackedFloat32Arr
 			p[i] = to
 		if over:
 			_follow(bones, weights, i * 4, knee, e)
+	if over and not d.lies.is_empty():  # a lace goes with the leather it lies on, and ends where the hem covers it
+		for i: int in d.count:
+			var j: int = d.lies[i]
+			if j == i or was[i].x * sign_ <= 0.0:
+				continue
+			far[i] += was[i] + p[j] - was[j] - p[i]
+			p[i] = was[i] + p[j] - was[j]
+			gone[i] = 1 if above[j] > -0.001 else 0
+			for e: int in 4:
+				bones[i * 4 + e] = bones[j * 4 + e]
+				weights[i * 4 + e] = weights[j * 4 + e]
 	worn["p"] = p
 	worn["far"] = far
 	worn["bones"] = bones
