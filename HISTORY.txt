@@ -1,3 +1,4 @@
+9d7c252  2026-12-26 10:04  All sixteen faces, page beside game, final version
 5a4cad3  2026-12-26 09:28  Street with the final version; the page fits its size limit; notes
 5071572  2026-12-26 09:03  Pictures of all people and garments with the final clothes
 6a2c50f  2026-12-26 08:38  Hems are cleaned, collars and ties left whole
