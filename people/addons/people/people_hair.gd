@@ -85,6 +85,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 		_material.set_shader_parameter(key, m[key])
 	if _sim != null:
 		_material.set_shader_parameter("solid", true)
+		_material.set_shader_parameter("tight", ["tie", "bun"].has(str(style["kind"])))
 		_material.set_shader_parameter("head_field", _sim.fields[0])
 		_material.set_shader_parameter("worn_field", _sim.fields[1])
 		_material.set_shader_parameter("head_box", _data.solid.head_box)

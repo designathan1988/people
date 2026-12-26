@@ -12,10 +12,11 @@ vec3 turned(vec3 v,vec3 a,vec3 b){float c=dot(a,b);vec3 k=cross(a,b);return v*c+
 vec3 beside(float o){float y=clamp(o,0.,1.)*float(uM-1);int i=min(int(y),uM-2);ivec2 q=ivec2((gl_InstanceID%uCols)*uM+i,gl_InstanceID/uCols);vec4 a=texelFetch(tShape,q,0)*255.,b=texelFetch(tShape,q+ivec2(1,0),0)*255.;return mix((a.xyz-128.)*exp2(a.w*.05),(b.xyz-128.)*exp2(b.w*.05),y-float(i))*(.02/127.)*vec3(uFlip,1,1);}
 vec3 tx,rx; // which way the strand's first guide runs now, and ran at rest
 uniform highp sampler3D tHead,tWorn;uniform mat4 uParts[2];uniform vec4 uHeadBox,uWornBox;uniform int uSolid;
+// What is drawn back tight (uSolid 2) already lies on this head as it was measured.
 // Every hair by itself stays outside of head, neck, shoulders, arms and clothes.
 vec3 out_of(highp sampler3D f,vec3 u,vec3 e){return normalize(vec3(texture(f,u+vec3(e.x,0,0)).r-texture(f,u-vec3(e.x,0,0)).r,texture(f,u+vec3(0,e.y,0)).r-texture(f,u-vec3(0,e.y,0)).r,texture(f,u+vec3(0,0,e.z)).r-texture(f,u-vec3(0,0,e.z)).r)+1e-7);}
 vec3 outside(vec3 q,float room,float on){
-{mat3 m=mat3(uParts[0]);vec3 p=transpose(m)*(q-uParts[0][3].xyz),n=vec3(textureSize(tHead,0)),u=((p-uHeadBox.xyz)/uHeadBox.w+.5)/n;if(all(greaterThan(u,.5/n))&&all(lessThan(u,1.-.5/n))){float d=texture(tHead,u).r;if(d<room)q+=m*out_of(tHead,u,1./n)*min(room-d,.014)*on*smoothstep(.02,.16,u.y);}}
+{mat3 m=mat3(uParts[0]);vec3 p=transpose(m)*(q-uParts[0][3].xyz),n=vec3(textureSize(tHead,0)),u=((p-uHeadBox.xyz)/uHeadBox.w+.5)/n;if(all(greaterThan(u,.5/n))&&all(lessThan(u,1.-.5/n))){float d=texture(tHead,u).r;if(d<room&&uSolid<2)q+=m*out_of(tHead,u,1./n)*min(room-d,.014)*on*smoothstep(.02,.16,u.y);}}
 {mat3 m=mat3(uParts[1]);vec3 p=transpose(m)*(q-uParts[1][3].xyz);vec3 n=vec3(textureSize(tWorn,0)),u=((p-uWornBox.xyz)/uWornBox.w+.5)/n;if(any(lessThan(u,.5/n))||any(greaterThan(u,1.-.5/n)))return q;float d=texture(tWorn,u).r;if(d<room+.003)q+=m*out_of(tWorn,u,1./n)*min(room+.003-d,.014)*on*smoothstep(-.026,-.012,d);}
 return q;}
 float gather; // where hair is tied its strands come together

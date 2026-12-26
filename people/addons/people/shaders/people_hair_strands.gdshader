@@ -43,6 +43,7 @@ uniform float grey = 0.0;
 uniform float shine = 1.0;
 uniform vec3 middle = vec3(0.0, 1.6, 0.0); // the head's middle, in the space of the person
 
+uniform bool tight = false; // drawn back: it already lies on this head as it was measured
 uniform bool solid = false; // every hair by itself stays outside of head, neck, shoulders, arms and clothes
 uniform sampler3D head_field : filter_linear, repeat_disable;
 uniform sampler3D worn_field : filter_linear, repeat_disable;
@@ -66,7 +67,7 @@ vec3 outside(vec3 q, float room, float on) {
 		vec3 u = ((transpose(m) * (q - parts[0][3].xyz) - head_box.xyz) / head_box.w + 0.5) / n;
 		if (all(greaterThan(u, 0.5 / n)) && all(lessThan(u, 1.0 - 0.5 / n))) {
 			float d = textureLod(head_field, u, 0.0).r;
-			if (d < room) {
+			if (d < room && !tight) {
 				q += m * way_out(head_field, u, 1.0 / n) * min(room - d, 0.014) * on * smoothstep(0.02, 0.16, u.y);
 			}
 		}
