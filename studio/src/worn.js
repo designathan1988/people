@@ -31,15 +31,15 @@ export class Worn {
     // what no point reaches: inside where the skin around looks away, else outside
     const cx = X / 2, cy = (J[11 * 3 + 1] + .075 * S - L[1]) / h, cz = (J[11 * 3 + 2] + .02 * S - L[2]) / h; for (let k = 0; k < Z; k++) for (let j = 0; j < Y; j++) for (let a = 0; a < X; a++) { const e = (k * Y + j) * X + a; if (d[e] > 8) d[e] = Math.hypot((a - cx) * h, (j - cy) * h * .8, (k - cz) * h * .9) < .045 * S && j > 9 ? -.03 : .04; }
   }
-  // the same for the head
+  // the same for the head; `this.steep`: how much faster than the way itself the number grows here
   skull(x, y, z, dir) {
     const h = this.hcell, [X, Y, Z] = HEAD, L = this.hlow, a = (x - L[0]) / h, b = (y - L[1]) / h, c = (z - L[2]) / h, i = Math.floor(a), j = Math.floor(b), k = Math.floor(c); if (i < 0 || j < 0 || k < 0 || i > X - 2 || j > Y - 2 || k > Z - 2) return 9; const d = this.hd, q = (k * Y + j) * X + i, y1 = X, z1 = X * Y, f = a - i, e = b - j, g = c - k, v0 = d[q], v1 = d[q + 1], v2 = d[q + y1], v3 = d[q + y1 + 1], v4 = d[q + z1], v5 = d[q + z1 + 1], v6 = d[q + z1 + y1], v7 = d[q + z1 + y1 + 1], m = (p, r, t) => p + (r - p) * t, x00 = m(v0, v1, f), x10 = m(v2, v3, f), x01 = m(v4, v5, f), x11 = m(v6, v7, f), y0 = m(x00, x10, e), yy = m(x01, x11, e);
-    dir[0] = m(m(v1 - v0, v3 - v2, e), m(v5 - v4, v7 - v6, e), g); dir[1] = m(x10 - x00, x11 - x01, g); dir[2] = yy - y0; const l = 1 / (Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) || 1); dir[0] *= l; dir[1] *= l; dir[2] *= l; return m(y0, yy, g);
+    dir[0] = m(m(v1 - v0, v3 - v2, e), m(v5 - v4, v7 - v6, e), g); dir[1] = m(x10 - x00, x11 - x01, g); dir[2] = yy - y0; const l = 1 / (Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) || 1); this.steep = Math.max(1, 1 / (l * h)); dir[0] *= l; dir[1] *= l; dir[2] *= l; return m(y0, yy, g);
   }
   // distance to skin and clothes and the way out, at a place round the chest; `this.id` tells which point is nearest
   near(x, y, z, dir) {
     const h = this.cell, [X, Y, Z] = SIZE, a = (x - this.low[0]) / h, b = (y - this.low[1]) / h, c = (z - this.low[2]) / h, i = Math.floor(a), j = Math.floor(b), k = Math.floor(c); if (i < 0 || j < 0 || k < 0 || i > X - 2 || j > Y - 2 || k > Z - 2) return 9; const d = this.d, q = (k * Y + j) * X + i, y1 = X, z1 = X * Y, f = a - i, e = b - j, g = c - k;
     const v0 = d[q], v1 = d[q + 1], v2 = d[q + y1], v3 = d[q + y1 + 1], v4 = d[q + z1], v5 = d[q + z1 + 1], v6 = d[q + z1 + y1], v7 = d[q + z1 + y1 + 1], x00 = v0 + (v1 - v0) * f, x10 = v2 + (v3 - v2) * f, x01 = v4 + (v5 - v4) * f, x11 = v6 + (v7 - v6) * f, y0 = x00 + (x10 - x00) * e, yy = x01 + (x11 - x01) * e, v = y0 + (yy - y0) * g; if (v > .03) return v; this.id = this.who[q + (f > .5 ? 1 : 0) + (e > .5 ? y1 : 0) + (g > .5 ? z1 : 0)];
-    const m = (p, r, t) => p + (r - p) * t; dir[0] = m(m(v1 - v0, v3 - v2, e), m(v5 - v4, v7 - v6, e), g); dir[1] = m(x10 - x00, x11 - x01, g); dir[2] = yy - y0; const l = 1 / (Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) || 1); dir[0] *= l; dir[1] *= l; dir[2] *= l; return v;
+    const m = (p, r, t) => p + (r - p) * t; dir[0] = m(m(v1 - v0, v3 - v2, e), m(v5 - v4, v7 - v6, e), g); dir[1] = m(x10 - x00, x11 - x01, g); dir[2] = yy - y0; const l = 1 / (Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) || 1); this.steep = Math.max(1, 1 / (l * h)); dir[0] *= l; dir[1] *= l; dir[2] *= l; return v;
   }
 }

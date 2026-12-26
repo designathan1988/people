@@ -42,11 +42,12 @@ layout(push_constant, std430) uniform Run {
 	float guides; float first; float spare; float spare2;
 };
 
+float slope; // how much faster than the way itself the number grows there
 float away(sampler3D f, vec4 box, vec3 p, out vec3 dir) {
-	dir = vec3(0.0); vec3 n = vec3(textureSize(f, 0)), e = 1.0 / n, u = ((p - box.xyz) / box.w + 0.5) * e;
+	dir = vec3(0.0); slope = 1.0; vec3 n = vec3(textureSize(f, 0)), e = 1.0 / n, u = ((p - box.xyz) / box.w + 0.5) * e;
 	if (any(lessThan(u, 0.5 * e)) || any(greaterThan(u, 1.0 - 0.5 * e))) return 9.0;
 	float d = textureLod(f, u, 0.0).r; if (d > 0.04) return d;
-	dir = normalize(vec3(textureLod(f, u + vec3(e.x, 0, 0), 0.0).r - textureLod(f, u - vec3(e.x, 0, 0), 0.0).r, textureLod(f, u + vec3(0, e.y, 0), 0.0).r - textureLod(f, u - vec3(0, e.y, 0), 0.0).r, textureLod(f, u + vec3(0, 0, e.z), 0.0).r - textureLod(f, u - vec3(0, 0, e.z), 0.0).r) + 1e-7);
+	dir = vec3(textureLod(f, u + vec3(e.x, 0, 0), 0.0).r - textureLod(f, u - vec3(e.x, 0, 0), 0.0).r, textureLod(f, u + vec3(0, e.y, 0), 0.0).r - textureLod(f, u - vec3(0, e.y, 0), 0.0).r, textureLod(f, u + vec3(0, 0, e.z), 0.0).r - textureLod(f, u - vec3(0, 0, e.z), 0.0).r); slope = max(1.0, length(dir) / (2.0 * box.w)); dir = normalize(dir + 1e-7);
 	return d;
 }
 
@@ -94,8 +95,8 @@ void main() {
 		if (pinned[k]) { X[k] = rest[b + k].xyz; V[k] = vec3(0.0); continue; }
 		X[k] += ((back * vec4(X[k], 1.0)).xyz - X[k]) * f; V[k] += (mean[b + k].xyz - V[k]) * pace + kick.xyz * f; // a turn of the head is felt wholly at the tips
 		// what it can touch in this picture: which way is out, how far out it stays, how that moves
-		vec3 dir, x = X[k]; float d = away(skull, head_box, x, dir), keep = room[b + k].x; if (d - keep < 0.02) surface[k] = vec4(dir, dot(dir, x) - d + keep); carried[k] = carried[K + k] = vec3(0.0);
-		vec3 u = undo(chest, (head * vec4(x, 1.0)).xyz); d = away(worn, worn_box, u, dir); keep = min(0.007, 0.0015 + 0.05 * own); if (d - keep < 0.02) { vec3 n = transpose(mat3(head)) * (mat3(chest) * dir); surface[K + k] = vec4(n, dot(n, x) - d + keep); carried[K + k] = (x - (undone * (chest_was * vec4(u, 1.0))).xyz) / dt; }
+		vec3 dir, x = X[k]; float d = away(skull, head_box, x, dir), keep = room[b + k].x; if (d - keep < 0.02) surface[k] = vec4(dir, dot(dir, x) + (keep - d) / slope); carried[k] = carried[K + k] = vec3(0.0);
+		vec3 u = undo(chest, (head * vec4(x, 1.0)).xyz); d = away(worn, worn_box, u, dir); keep = min(0.007, 0.0015 + 0.05 * own); if (d - keep < 0.02) { vec3 n = transpose(mat3(head)) * (mat3(chest) * dir); surface[K + k] = vec4(n, dot(n, x) + (keep - d) / slope); carried[K + k] = (x - (undone * (chest_was * vec4(u, 1.0))).xyz) / dt; }
 	}
 	for (int k = 1; k < K - 1; k++) D0[k] = mat3(tilt) * D0[k]; // which way each rod points where it is at rest
 	for (int run = 0; run < many; run++) {
