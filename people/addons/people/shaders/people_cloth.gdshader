@@ -94,6 +94,16 @@ void vertex() {
 	POSITION = vec4(at.xy, nearer.z / nearer.w * at.w, at.w);
 }
 
+// from some metres off a print is finer than the points of the screen: four looks at each instead of one
+float printed_far(vec2 m, int k) {
+	vec2 a = dFdx(m) * 0.25;
+	vec2 b = dFdy(m) * 0.25;
+	if (dot(a, a) + dot(b, b) < 0.0000003) {
+		return printed(m, k);
+	}
+	return (printed(m + a + 0.4 * b, k) + printed(m - a - 0.4 * b, k) + printed(m + b - 0.4 * a, k) + printed(m - b + 0.4 * a, k)) * 0.25;
+}
+
 void fragment() {
 	vec2 u = vec2(UV.x, 1.0 - UV.y);
 	vec4 i = texture(info, UV);
@@ -107,14 +117,14 @@ void fragment() {
 	}
 	vec2 metres = u * scale.y;
 	vec3 w = texture(weave, vec2(u.x, -u.y) * scale.x).xyz;
-	float z = i.b * 2.0;
+	float z = textureLod(info, UV, 0.0).b * 2.0; // read sharp: from afar the white of a shirt would run over the edges of the jacket's pieces
 	float sole = is_shoe ? smoothstep(0.25, 0.75, z) * (1.0 - smoothstep(1.25, 1.75, z)) : 0.0;
 	float metal = smoothstep(0.25, 0.6, i.a);
 	float seam = i.g * 0.025;
 	float far = clamp(length(fwidth(u * scale.x)) * 1.6, 0.0, 1.0);
 	m.xy += (w.xy * 2.0 - 1.0) * (1.0 - metal) * (1.0 - sole) * (1.0 - far) * 1.15;
 	vec3 n = bumped(way, dFdx(VERTEX), dFdy(VERTEX), dFdx(u), dFdy(u), normalize(m));
-	vec3 c = pattern > 0 ? mix(colour, colour_print, printed(metres / print_size, pattern) * (1.0 - smoothstep(0.2, 0.6, z))) : colour;
+	vec3 c = pattern > 0 ? mix(colour, colour_print, printed_far(metres / print_size, pattern) * (1.0 - smoothstep(0.2, 0.6, z))) : colour;
 	c = mix(c, colour_2, smoothstep(0.25, 0.75, z) * (1.0 - smoothstep(1.25, 1.75, z)));
 	c = mix(c, colour_3, smoothstep(1.25, 1.75, z));
 	// worn cloth pales on what stands out and along its seams; the thread of the seams shows
@@ -125,7 +135,7 @@ void fragment() {
 	if (stitched) {
 		float px = length(fwidth(metres));
 		float k = smoothstep(0.0013 + px, 0.0004, abs(seam - 0.0050)) * mix(smoothstep(0.2, 0.4, fract((metres.x + metres.y) * 210.0)), 0.7, clamp(px * 300.0, 0.0, 1.0));
-		c = mix(c, colour_2 * 1.1, k * 0.6 * clamp(1.3 - px * 350.0, 0.25, 1.0));
+		c = mix(c, colour_2 * 1.1, k * 0.6 * clamp(1.3 - px * 350.0, 0.0, 1.0));
 	}
 	c *= mix(1.0, w.z * 2.0, (1.0 - metal * 0.9) * (1.0 - sole)) * mix(0.72, 1.06, smoothstep(0.45, 0.95, i.r));
 	ALBEDO = mix(c, mix(vec3(0.62, 0.60, 0.56), colour_2, 0.35), metal);

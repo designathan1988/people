@@ -97,7 +97,7 @@ void vertex() {
 void fragment() {
 	// an eye is two or three points of the screen: read sharper, or its iris melts into the skin
 	bool eye = UV.x > 0.875 && UV.y > 0.4375 && UV.y < 0.5625;
-	vec4 c = texture(picture, UV, eye ? -1.2 : -0.4);
+	vec4 c = texture(picture, UV, eye ? -1.2 : UV.y > 0.4375 ? -1.4 : -0.4); // and prints on cloth, or stripes pale into one colour
 	if (is_hair > 0.5) {
 		if (c.a < 0.35) {
 			discard;
