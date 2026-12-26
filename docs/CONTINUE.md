@@ -56,7 +56,7 @@ python3 studio/tools/build_web.py <out>                          # the page for 
 
 1. `python3 studio/tools/check.py clean` on the final state, and mend what it says.
 2. The ten pictures of each of the 16 people (`pictures/`) and the street of 50 again; open each one alone.
-3. The live page of the owner: build with `build_web.py`, test, update.
+3. The live page of the owner holds the state of 26 December, 23:13 UTC (263 MB of 268). After any change of the page or its data: `build_web.py`, test the result, update it; smaller files first, the limit counts at every step.
 4. Speed on a real graphics card was never measured: open `res://people/demo/measure.tscn`, F6, or press M in the demo.
 5. Known flaws: a small rip in the side of `skirt_midi` when sitting; the dress of 4 crumples between the knees; the jacket of 11 bulges behind the arm when sitting; pocket flaps are only drawn; `tee` hem on 8 at `motoRide`; feet slide 3 to 4 cm in `walkN2`, `runInjured`, `walkDrunk`, `standUp`, `walkShuffle`; the tie of 11 is ragged at medium when seen closer than it ever is; ears lack fine relief; women 0 to 4 are more alike than real people; boys' shoulders are 4 to 5 cm wide of the mean, because the joints are fixed; index finger tips of men have one corner.
 
