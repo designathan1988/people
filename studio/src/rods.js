@@ -3,7 +3,7 @@
 // space, so what stands still is still. One thing is added: the haircut as it is combed is where weight and stiffness balance (`hold` 1), as Jolt's gravity preload means to do it. Moved away from there, by a
 // hand or a turn of the head, each rod is drawn back by its weight. The same lines are in people_hair_sim.glsl.
 export const G = 9.81;
-const INERTIA = 10, FRICTION = .3, FAST = 4, WHIRL = 50;
+const INERTIA = 10, FRICTION = .3, FAST = 4, WHIRL = 50, FELT = .3; // FELT: how much of the way of the head the tips feel (Jolt's WorldTransformInfluence): at a run, all of it whipped them up before the face
 // the frames of the rods of a shape, turned as little as possible from one to the next; lengths; and what each rod is turned against the one before
 export function frame(h, g, measure = false) { // `measure`: this shape says how long the hair is; else it is as long as it was, however it is laid
   if (!measure) { const { K, model: X, len_: L } = h, b = g * K; for (let k = 1, px = X[b * 3], py = X[b * 3 + 1], pz = X[b * 3 + 2]; k < K; k++) { const i = (b + k) * 3, x = X[i] - px, y = X[i + 1] - py, z = X[i + 2] - pz, s = L[b + k - 1] / (Math.hypot(x, y, z) || 1e-9); px = X[i]; py = X[i + 1]; pz = X[i + 2]; X[i] = X[i - 3] + x * s; X[i + 1] = X[i - 2] + y * s; X[i + 2] = X[i - 1] + z * s; } }
@@ -22,7 +22,7 @@ export function advance(h, tilt, back, gust, hand, dt = 1 / 60) {
   const RUNS = Math.max(4, Math.min(6, Math.round(dt * 240))), DT = dt / RUNS, DAMP = Math.exp(-6 * DT), SPIN = Math.exp(-6 * DT), STRETCH = 1e-8 / (DT * DT), PACE = 1 - Math.exp(-12 * dt), STEEP = 1 / (DT * DT), EASE = DT * 360;
   const { K, x: X, v: V, rot: R, spin: S, model: M, rod0: Q0, bend0: B0, len_: L, pose, fixed, soft, hold, moves, plane: P, close: near, kin, KIN, mean } = h, N = moves.length, gx = -tilt[3] * G, gy = -tilt[4] * G, gz = -tilt[5] * G, OX = h.ox, OR = h.or_, pt = h.t0;
   // how much a turn of the head is felt: not at the root, wholly at the tips (Jolt's WorldTransformInfluence); and the pace of the hair beside it
-  for (let g = 0; g < N; g++) { if (!moves[g]) continue; const b = g * K; for (let k = 2; k < K; k++) { const i = (b + k) * 3, f = k / (K - 1), x = X[i], y = X[i + 1], z = X[i + 2]; if (fixed[b + k]) continue; X[i] += (back[0] * x + back[1] * y + back[2] * z + back[3] - x) * f; X[i + 1] += (back[4] * x + back[5] * y + back[6] * z + back[7] - y) * f; X[i + 2] += (back[8] * x + back[9] * y + back[10] * z + back[11] - z) * f;
+  for (let g = 0; g < N; g++) { if (!moves[g]) continue; const b = g * K; for (let k = 2; k < K; k++) { const i = (b + k) * 3, f = FELT * k / (K - 1), x = X[i], y = X[i + 1], z = X[i + 2]; if (fixed[b + k]) continue; X[i] += (back[0] * x + back[1] * y + back[2] * z + back[3] - x) * f; X[i + 1] += (back[4] * x + back[5] * y + back[6] * z + back[7] - y) * f; X[i + 2] += (back[8] * x + back[9] * y + back[10] * z + back[11] - z) * f;
     let a = 0, c = 0, d = 0, n = 0; for (let e = 0; e < KIN; e++) { const o = kin[g * KIN + e]; if (o < 0) continue; const j = (o * K + k) * 3; n++; a += V[j]; c += V[j + 1]; d += V[j + 2]; } mean[i] = n ? a / n : V[i]; mean[i + 1] = n ? c / n : V[i + 1]; mean[i + 2] = n ? d / n : V[i + 2]; } }
   for (let g = 0; g < N; g++) {
     if (!moves[g]) continue; const b = g * K; let still = 0; for (let k = 2; k < K; k++) { const i = (b + k) * 3; for (let e = 0; e < 3; e++) V[i + e] += (mean[i + e] - V[i + e]) * PACE; }

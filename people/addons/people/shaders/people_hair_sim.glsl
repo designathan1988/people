@@ -9,6 +9,7 @@ layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 const int K = 20;
 const int KIN = 6;
 const float G = 9.81;
+const float FELT = 0.3;
 const float INERTIA = 10.0;
 const float FRICTION = 0.30;
 const float FAST = 4.0;
@@ -93,7 +94,7 @@ void main() {
 	for (int k = 0; k < K; k++) {
 		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = limp; X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1]; far_[k] = own;
 		if (pinned[k]) { X[k] = rest[b + k].xyz; V[k] = vec3(0.0); continue; }
-		X[k] += ((back * vec4(X[k], 1.0)).xyz - X[k]) * f; V[k] += (mean[b + k].xyz - V[k]) * pace + kick.xyz * f; // a turn of the head is felt wholly at the tips
+		X[k] += ((back * vec4(X[k], 1.0)).xyz - X[k]) * f * FELT; V[k] += (mean[b + k].xyz - V[k]) * pace + kick.xyz * f * FELT; // how much of the way of the head is felt: nothing at the root, most at the tips (Jolt's WorldTransformInfluence); all of it whipped them up before the face at a run
 		// what it can touch in this picture: which way is out, how far out it stays, how that moves
 		vec3 dir, x = X[k]; float d = away(skull, head_box, x, dir), keep = room[b + k].x; if (d - keep < 0.02) surface[k] = vec4(dir, dot(dir, x) + (keep - d) / slope); carried[k] = carried[K + k] = vec3(0.0);
 		vec3 u = undo(chest, (head * vec4(x, 1.0)).xyz); d = away(worn, worn_box, u, dir); keep = min(0.007, 0.0015 + 0.05 * own); if (d - keep < 0.02) { vec3 n = transpose(mat3(head)) * (mat3(chest) * dir); bool other = d < -0.004 && dot(n, side) < 0.0; if (other) n = side; else side = n; /* a hair leaves a body on the side where the hair above it lies */ surface[K + k] = vec4(n, dot(n, x) + (other ? 0.02 : (keep - d) / slope)); carried[K + k] = (x - (undone * (chest_was * vec4(u, 1.0))).xyz) / dt; }
