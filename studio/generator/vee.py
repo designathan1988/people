@@ -72,6 +72,15 @@ def hem(name, who, fit, wide=.052, soft=.022):
     cv2.imwrite(f + "_fold.png", np.clip(np.round(fold), 0, 255).astype("u1")); cv2.imwrite(f + "_info.png", np.clip(np.round(info), 0, 255).astype("u1")); h.pop("arrays"); pack.write(f + ".people", a, clean_hems=True, **h); print(name, len(k), "edges of hems", flush=True)
 
 
+def quiet(name, much=.82):
+    """The picture of a gathered skirt held one row of upright ribs, all straight on the flat piece: on the flared side they stood askew and followed no fold. What is wide in it goes, seams and cloth stay."""
+    f = os.path.join(paths.PEOPLE, "outfits", name); h, a = pack.read(f + ".people")
+    if h.get("quiet"):
+        return
+    I, D = (cv2.imread(f + p, cv2.IMREAD_UNCHANGED).astype("f4") for p in ("_fold.png", "_info.png")); px = h["metres"] / I.shape[0]; v = I[..., 1:3] / 127.5 - 1; far = np.clip((D[..., 1] / 255 * .025 - .006) / .008, 0, 1)[..., None]; v -= cv2.GaussianBlur(v, (0, 0), .0035 / px) * much * far; I[..., 1:3] = v * 127.5 + 127.5; I[..., 0] = np.sqrt(np.maximum(1 - (v ** 2).sum(2), .05)) * 127.5 + 127.5
+    D[..., 2:3] += (np.maximum(cv2.GaussianBlur(D[..., 2], (0, 0), .012 / px)[..., None], D[..., 2:3]) - D[..., 2:3]) * .6 * far; cv2.imwrite(f + "_fold.png", np.clip(np.round(I), 0, 255).astype("u1")); cv2.imwrite(f + "_info.png", np.clip(np.round(D), 0, 255).astype("u1")); h.pop("arrays"); pack.write(f + ".people", a, quiet=True, **h)
+
+
 def connected(q, k, uv, T):
     """Which flat piece each point of the garment and each place along the edges belongs to."""
     from scipy.sparse import coo_matrix
@@ -90,5 +99,7 @@ if __name__ == "__main__":
         h, a = pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))
         if name == "blouse":
             smooth()
+        if name in ("skirt_midi", "skirt_flared"):
+            quiet(name)
         if h["slot"] in ("top", "bottom", "full"):
             hem(name, *WHO["m" if name in MEN else "f"])

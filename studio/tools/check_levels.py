@@ -1,13 +1,15 @@
 """python3 check_levels.py [person ...] : are the ready bodies as new as what they show?
 
 Every body.json keeps the mark of each file its .glb were made from (build_people.py, made_from). Fails if one of them has changed since,
-if the hair from afar (library/hair_far.people) is older than a cut, or if a level holds more triangles than it may."""
+if the hair from afar (library/hair_far.people) is older than a cut, if a garment lacks its lighter versions or they are too heavy, or if a level holds more triangles than it may."""
+import glob
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "generator")); sys.dont_write_bytecode = True
 import build_hair_far  # noqa: E402
+import build_levels  # noqa: E402
 import build_people  # noqa: E402
 import compose  # noqa: E402
 import pack  # noqa: E402
@@ -29,6 +31,10 @@ def main(who):
             fault("library/hair_far.people is older than these cuts:", " ".join(old), "- python3 build_hair_far.py", " ".join(old))
         if h.get("beards_of") != [build_hair_far.mark(os.path.join(P, f)) for f in build_hair_far.MORE]:
             fault("its beards, brows and lids are older than", ", ".join(build_hair_far.MORE), "- python3 build_hair_far.py", next(iter(h["cuts"])))
+    for f in sorted(glob.glob(os.path.join(P, "outfits", "*.people"))):
+        h, a = pack.read(f); many = [len(a["index_%d" % l]) if "index_%d" % l in a else None for l in (1, 2, 3)]
+        if any(n is None or n > 1.25 * w for n, w in zip(many, build_levels.CLOTH[h["slot"]][1:])):
+            fault(os.path.basename(f), "near, medium, far:", many, "- python3 build_levels.py", os.path.basename(f)[:-7])
     for i in who:
         c = compose.cast()[i]; name = "%s_%s_%s" % (c["sex"], c["age"], c["wear"]); f = os.path.join(P, "bodies", name, "body.json")
         if not os.path.exists(f):

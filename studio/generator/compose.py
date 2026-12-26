@@ -177,7 +177,7 @@ def worn(b, hang, only=False):
         R[r] = np.where(R[r] > 1, R[r - 1], R[r])
     R = (R + R[:, ::-1]) / 2; top = int((J[51, 1] - .055 * S - y0) / dy)
     for r in range(top - 1, -1, -1):
-        R[r] = np.maximum(R[r], R[r + 1] - hang * dy)
+        R[r] = np.maximum(R[r], R[r + 1] - (hang if y0 + r * dy > J[43, 1] + .02 * S else min(hang, .05)) * dy)  # from the widest place of the seat it falls straight
     for r in range(1, top):
         R[r] = np.maximum(R[r], R[r - 1] - dy)
     for _ in range(3):
@@ -203,8 +203,9 @@ def garment_offsets(d, h, fit):
     F = d.get("fit_" + fit); return (d["fit_" + {"g": "f", "b": "m", "f": "m", "m": "f"}[fit]] if F is None else F) * h["step"]
 
 
-def twins(d, fit_any):
-    _, i, r = np.unique(np.concatenate([fit_any, d["tie"][:, :1].astype(int)], 1), axis=0, return_index=True, return_inverse=True)
+def twins(d, fit_any, fine=False):
+    """The first point at each point's place. fine: many points are tied to one face of the skin, and only their shares tell them apart."""
+    _, i, r = np.unique(np.concatenate([fit_any, d["tie"][:, :1].astype(int), d["tie_share"].astype(int) * fine], 1), axis=0, return_index=True, return_inverse=True)
     return i[r.reshape(-1)]
 
 
@@ -230,7 +231,7 @@ def beneath(P, c, room, made=None):
     """Pushes a bottom under the top that covers it; returns the points and which of them nobody can see."""
     R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz)
     f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); low = hem[a] * (1 - k) + hem[b] * k
-    gone = y > low + (.035 if made is None else .045); way = .10 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
+    gone = y > low + (.035 if made is None else .045); way = .26 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
     h = np.clip((np.maximum(y, low) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
     m = (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - room
     on = (e > 0) & (y <= y1) & (r > m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1)
@@ -329,7 +330,7 @@ def outfit(body):
         bones, shares = d["bones"], d["shares"] / 255
         if slot == "bottom" and cover is not None:
             skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit) if skirt else None); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
-        any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit)
+        any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit, "hang" in h)
         n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
         levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]
         out.append(dict(slot=slot, name=g["name"], g=g, look=h["look"], metres=h["metres"], P=P, far=P if far is None else far, N=n, uv=d["uv"] / 65535, bones=bones, shares=shares, same=same, index=d["index"].astype(int), levels=[t[~gone[t].all(1)] for t in levels]))

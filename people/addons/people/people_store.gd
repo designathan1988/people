@@ -261,9 +261,10 @@ static func _read_garment(p: PeoplePack) -> Garment:
 			v[i] = Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]) * step
 		g.fits[k] = v
 	var seen: Dictionary[Vector4i, int] = {}
+	var fine: bool = p.head.has("hang")  # many points are tied to one face of the skin, told apart by their shares
 	g.same.resize(g.count)
 	for i: int in g.count:
-		var key: Vector4i = Vector4i(first[i * 3], first[i * 3 + 1], first[i * 3 + 2], g.tie[i * 4])
+		var key: Vector4i = Vector4i(first[i * 3], first[i * 3 + 1], first[i * 3 + 2], g.tie[i * 4] + (((share[i * 4] + share[i * 4 + 1] * 3) & 0xffff) << 16 if fine else 0))
 		if not seen.has(key):
 			seen[key] = i
 		g.same[i] = seen[key]

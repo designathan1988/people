@@ -167,7 +167,7 @@ def tank(name):
 @garment("top")
 def blouse(name):
     """Open neck, sleeves full at the cap and gathered into a band below the elbow."""
-    return knit_top(name, "f", dict(name="Blusa", colour="#c9a7a0", tint2="#c9a7a0", weave=SATIN, rough=.56, fuzz=.15), ease=.14, hem=-.020, neck_=(.086, .108, .020), sleeve=1.9, over=.110, end=.110, cloth="satin", v=True, rib=0, cap=1.10, cuff=.028, own_bands=True, cuff_ring=.085, waist=.006, stitch=.010, turn=.006, bust=.006)
+    return knit_top(name, "f", dict(name="Blusa", colour="#c9a7a0", tint2="#c9a7a0", weave=WOVEN, rough=.76, fuzz=.10), ease=.14, hem=-.020, neck_=(.086, .108, .020), sleeve=1.9, over=.110, end=.110, cloth="satin", v=True, rib=0, cap=1.10, cuff=.028, own_bands=True, cuff_ring=.085, waist=.006, stitch=.010, turn=.006, bust=.006)
 
 
 def woven_shirt(name, sex, look, ease=.125, hem=-.095, tail=.045, sleeve=1.9, over=.095, waist=.004, pocket=True, collar_kw=None, cuff=.060, n_buttons=7, neck_=(.068, .072, .020), drop=.006, cloth="poplin", placket=9, yoke=True, **kw):
@@ -178,7 +178,7 @@ def woven_shirt(name, sex, look, ease=.125, hem=-.095, tail=.045, sleeve=1.9, ov
     sl, s2, a2 = pt.sleeves(m, B, m.bicep + over, total, ring * 1.24 if long else m.bicep + c_["end"]); P += sl; seams = seams + s2
     if long:
         c, s3 = pt.cuffs(m, sl, ring, cuff, a2["s0"] + a2["L"]); P += c; seams = seams + s3
-    q = sewn.Worn(d, P, seams, sewn.CLOTH[cloth], "top", stiff={"cuff": .5}); yp = at["yu"] + .005; X = .088 * S; w_ = .058 * S; pocket_ = patch([(X - w_, yp), (X - w_, yp - .115 * S), (X, yp - .140 * S), (X + w_, yp - .115 * S), (X + w_, yp)]); y_hem = lambda x: tail * S * step(.30, 1.0, np.abs(x) / at["low"]) ** 1.0
+    q = sewn.Worn(d, P, seams, sewn.CLOTH[cloth], "top", stiff={"cuff": .5}); yp = at["yu"] + .005; X = .080 * S; w_ = .046; pocket_ = patch([(X - w_, yp), (X - w_, yp - .092), (X, yp - .108), (X + w_, yp - .092), (X + w_, yp)]); y_hem = lambda x: tail * S * step(.30, 1.0, np.abs(x) / at["low"]) ** 1.0
     stop = at["top"] - neck_[1] * S; low_ = -9 if placket > 1 else stop - placket
     def marks(piece, x):
         far = np.full(len(x), .05); up = np.zeros(len(x))
@@ -211,12 +211,12 @@ def shirt_short(name):
 
 @garment("top")
 def shirt_fitted(name):
-    return woven_shirt(name, "f", dict(name="Camisa feminina", colour="#eceae6", tint2="#f4f2ec", weave=WOVEN, rough=.68, fuzz=.10), ease=.075, hem=-.070, tail=.040, over=.070, waist=.020, pocket=False, cuff=.050, collar_kw=dict(stand=.024, fall_=.038, point=.060))
+    return woven_shirt(name, "f", dict(name="Camisa feminina", colour="#eceae6", tint2="#f4f2ec", weave=WOVEN, rough=.68, fuzz=.10), ease=.075, hem=-.070, tail=.040, over=.070, waist=.020, pocket=False, cuff=.050, collar_kw=dict(stand=.024, fall_=.036, point=.066))
 
 
 @garment("top")
 def polo(name):
-    return woven_shirt(name, "m", dict(name="Polo", colour="#8c2f39", tint2="#e6e0d6", weave="pique", rough=.80, fuzz=.25), ease=.10, hem=-.055, tail=0.0, sleeve=.225, over=.075, waist=0.0, pocket=False, placket=.135, n_buttons=3, cloth="jersey", yoke=False, collar_kw=dict(stand=.022, fall_=.036, point=.050))
+    return woven_shirt(name, "m", dict(name="Polo", colour="#8c2f39", tint2="#e6e0d6", weave="pique", rough=.80, fuzz=.25), ease=.10, hem=-.055, tail=0.0, sleeve=.225, over=.075, waist=0.0, pocket=False, placket=.135, n_buttons=3, cloth="jersey", yoke=False, collar_kw=dict(stand=.022, fall_=.034, point=.056))
 
 
 @garment("top")
@@ -289,7 +289,7 @@ def jacket_base(name, sex, look, vee, tie_, lap=.085, breast=2, cloth="coat", po
     s = Piece(d, [inner_neck, lambda q: (.086 * np.clip(1 - (J["neck"][1] - q.p[:, 1]) / (vee * S), 0, 1) + .050) * S - np.abs(q.p[:, 0]) + 0 * q.arm, lambda q: q.p[:, 2] - J["neck"][2] + .014 * S, lambda q: q.p[:, 1] - (J["neck"][1] - (vee + .06) * S)], widen=chest(d, .1), gap=.006)
     s.drape(around=1.02, along=1.01, gap=.0055, steps=60, inner=14, hold=lambda q: np.full(len(q.p), .1)); s.refine()
     near_neck = lambda p: step(J["neck"][1] - (vee + .02) * S, J["neck"][1] - .05 * S, p[:, 1]); shirt_ = sw.Part(s.p, s.t, 1); shirt_.firm = lambda p: near_neck(p) * step(.100 * S, .060 * S, np.abs(p[:, 0])); shirt_.covers = True; full = Piece(d, [inner_neck, hem_(.1), sleeve(.3)], widen=chest(d, .1), gap=.006)
-    inner = sw.collar(full, zone=1, fall_=.030, point=.050, open_=.001 if tie_ else .005, roll=.003, dip=.05 if tie_ else .25, wide=.6 if tie_ else 0, behind=.05); inner.firm = 1.0; lapel, over_ = sw.lapels(q, width=lap, over=inner)
+    inner = sw.collar(full, zone=1, fall_=.034, point=.066, open_=.001 if tie_ else .005, roll=.003, dip=.05 if tie_ else .25, wide=.6 if tie_ else 0, behind=.05); inner.firm = 1.0; lapel, over_ = sw.lapels(q, width=lap, over=inner)
     parts = [shirt_, inner, *lapel, sw.buttons(q, [yb - .105 * S * i for i in range(breast)], .0, .0095, 0)]
     if tie_:
         knot = sw.neck_line(full)[0]; s.p = sw.below(q, s.p, .010); k_ = sw.tie(s_front(full, s), 2, length=vee + .17, start=knot, over=inner.p[inner.p[:, 2] > J["neck"][2]]); r_, c_ = k_.grid.shape[:2]; face_ = k_.p[:r_ * c_]; low_ = face_[:, 1:2] < yb + .140 * S; to_ = np.where(low_, np.minimum(sw.below(q, face_, .014), sw.below(over_, face_, .005)), face_); go_ = (to_ - face_)[:, 2].reshape(r_, c_).min(1); go_ = np.minimum.accumulate(go_); go_ = np.convolve(np.pad(go_, 3, mode="edge"), np.ones(7) / 7, "valid"); d_ = np.zeros((r_ * c_, 3)); d_[:, 2] = np.repeat(go_, c_); k_.p = k_.p + sw.layers(d_, k_.grid); k_.firm = near_neck; end = k_.p[k_.t][:, :, 1].max(1) > J["neck"][1] - (vee + .100) * S; k_.t, k_.lab = k_.t[end], k_.lab[end]; parts.append(k_)  # what the buttoned front covers is not there

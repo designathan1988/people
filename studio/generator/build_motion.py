@@ -190,7 +190,7 @@ def hung(R, hip, who, walks=False):
     """The hand of an arm that hangs is two or three centimetres from the thigh, and the whole arm brings it there: a forearm that stands off by itself seems to carry a bucket."""
     ref = BODY[who]; J = r.joints(ref); P = r.places(R, J, hip); R = R.copy(); _, skins, arms = touch.dressed(ref, touch.seated(R)); front = r.unit(r.smooth(R[:, I["pelvis"], :, 2] * [1, 0, 1], 4)); left = np.cross([0, 1.0, 0], front)
     for c, sg in (("l", 1), ("r", -1)):
-        sh, el, wr = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); u, f = r.unit(el - sh), r.unit(wr - el); A, B = np.linalg.norm(J[I["forearm_" + c]] - J[I["upperarm_" + c]]), np.linalg.norm(J[I["middle_01_" + c]] - J[I["forearm_" + c]]); k = footing.ramp(-u[:, 1], .80, .93) * footing.ramp(-f[:, 1], .80, .93)
+        sh, el, wr = (P[:, I[n + c]] for n in ("upperarm_", "forearm_", "hand_")); u, f = r.unit(el - sh), r.unit(wr - el); A, B = np.linalg.norm(J[I["forearm_" + c]] - J[I["upperarm_" + c]]), np.linalg.norm(J[I["middle_01_" + c]] - J[I["forearm_" + c]]); k = footing.ramp(-u[:, 1], .80, .93) * footing.ramp(-f[:, 1], .70, .87)
         if k.max() < .3:
             continue
         a0, n0, _ = palm(J, c); tip = r.unit(P[:, I["middle_03_" + c]] - P[:, I["middle_02_" + c]]); H = R[:, I["hand_" + c]]
@@ -199,7 +199,7 @@ def hung(R, hip, who, walks=False):
         x = touch.posed(R, P, J, *arms["hand_" + c]); gap = np.full(len(R), 9.0)
         for name in ("thigh_" + c, "pelvis"):
             V, N, tree = skins[name]; b = I[name]; y = np.einsum("tij,tpi->tpj", R[:, b], x - P[:, b][:, None]) + J[b]; d, i = tree.query(y.reshape(-1, 3)); d = d * np.sign(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1)); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
-        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .020, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
+        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .026, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
         for _ in range(4):
             a2 -= (A * np.sin(a2) + B * np.sin(a2 + lean) - want) / (A * np.cos(a2) + B * np.cos(a2 + lean))
         a2 = np.maximum(a2, np.minimum(a, np.radians(3))); k = r.smooth(k, 2); R[:, I["upperarm_" + c]] = around(front, (a2 - a) * k * sg) @ R[:, I["upperarm_" + c]]; low = [I["forearm_" + c], I["hand_" + c]] + fingers_of(c); R[:, low] = around(front, (a2 + lean - b) * k * sg)[:, None] @ R[:, low]

@@ -540,7 +540,7 @@ func _worn(hang: float, looks: PackedVector4Array) -> PackedVector3Array:
 			tape[r * A + A - 1 - a] = even
 	var top: int = floori((j[51].y - 0.055 * s - y0) / dy)
 	for i: int in range(top * A - 1, -1, -1):
-		tape[i] = maxf(tape[i], tape[i + A] - hang * dy)
+		tape[i] = maxf(tape[i], tape[i + A] - (hang if y0 + i / A * dy > j[43].y + 0.02 * s else minf(hang, 0.05)) * dy)  # from the widest place of the seat it falls straight
 	for i: int in range(A, top * A):
 		tape[i] = maxf(tape[i], tape[i - A] - dy)
 	for turn: int in 5:
@@ -1605,7 +1605,7 @@ class Drum:
 		var gone: PackedByteArray = PackedByteArray()
 		gone.resize(p.size())
 		lows.resize(p.size())
-		var way: float = 0.10 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
+		var way: float = 0.26 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
 		for i: int in p.size():
 			var v: Vector3 = p[i]
 			var d: Vector2 = Vector2(v.x - _x, v.z - _z)

@@ -83,7 +83,8 @@ def body(take, a, b, who):
     if take in STILL:
         q, h2 = calm.quiet(q, h2, 1 / RATE, True)
     R2, h2 = footing.planted(r.globals_(q), h2, ref, 1 / RATE, True, flat=True, apart=dict(man=.26, woman=.20, boy=.21, girl=.175)[who], turnout=14.0, over=J[r.I["pelvis"]][2] - J[r.I["foot_l"]][2] - .018 * size, gap=.07)
-    R2 = r.globals_(bm.square(r.locals_(R2), h2, who)); R2 = bm.hung(hands.able(touch.freed(hands.able(R2, J), h2, ref), J), h2, who); d = touch.measure(R2, h2, ref); print("  ", who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"}, flush=True)
+    R2 = r.globals_(bm.square(r.locals_(R2), h2, who)); n = len(R2) - 1; ring = np.arange(-MELT, n + MELT + 1) % n; R3, h3 = R2[ring], h2[ring]  # beyond both ends too, or the ring has a seam
+    R3 = bm.hung(hands.able(touch.freed(hands.able(bm.at_ease(R3, h3, who, 0), J), h3, ref), J), h3, who); R2 = R3[MELT:MELT + n + 1]; d = touch.measure(R2, h2, ref); print("  ", who, {k: round(float(v.max()) * 100, 1) for k, v in d.items() if v.max() > .012 and k != "legs"}, flush=True)
     q = r.locals_(R2); q[-1] = q[0] * np.where((q[-1] * q[0]).sum(-1, keepdims=True) < 0, -1, 1); h2[-1] = h2[0]; return q, h2
 
 

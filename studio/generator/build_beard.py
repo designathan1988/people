@@ -17,7 +17,8 @@ from build_hair import CELL, LOW, step, unit
 
 G, K, STRANDS = 320, 20, 42000
 # lengths in centimetres; wide: how far out from the middle the chin's hair reaches; loose: how far hair stands off
-LIFT = .30  # the shader of the hair lifts every strand 2.6 mm along its normal: right for a head, a black rim round a jaw. The normals of a beard are this short, so it is lifted by less than a millimetre
+SLANT = .20
+LIFT = .72  # the shader of the hair lifts every strand 2.6 mm along its normal: right for a head, a black rim round a jaw. The normals of a beard are this short, so it is lifted by less than two
 STYLES = {
     "moustache": dict(name="Bigode", lip=.95, chin=0, side=0, wide=0, loose=.5),
     "goatee": dict(name="Cavanhaque", lip=.72, chin=1.3, side=0, wide=2.3, loose=.6),
@@ -28,15 +29,20 @@ STYLES = {
 
 
 # the edge of the jaw from the lobe of the ear to the chin
-EDGE = np.array([[7.1, -.6, .6], [6.75, -3.0, 1.9], [6.0, -5.0, 4.0], [4.3, -6.9, 7.2], [2.3, -8.0, 9.4]])
+EDGE = np.array([[7.1, -.6, .6], [6.75, -3.0, 1.9], [6.0, -5.0, 4.0], [4.3, -6.9, 7.2], [2.3, -8.0, 9.4], [0, -8.35, 10.0]])
+
+
+def from_edge(p):
+    """How far from the edge of the jaw."""
+    q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]; far = np.full(len(p), 9.0)
+    for a, b in zip(EDGE, EDGE[1:]):
+        t = np.clip(((q - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)[:, None]; far = np.minimum(far, np.linalg.norm(q - a - t * (b - a), axis=1))
+    return far
 
 
 def rim(p):
     """1 on the edge of the jaw and before the ear, where one looks along the skin and hairs pile up; 0 on cheek and chin."""
-    q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]; far = np.full(len(p), 9.0)
-    for a, b in zip(EDGE, EDGE[1:]):
-        t = np.clip(((q - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)[:, None]; far = np.minimum(far, np.linalg.norm(q - a - t * (b - a), axis=1))
-    return np.maximum(step(1.7, .5, far), step(4.2, 2.6, p[:, 2])) * step(1.5, 3.5, q[:, 0])
+    return np.maximum(step(1.7, .5, from_edge(p)), step(4.2, 2.6, p[:, 2])) * step(1.5, 3.5, np.abs(p[:, 0]))
 
 
 def noise(p):
@@ -55,7 +61,7 @@ def parts(p):
     cheek = cheek * step(ear - .3, ear + 1.0, z + .25 * e)
     burn = step(1.0, 1.8, z) * step(4.1, 2.8, z + .3 * e) * step(4.0, 2.4, y + .3 * e) * step(-2.6, -.8, y)  # it hangs together with the hair before the ear
     cheek = np.maximum(cheek, .60 * burn)
-    throat = -9.7 + 3.3 * step(5.4, 1.4, z)
+    throat = -9.2 + 3.1 * step(5.4, 1.4, z)
     cheek = cheek * step(throat - 1.3, throat + 1.6, y + .25 * e)
     bare = np.exp(-((ax - 1.75) / .62) ** 2 - ((y + 4.75) / .50) ** 2) * step(8, 10, z)  # beside the tuft below the lip
     cheek = cheek * (1 - .80 * bare)
@@ -78,7 +84,7 @@ def grow(D, x, n, size, loose, long):
     """Guides leave the skin at a slant, bend along it and, when long, hang and gather below the chin."""
     P = np.zeros((G, K, 3)); high = np.zeros((G, K)); P[:, 0] = x; g = np.zeros(3); sub = 3
     f, *_ = flow(x, n); d = unit(f + n * (.12 + .40 * loose)); p = x.copy(); ds = np.maximum(size, .001) / (K - 1) / sub; s = np.zeros(G)
-    away = np.zeros(G); skin = n.copy()
+    away = np.zeros(G); skin = n.copy(); flat = step(1.3, .75, size)[:, None]; d = unit(d * (1 - flat) + unit(f + n * SLANT) * flat)  # a short hair runs at one slant all along: the strands beside a guide turn as it turns, and where it bent they went under the skin
     for k in range(1, K):
         for _ in range(sub):
             s += ds
@@ -93,9 +99,9 @@ def grow(D, x, n, size, loose, long):
             if long:
                 low = np.maximum(-7.5 - p[:, 1], 0)
                 d[:, 0] -= ds * p[:, 0] * .055 * np.minimum(low, 3); d[:, 1] -= ds * .5
-            d = unit(d); p = p + d * ds[:, None]
+            d = unit(unit(d) * (1 - flat) + unit(f + skin * SLANT) * flat); p = p + d * ds[:, None]
             for i in range(G):
-                w = bh.away(D, LOW, CELL, p[i], g); m = .02 + .5 * (want[i] - .03)
+                w = bh.away(D, LOW, CELL, p[i], g); m = min(.02 + .5 * (want[i] - .03), .03 + 9 * (1 - flat[i, 0]), s[i] * SLANT + 9 * (1 - flat[i, 0]))
                 if w < m:
                     p[i] += g * (m - w) * .8
                 away[i] = max(w, 0)
@@ -127,9 +133,9 @@ def main():
             m = (uv[c[t]] * b[..., None]).sum(1); x = (p[tri[t]] * b[..., None]).sum(1); k = density(x, m); ok = (k > .02) if even else (r.random(n) < k)
             out.append((t[ok], b[ok], x[ok], k[ok]))
         return [np.concatenate(o)[:n] for o in zip(*out)]
-    t, b, x, _ = draw(9000, True); far = np.full(len(x), 1e9); pick = [0]
+    t, b, x, _ = draw(9000, True); far = np.full(len(x), 1e9); pick = [0]; near = 1 + 1.6 * step(1.8, .6, from_edge(x)) + 2 * np.exp(-((np.abs(x[:, 0]) - 2.9) / 1.0) ** 2 - ((x[:, 1] + 3.8) / 1.1) ** 2)  # every jaw has an edge of its own, and every mouth its corners: guides stand closer there
     for _ in range(G - 1):
-        far = np.minimum(far, ((x - x[pick[-1]]) ** 2).sum(1)); pick.append(int(far.argmax()))
+        far = np.minimum(far, ((x - x[pick[-1]]) ** 2).sum(1)); pick.append(int((far * near).argmax()))
     t, b, x = t[pick], b[pick], x[pick]; n = unit((head.n[tri[t]] * b[..., None]).sum(1)); seed = r.random(G)
     st, sb, sp, sk = draw(STRANDS); sn = unit((head.n[tri[st]] * sb[..., None]).sum(1)); luck = r.random(STRANDS)
 
@@ -152,8 +158,9 @@ def main():
             ring = step(edge + .75, edge - .75, ax + .30 * e) * step(-3.2, -3.9, y_) if s["wide"] else 0
             corner = step(.80, .30, np.abs(ax - 2.85 - .22 * (y_ + 3.5)) + .15 * e) * step(-2.5, -3.1, y_) * step(-6.4, -5.0, y_) if s["wide"] else 0  # and one band from the moustache down to it
             q = np.maximum(lip, cheek * np.maximum(ring, corner))
-        q = q * (1 - .45 * step(-7.6, -9.6, sp[:, 1]) * step(9.5, 6.5, sp[:, 2]))  # a throat is shaved, not planted with lone hairs
-        q = q * (1 - .45 * rim(sp))
+        q = q * (1 - .75 * step(-7.6, -9.2, sp[:, 1]) * step(9.5, 6.5, sp[:, 2]))  # a throat is shaved, not planted with lone hairs
+        q = q * (1 - .34 * rim(sp))
+        q = q * step(.05, .14, q)  # and no lone hairs at all
         have = luck < q / np.maximum(np.maximum(lip, cheek), 1e-3)
         fades.append(np.where(have, np.clip(.12 + 1.0 * q, .05, 1), 0))
         print(name, "strands", int(have.sum()), "length", size.min().round(2), size.max().round(2))

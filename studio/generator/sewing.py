@@ -184,8 +184,8 @@ def stand_up(q, x, height, room, rows=(.35, .7, 1.0)):
     return np.stack(out)
 
 
-def collar(q, stand=.030, fall_=.037, point=.058, open_=.005, zone=0, lean=.30, roll=.005, dip=.25, wide=0.0, room=.006, behind=1.0):
-    """A shirt's collar: stands round the neck a finger from the skin, folds, comes down and ends in two points."""
+def collar(q, stand=.030, fall_=.037, point=.070, open_=.005, zone=0, lean=.30, roll=.005, dip=.25, wide=0.0, room=.006, behind=1.0):
+    """A shirt's collar: stands round the neck a finger from the skin, folds, comes down and ends in two sharp points: its edge runs straight to them."""
     S = q.d.S; del lean
     x = neck_line(q, open_)
     n = len(x); s = np.linspace(0, 1, n); front = np.minimum(s, 1 - s) * 2  # 0 at the ends, 1 at the back
@@ -193,7 +193,7 @@ def collar(q, stand=.030, fall_=.037, point=.058, open_=.005, zone=0, lean=.30, 
     out = x - c; out[:, 1] = 0; out = unit(out)
     for _ in range(6):
         out[1:-1] += .5 * (.5 * (out[2:] + out[:-2]) - out[1:-1])
-    out = unit(out); low = (fall_ + (point - fall_) * step(.42, .0, front)) * (1 - (1 - behind) * step(.58, .86, front))  # behind: how much of the leaf is there at the back, where a jacket hides it
+    out = unit(out); low = (fall_ + (point - fall_) * np.clip(1 - front / .34, 0, 1)) * (1 - (1 - behind) * step(.58, .86, front))  # behind: how much of the leaf is there at the back, where a jacket hides it
     band = stand_up(q, x, stand * S * (1 - dip * step(.25, 0, front)), lambda k: (room + .003 * k) * S); top = band[-1]
     rows = [band[0] - [0, .003 * S, 0], *band[1:], top + np.array([0, .002, 0]) + out * roll * .6 * S]
     side = np.where(s < .5, 1.0, -1.0)  # the line begins on the left of the wearer

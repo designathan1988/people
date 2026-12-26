@@ -330,6 +330,7 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 				p["pigment_" + age] = picture("skins/%s_%s_pigment.jpg" % [part, age])
 				p["relief_" + age] = picture("skins/%s_%s_relief.jpg" % [part, age])
 			if part == "face":
+				_beard_from_afar(p, a)
 				p["photo"] = picture("faces/%s_skin.jpg" % a.text("face.base"))
 			var hair: Color = a.colour("hair.color")
 			var style: String = a.text("hair.style")
@@ -566,6 +567,20 @@ func crowd_look(a: PersonAppearance, model: PersonModel, level: int) -> Array:
 	meshes[1] = m
 	_crowd_looks[key] = meshes
 	return meshes
+
+
+# How much of the skin this beard covers and in what colour: from some metres off its hairs are finer than a point of the screen, and the skin has to show them.
+func _beard_from_afar(p: Dictionary[String, Variant], a: PersonAppearance) -> void:
+	var all: PeoplePack = _store.pack("library/hair_far")
+	var name_: String = "beard_" + a.text("beard.style")
+	if not all.has(name_):
+		return
+	if not _far_hair.has(name_):
+		var image: Image = Image.create_from_data(112, 112, false, Image.FORMAT_R8, all.raw(name_))
+		image.generate_mipmaps()
+		_far_hair[name_] = ImageTexture.create_from_image(image)
+	p["beard_map"] = _far_hair[name_]
+	p["beard_seen"] = _vec(a.colour("beard.color", a.text("hair.color")), 0.9).lerp(Vector3(0.33, 0.322, 0.308), minf(1.0, a.number("hair.grey") * 1.3))
 
 
 # The picture of this cut's strands and its colours, the same as PeopleHair gives the strands.

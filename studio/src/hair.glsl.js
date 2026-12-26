@@ -16,7 +16,7 @@ uniform highp sampler3D tHead,tWorn;uniform mat4 uParts[2];uniform vec4 uHeadBox
 // Every hair by itself stays outside of head, neck, shoulders, arms and clothes.
 vec3 out_of(highp sampler3D f,vec3 u,vec3 e){return normalize(vec3(texture(f,u+vec3(e.x,0,0)).r-texture(f,u-vec3(e.x,0,0)).r,texture(f,u+vec3(0,e.y,0)).r-texture(f,u-vec3(0,e.y,0)).r,texture(f,u+vec3(0,0,e.z)).r-texture(f,u-vec3(0,0,e.z)).r)+1e-7);}
 vec3 outside(vec3 q,float room,float on){
-{mat3 m=mat3(uParts[0]);vec3 p=transpose(m)*(q-uParts[0][3].xyz),n=vec3(textureSize(tHead,0)),u=((p-uHeadBox.xyz)/uHeadBox.w+.5)/n;if(all(greaterThan(u,.5/n))&&all(lessThan(u,1.-.5/n))){float d=texture(tHead,u).r,r=.0006+room*.30;/* on the head it lies as it was cut: more room would lift the ends of long hair off the short below */if(d<r&&uSolid<2)q+=m*out_of(tHead,u,1./n)*min(r-d,.014)*on*smoothstep(.02,.16,u.y);}}
+{mat3 m=mat3(uParts[0]);vec3 p=transpose(m)*(q-uParts[0][3].xyz),n=vec3(textureSize(tHead,0)),u=((p-uHeadBox.xyz)/uHeadBox.w+.5)/n;if(all(greaterThan(u,.5/n))&&all(lessThan(u,1.-.5/n))){float d=texture(tHead,u).r;if(d<room&&uSolid<2)q+=m*out_of(tHead,u,1./n)*min(room-d,.014)*on*smoothstep(.02,.16,u.y);}}
 {mat3 m=mat3(uParts[1]);vec3 p=transpose(m)*(q-uParts[1][3].xyz);vec3 n=vec3(textureSize(tWorn,0)),u=((p-uWornBox.xyz)/uWornBox.w+.5)/n;if(any(lessThan(u,.5/n))||any(greaterThan(u,1.-.5/n)))return q;float d=texture(tWorn,u).r;if(d<room+.003)q+=m*out_of(tWorn,u,1./n)*min(room+.003-d,.014)*on*smoothstep(-.026,-.012,d);}
 return q;}
 float gather; // where hair is tied its strands come together

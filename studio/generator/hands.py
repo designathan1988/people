@@ -5,7 +5,7 @@ import retarget as r
 
 I = r.I; UP = np.array([0, 1.0, 0]); FOUR = ("index", "middle", "ring", "pinky")
 # degrees a finger bends, added up from joint to joint, and how it leans to the forefinger
-CURL = dict(index=(26, 58, 74, -1), middle=(31, 67, 86, 0), ring=(29, 62, 78, 5), pinky=(30, 64, 80, 6))  # hanging at rest: the outer two no more bent than the others, else a claw is seen from outside
+CURL = dict(index=(20, 47, 59, -4), middle=(24, 54, 68, -3), ring=(24, 53, 66, 11), pinky=(25, 53, 66, 16))  # hanging at rest: the outer two no more bent than the others, else a claw is seen from outside
 LAID = dict(index=(6, 15, 23, -1), middle=(7, 17, 25, 0), ring=(8, 19, 28, 4), pinky=(9, 21, 31, 7))  # on a thigh
 FIST = dict(index=(36, 92, 120, 1), middle=(42, 102, 132, 0), ring=(46, 108, 138, -1), pinky=(48, 108, 138, -3))  # as runners carry them
 GRIP = dict(index=(48, 112, 152, 1), middle=(54, 122, 164, 0), ring=(56, 124, 166, 1), pinky=(56, 120, 160, 0))  # round a wheel or a bar
