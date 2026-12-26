@@ -46,9 +46,11 @@ def main():
         a = {k: np.array(v) for k, v in a.items()}; B, X = strands(h, a); t, l = turns(X); before = (t > 40).sum(1); X0 = X.copy()
         for _ in range(0 if name.startswith(CURLY) else 60):
             t, _l = turns(X); w = np.pad(step(16, 42, t), ((0, 0), (1, 1))); w = np.maximum(w, .6 * np.maximum(np.roll(w, 1, 1), np.roll(w, -1, 1))); X[:, 1:-1] += ((X[:, 2:] + X[:, :-2]) * .5 - X[:, 1:-1]) * w[:, 1:-1, None] * .8
+        # drawn smooth a hair takes the chord, and on the crown that runs through the skin: near the head none comes to lie lower than it did
+        C = np.array([0, 4.5, -.5], "f4"); R0, R1 = (np.linalg.norm(Q - C, axis=2) for Q in (X0, X)); k_ = np.arange(X.shape[1])[None]; low = np.maximum(R0 - .02 - R1, 0) * (k_ < X.shape[1] * .45) * (X0[..., 1] > 1.5) * (R0 < 15); X = X + (X - C) / np.maximum(R1, 1e-3)[..., None] * low[..., None]
         if name.startswith(("bun", "ponytail")):  # what is drawn back lies smooth as far as the knot
             hold = step(.62, .40, np.linspace(0, 1, X.shape[1]))[None, 1:-1, None]
-            C = np.array([0, 4.5, -.5], "f4"); R = np.linalg.norm(X - C, axis=2, keepdims=True); U = (X - C) / R  # height over the head and direction by themselves: a chord would sink into it
+            R = np.linalg.norm(X - C, axis=2, keepdims=True); U = (X - C) / R  # height over the head and direction by themselves: a chord would sink into it
             for _ in range(24):
                 for Q in (R, U):
                     Q[:, 1:-1] += ((Q[:, 2:] + Q[:, :-2]) * .5 - Q[:, 1:-1]) * hold * .7

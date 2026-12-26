@@ -92,7 +92,7 @@ def spare(P, T, white, neck):
     t = one[T[c == shell]]; e = np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1); _, inv, n = np.unique(e, axis=0, return_inverse=True, return_counts=True); f = np.flatnonzero(c == shell); Q = C[np.isin(c, leaf)]
     if len(Q):
         # the fold: from the neck outwards the leaf begins there; the shell may not reach further in than it does
-        near = cKDTree(Q).query(P[T[f]].reshape(-1, 3))[0].reshape(-1, 3).max(1) < .022; hole = np.isin(t, np.unique(e[n[inv.reshape(-1)] == 1])).any(1); up = (C[f, 1] > neck[1] - .23) & (C[f, 2] > neck[2] + .03) & (np.abs(C[f, 0]) < .13); gone[f[near & hole & up]] = True
+        near = cKDTree(Q).query(P[T[f]].reshape(-1, 3))[0].reshape(-1, 3).max(1) < .022; hole = np.isin(t, np.unique(e[n[inv.reshape(-1)] == 1])).any(1); up = (C[f, 1] > neck[1] - .15) & (C[f, 2] > neck[2] + .03) & (np.abs(C[f, 0]) < .13); gone[f[near & hole & up]] = True
     return gone
 
 

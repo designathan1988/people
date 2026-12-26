@@ -361,7 +361,9 @@ vec3 fibre(vec3 t, vec3 l, vec3 v, vec3 c, float s, float through, float blur, f
 void fragment() {
 	float near = clamp(cover.x * 2.2, 0.0, 1.0);
 	float s = mix(0.5, own.y, mix(0.35, 1.0, near));
-	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.40 * smoothstep(6.0, 14.0, own.z))) : smoothstep(0.10, 0.95, own.x));
+	float whole = own.z / max(own.x, 0.02);
+	float small = reach > 0.0 ? step(dot(tip_colour, vec3(1.0)), 2.4 * dot(root_colour, vec3(1.0))) * (1.0 - smoothstep(3.0, 8.0, whole)) : 0.0; // a short hair, as in front of the ear, is not all root; dyed tips stay where they are
+	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.40 * smoothstep(6.0, 14.0, own.z))), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
 	c = mix(c, streak_colour, streaks * smoothstep(0.45, 0.75, fract(own.w * 5.3 + s * 0.3)) * smoothstep(0.5, 4.0, own.z));
 	c *= mix(0.74, 1.28, s) * mix(0.90, 1.10, fract(own.w * 9.1));
 	c = mix(c, mix(c, vec3(0.33, 0.322, 0.308), 0.40 + 0.60 * smoothstep(0.2, 0.8, grey)) * mix(0.74, 1.16, s) * mix(0.78, 1.12, fract(own.w * 13.7)), mix(grey, step(fract(own.y * 17.3 + own.w * 3.1) + 0.001, grey), near * 0.5)); // from afar white and dark hairs run together
@@ -370,7 +372,7 @@ void fragment() {
 	NORMAL = normalize(normalize(outward) * 0.75 + normalize(VIEW - t * dot(VIEW, t)) * 0.45);
 	ROUGHNESS = 0.45;
 	SPECULAR = 0.12;
-	AO = (is_beard ? mix(0.72, 1.0, own.x) : mix(0.42, 1.0, smoothstep(0.0, 2.2, own.z))) * exp(-cover.y * mix(0.72, 0.22, smoothstep(0.02, 0.4, dot(c, vec3(0.4)))));
+	AO = (is_beard ? mix(0.72, 1.0, own.x) : mix(0.42, 1.0, smoothstep(0.0, mix(2.2, min(2.2, whole * 0.6), small), own.z))) * exp(-cover.y * mix(0.72, 0.22, smoothstep(0.02, 0.4, dot(c, vec3(0.4)))));
 	AO_LIGHT_AFFECT = 0.35;
 }
 

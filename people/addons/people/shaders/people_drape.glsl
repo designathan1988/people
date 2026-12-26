@@ -32,7 +32,7 @@ layout(set = 0, binding = 4, rgba32f) uniform restrict writeonly image2D place;
 layout(set = 0, binding = 5, rgba16f) uniform restrict writeonly image2D outward;
 layout(push_constant, std430) uniform Run {
 	int mode; int count; int from; int to; // stretches of `state`
-	int first; int corners; float knee; float spare;
+	int first; int corners; float knee; float stiff;
 };
 
 vec3 carried(int b, vec3 v) { return vec3(dot(bones[b * 3], vec4(v, 1.0)), dot(bones[b * 3 + 1], vec4(v, 1.0)), dot(bones[b * 3 + 2], vec4(v, 1.0))); }
@@ -63,22 +63,26 @@ float raised() { return 1.0 - smoothstep(0.35, 0.85, (bones[43 * 3 + 1].y + bone
 float grip(int i) { return float((points[i].more.z >> 8) & 255u) / 255.0; }
 float loose(int i) { return mix(points[i].rest.w, 1.0, 0.9 * raised() * grip(i)); }
 
+// The lower part of a top gives way to the thighs straight out from the hips: the skin of a groin looks at the other leg and would bunch it in the middle.
+float lower(int i) { int own = int(points[i].more.z & 255u) - 1; return kind.y > 0.5 && own < 4 ? smoothstep(-0.06, 0.02, fall.w - points[i].rest.y) : 0.0; }
+
 // Outside of legs and arms, and always outside the skin beneath.
 vec3 outside(int i, vec3 x, out bool hit) {
 	Point p = points[i]; int own = int(p.more.z & 255u) - 1; hit = false; bool skirt = kind.x > 0.5, top = kind.y > 0.5;
 	vec4 near0 = vec4(unpackHalf2x16(p.apart.x), unpackHalf2x16(p.apart.y)), near1 = vec4(unpackHalf2x16(p.apart.z), unpackHalf2x16(p.apart.w));
+	float low = lower(i) * (1.0 - raised()); vec3 straight = turned(27, normalize(vec3(p.rest.x * 0.6, 0.0, p.rest.z - fall.z) + 1e-9));
 	for (int g = 0; g < 8; g++) {
 		if ((own == g && !top && !skirt) || (g >= 4 && (own >= 4 || loose(i) < 0.05)) || (g < 4 && (p.way.w < 0.5 || (!top && !skirt) || own >= 4 || fall.w < p.rest.y))) continue;
 		vec3 a = limbs[g * 2].xyz, b = limbs[g * 2 + 1].xyz - a, w = x - a; float t = clamp(dot(w, b) / dot(b, b), 0.0, 1.0); int n = min(3, int(t * 4.0)), o = g * 5 + n;
 		float r = mix(girth[o / 4][o % 4], girth[(o + 1) / 4][(o + 1) % 4], t * 4.0 - float(n)) + (g < 4 ? kind.z : 0.004); r = min(r, g < 4 ? near0[g] : near1[g - 4]);
 		vec3 d = w - b * t; float l = length(d) + 1e-6;
-		if (l < r) { x += d * (r - l) / l * (g < 4 ? 1.0 : 0.6); hit = true; }
+		if (l < r) { x += g < 4 ? mix(d * (r - l) / l, straight * (r - l) / max(0.5, dot(d, straight) / l), low) : d * (r - l) / l * 0.6; hit = true; }
 	}
 	if (p.skin.w > -1.0) {
 		vec4 s = shares(p.more.x, p.more.y); vec3 q = vec3(0.0), n = vec3(0.0);
 		for (int k = 0; k < 4; k++) { int b = bone(p.worn.w, k); q += s[k] * carried(b, p.skin.xyz); n += s[k] * turned(b, p.way.xyz); }
 		float e = p.skin.w - dot(x - q, n);
-		if (e > 0.0) { x += n * e / max(dot(n, n), 0.3); hit = true; }
+		if (e > 0.0) { vec3 w = mix(n, straight, low); x += w * e / max(dot(n, w), low > 0.0 ? 0.5 : 0.3); hit = true; }
 	}
 	return x;
 }
@@ -119,13 +123,13 @@ void main() {
 	} else if (mode == 2) { // what it is away from where it is carried changes smoothly: folds, no crumples
 		vec3 own = x - state[count * 4 + i].xyz, sum = vec3(0.0), all = vec3(0.0);
 		for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 4 + o].xyz; all += state[from * count + o].xyz; }
-		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, lap = kind.y > 0.5 ? 0.4 * (1.0 - smoothstep(0.35, 0.85, down)) * free : 0.0; // a lap folds a hem sharper than cloth bends
+		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, lap = kind.y > 0.5 ? 0.4 * (1.0 - smoothstep(0.35, 0.85, down)) * (stiff > 0.5 ? lower(i) : free) : 0.0; // a lap folds a hem sharper than cloth bends; canvas keeps a jacket in one large bend
 		state[to * count + i] = vec4(state[count * 4 + i].xyz + (n > 0 ? mix(own, sum / float(n), 0.6) + (all / float(n) - x) * lap : own), 0.0);
 	} else { // the last word: outside of everything, and where it is worn close exactly with the body
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper
 		vec4 s = shares(p.more.x, p.more.y); vec3 q = vec3(0.0), m = vec3(0.0); for (int k = 0; k < 4; k++) { int b = bone(p.worn.w, k); q += s[k] * carried(b, p.skin.xyz); m += s[k] * turned(b, p.way.xyz); }
-		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? min(0.0025, room * 0.5) : room, deep = most - dot(y - q, m); if (deep > 0.0) y += m * min(deep, max(0.0, 0.024 - deep)); // deeper than that lies a fold of the body, an armpit, where this skin says nothing
+		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? min(0.0025, room * 0.5) : room, deep = most - dot(y - q, m); if (deep > 0.0 && lower(i) * (1.0 - raised()) <= 0.5) y += m * min(deep, max(0.0, 0.024 - deep)); // deeper than that lies a fold of the body, an armpit, where this skin says nothing
 		if (hit) state[count + i].xyz = mix(state[count + i].xyz, y, 0.5);
 		state[i] = vec4(y, 0.0);
 	}

@@ -22,6 +22,7 @@ class Data:
 	var lap: float
 	var fall: Vector4
 	var knee: float = 0.0
+	var stiff: bool = false
 
 
 var place: Texture2DRD = Texture2DRD.new()
@@ -103,8 +104,49 @@ static func _between(q: PackedInt32Array, w: PackedFloat32Array) -> int:
 	return 1 + roundi(left * 254.0)
 
 
+const CELL: float = 0.05
+
+
+## How far trousers stand off the skin, by place; for the top that hangs over them.
+static func beneath(w: Dictionary, skin_p: PackedVector3Array, skin_n: PackedVector3Array, high: float) -> Dictionary[Vector3i, PackedVector4Array]:
+	var o: Dictionary[Vector3i, PackedVector4Array] = {}
+	var g: PeopleStore.Garment = w["garment"]
+	var at: PackedVector3Array = w["p"]
+	var done: Dictionary[int, bool] = {}
+	for c: int in g.index:
+		var v: int = g.same[c]
+		if done.has(v) or at[v].y > high:
+			continue
+		done[v] = true
+		var s: float = 0.0
+		for k: int in 4:
+			var b: int = g.tie[v * 4 + k]
+			s += g.tie_share[v * 4 + k] * (at[v] - skin_p[b]).dot(skin_n[b])
+		var key: Vector3i = Vector3i((at[v] / CELL).floor())
+		var list: PackedVector4Array = o.get(key, PackedVector4Array())
+		list.append(Vector4(at[v].x, at[v].y, at[v].z, s))
+		o[key] = list
+	return o
+
+
+static func _worn_beneath(under: Dictionary[Vector3i, PackedVector4Array], p: Vector3) -> float:
+	var sum: float = 0.0
+	var all: float = 0.0
+	var key: Vector3i = Vector3i((p / CELL).floor())
+	for x: int in range(-1, 2):
+		for y: int in range(-1, 2):
+			for z: int in range(-1, 2):
+				for q: Vector4 in under.get(key + Vector3i(x, y, z), PackedVector4Array()):
+					var d: float = p.distance_squared_to(Vector3(q.x, q.y, q.z))
+					if d < 0.0025:
+						var w: float = exp(-d / 0.0002)
+						sum += w * q.w
+						all += w
+	return sum / all if all > 1e-6 else -9.0
+
+
 ## `use`: which points of the garment the mesh's corners are; `hem`: the lowest place of the top worn over it, or 9.
-static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float) -> Data:
+static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float, under: Dictionary[Vector3i, PackedVector4Array] = {}) -> Data:
 	var g: PeopleStore.Garment = w["garment"]
 	var bones: PackedInt32Array = w["bones"]
 	var weights: PackedFloat32Array = w["weights"]
@@ -179,6 +221,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			free[i] = f[i] * 0.5 + s / near[i].size() * 0.5
 	var neck: float = joints[42].y
 	var jacket: bool = name.begins_with("blazer") or name == "coat" or name.begins_with("denim")
+	o.stiff = o.top and jacket and name != "coat"
 	var tight: bool = name == "leggings" or name == "jeans_slim"
 	var raw: PackedByteArray = PackedByteArray()
 	raw.resize(n * POINT * 4)
@@ -200,6 +243,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			f *= 0.4 if limb[i] >= 4 else smoothstep(0.0, 0.14, up + 0.02 - p.y)
 		if tight:
 			f *= 0.3
+		var low: float = smoothstep(-0.06, 0.02, up - p.y) if o.top and limb[i] < 4 else 0.0
+		f = maxf(f, (0.12 if jacket else 0.2) * low)
 		var skin: Vector3 = Vector3.ZERO
 		var way: Vector3 = Vector3.ZERO
 		var of_bone: Dictionary[int, float] = {}
@@ -219,6 +264,10 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		var least: float = -9.0
 		if room > 0.0:
 			least = minf(room, maxf(0.003, room * 0.72) if o.top and p.y < up + 0.16 and limb[i] < 4 else maxf(0.0025, room * 0.28))
+			if not under.is_empty() and limb[i] < 4 and p.y < up + 0.14:
+				least = maxf(least, minf(room, _worn_beneath(under, p) + 0.004))  # and outside of what is worn beneath it: a thigh that swings forward would bring the trousers through it
+		elif low > 0.5:
+			least = room
 		var a: int = i * POINT * 4
 		for k: int in 12:
 			raw.encode_float(a + k * 4, [p.x, p.y, p.z, f, skin.x, skin.y, skin.z, least, way.x, way.y, way.z, below][k])
@@ -319,6 +368,7 @@ func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
 	_hip_before = _hip
 	_world_before = _world
 	var o: Dictionary = {"drape": self, "constants": _constants.to_byte_array(), "first": _first, "steps": steps + (SETTLE if _first else 0)}
+	o["calm"] = _data.stiff and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
 	_first = false
 	return o
 
@@ -351,6 +401,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
 	var some: Array[Dictionary] = []
 	var most: int = 0
+	var jackets: bool = false
 	for o: Dictionary in orders:
 		var d: PeopleDrape = o["drape"]
 		if not d._alive or not d._set.is_valid():
@@ -359,6 +410,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 		rd.buffer_update(d._person, 0, constants.size(), constants)
 		some.append(o)
 		most = maxi(most, PeoplePack.count_of(o["steps"]))
+		jackets = jackets or bool(o["calm"])
 	if some.is_empty():
 		return
 	rd.capture_timestamp("PeopleDrape")
@@ -366,10 +418,15 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	rd.compute_list_bind_compute_pipeline(list, shared[0])
 	# what is done in a step: how, from which stretch, to which
 	var work: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(2, 2, 3), Vector3i(2, 3, 2), Vector3i(2, 2, 3), Vector3i(3, 3, 0)]
+	var calm: Array[Vector3i] = [Vector3i(2, 3, 2), Vector3i(2, 2, 3)]  # on a lap a jacket is made smooth some more
 	for step: int in most:
-		for q: Vector3i in work:
+		for turn: int in work.size() + 8:
+			var more: bool = turn >= work.size() - 1 and turn < work.size() + 7
+			var q: Vector3i = calm[(turn - work.size() + 1) % 2] if more else work[mini(turn, work.size() - 1)]
+			if more and not jackets:
+				continue
 			for o: Dictionary in some:
-				if step < PeoplePack.count_of(o["steps"]):
+				if step < PeoplePack.count_of(o["steps"]) and (not more or o["calm"]):
 					var d: PeopleDrape = o["drape"]
 					d._dispatch(rd, list, q, step == 0 and o["first"], d._data.count)
 			rd.compute_list_add_barrier(list)
@@ -382,7 +439,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 
 func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: bool, size: int) -> void:
 	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners]).to_byte_array()
-	push.append_array(PackedFloat32Array([_data.knee, 0.0]).to_byte_array())
+	push.append_array(PackedFloat32Array([_data.knee, 1.0 if _data.stiff else 0.0]).to_byte_array())
 	rd.compute_list_bind_uniform_set(list, _set, 0)
 	rd.compute_list_set_push_constant(list, push, push.size())
 	rd.compute_list_dispatch(list, (size + 63) / 64, 1, 1)

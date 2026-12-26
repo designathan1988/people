@@ -521,6 +521,13 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 			t = kept
 		if not t.is_empty():
 			(rest if name == "skin_body" else face).append(_core_piece(name, t, level))
+	var beneath: Dictionary[Vector3i, PackedVector4Array] = {}
+	var over: String = str(_a.garment("top").get("name", ""))
+	var woven: bool = ["blazer", "denim", "shirt", "polo", "track"].any(func(x: String) -> bool: return over.begins_with(x))
+	if level < 2:
+		for w: Dictionary in worn:
+			if w["slot"] == "bottom" and not str(_a.garment("bottom")["name"]).begins_with("skirt"):
+				beneath = PeopleDrape.beneath(w, _p, _n, _model.joints[43].y + 0.16)
 	for w: Dictionary in worn:
 		var g: PeopleStore.Garment = w["garment"]
 		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
@@ -528,7 +535,7 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if not gone.is_empty():
 			var kept: PackedInt32Array = PackedInt32Array()
 			for i: int in range(0, t.size(), 3):
-				if gone[t[i]] + gone[t[i + 1]] + gone[t[i + 2]] < 3:
+				if mini(gone[t[i]], mini(gone[t[i + 1]], gone[t[i + 2]])) < (2 if level < 2 and woven else 1):
 					kept.append(t[i])
 					kept.append(t[i + 1])
 					kept.append(t[i + 2])
@@ -540,7 +547,7 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if level < 2 and (slot == "top" or slot == "bottom" or slot == "full"):
 			var arrays: Array = piece["arrays"]
 			var use: PackedInt32Array = piece["use"]
-			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, _p, _n, slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0)
+			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, _p, _n, slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]))
 		rest.append(piece)
 	if level < 2:
 		_model.face_pieces[level] = face
@@ -1356,7 +1363,7 @@ class Drum:
 			var low: float = _hem[a] * (1.0 - k) + _hem[b] * k
 			lows[i] = low
 			if v.y > low + 0.035:
-				gone[i] = 1
+				gone[i] = 2 if v.y > low + 0.10 else 1  # near, more of it stays beneath shirts and jackets: their hem rises on a lap
 			var e: float = clampf((v.y - low + way + 0.005) / way, 0.0, 1.0)
 			if e <= 0.0 or v.y > _high:
 				continue

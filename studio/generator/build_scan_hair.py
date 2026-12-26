@@ -403,9 +403,9 @@ def plaited(c, head, D, r):
     while far.max() > s_["apart"]:
         ok = np.flatnonzero(far > s_["apart"]); pick.append(int(ok[far[ok].argmin()])); far = np.minimum(far, np.linalg.norm(q - q[pick[-1]], axis=1))
     q0 = q[pick]; S = drawn(c["src"], 48); own = smooth_field(S[::3, 0], ground(head, S[::3, 0])[2] - S[::3, 0], S[:, 0], 40); S = S + own[:, None]; S = closed(S); g = lambda p: np.concatenate([p, np.sign(p[:, :1]) * 6 * (p[:, 1:2] > 7)], 1); d, j = cKDTree(g(S[:, 0])).query(g(q0), k=8); O = S - S[:, :1]; same = np.exp(-(np.linalg.norm(O[j][:, :, 16] - O[j[:, 0]][:, None, 16], axis=2) / 2.5) ** 2); C = q0[:, None] + (O[j] * same[..., None, None]).sum(1) / same.sum(1)[:, None, None]; wide = s_["round_"] * 2.5
-    for _ in range(60):  # a braid more wherever the scalp still shows
+    for _ in range(130):  # a braid more wherever the scalp still shows
         far, i = cKDTree(C.reshape(-1, 3)).query(q); bare = np.where((q[:, 1] > 1) & (q[:, 2] < 6), far, 0); k = int(bare.argmax())
-        if bare[k] < s_["round_"] * 3.8:
+        if bare[k] < s_["round_"] * 2.7:
             break
         i = int(cKDTree(C[:, 0]).query(q[k])[1]); C = np.concatenate([C, (q[k] + (C[i] - C[i, 0]))[None]]); q0 = np.concatenate([q0, q[k][None]])
     low = C[..., 1] < c["hem"] + r.normal(size=(len(C), 1)) * .8
@@ -533,6 +533,11 @@ def salon_cut(c, head, r):
         X[burnt] = short_; X, tri, share, q, n = (v[~gone] for v in (X, tri, share, q, n))
     if "trim" in c:
         X, tri, share, q, n = fringed(X, tri, share, q, n, c, r)
+        # behind its roots, where it and the rest part, the crown stays covered
+        T2, B2, Q2, N2 = on_scalp(head, r, 60000, True); thin = np.clip(1.5 - cover(X, Q2), 0, 1.5) * step(6.5, 8.5, Q2[:, 1]) * step(4.5, 2.5, Q2[:, 2]) + 1e-9; many = int(min(6000, (thin > .3).mean() * 60000 * .5)); k = r.choice(len(Q2), many, replace=False, p=thin / thin.sum())
+        if many > 40:
+            Y = Q2[k][:, None] + between(S + own_, Q2[k], r); X, tri, share, q, n = (np.concatenate(v) for v in ((X, Y), (tri, T2[k]), (share, B2[k]), (q, Q2[k]), (n, N2[k])))
+        print("crown filled with", many)
     if c.get("coil"):
         X = coiled(X, r, *c["coil"])
     if c["clip"]:
@@ -546,6 +551,13 @@ def baby(head, X, r, many, m):
     """The fine short hairs of the hairline, so that hair does not start at a line."""
     tri, share, q, n = on_scalp(head, r, many * 30); d = line(q); g = step(-.5, .5, d); ok = np.flatnonzero((d < .45) & (q[:, 2] > 0) & (r.random(len(q)) < .75))[:many]; tri, share, q, n = tri[ok], share[ok], q[ok], n[ok]; long = np.linalg.norm(X[:, -1] - X[:, 0], axis=1) > 2; k = max(1, m // 6); way = unit(X[long, k] - X[long, 0]); way = unit(smooth_field(X[long, 0], way, q, 40, 1.5)); way = unit(way + r.normal(size=way.shape) * .36); way = unit(way - (way * n).sum(1, keepdims=True) * n * .85); size = (.30 + 1.7 * r.random(len(q)) ** 2.0) * (.4 + .8 * g[ok]); s = np.linspace(0, 1, m)[None, :, None] * size[:, None, None]
     side = np.cross(way, n) * (r.normal(size=(len(q), 1)) * .20); return q[:, None] + way[:, None] * s + side[:, None] * s * s + n[:, None] * (np.minimum(s * .4, .10 + s * .10) - s * s / 19), tri, share, n
+
+
+def pulled(head, X, r, many, m):
+    """The hair between braids, drawn flat over the scalp into the nearest one."""
+    tri, share, q, n = on_scalp(head, r, many); P = X[::3, 1:m // 6]; row, col = np.divmod(cKDTree(P.reshape(-1, 3)).query(q + n * .1)[1], P.shape[1]); on = P[row, np.minimum(col + r.integers(2, 6, len(q)), P.shape[1] - 1)]; ok = np.linalg.norm(on - q, axis=1) < 2.6; tri, share, q, n, on = (v[ok] for v in (tri, share, q, n, on))
+    t = np.linspace(0, 1, m)[None, :, None]; C = np.array([0, 4.5, -.5]); L = q[:, None] * (1 - t) + on[:, None] * t; a, b = np.linalg.norm(q - C, axis=1)[:, None, None], np.linalg.norm(on - C, axis=1)[:, None, None]; side = np.cross(on - q, n)[:, None] * (r.normal(size=(len(q), 1, 1)) * .10) * t * (1 - t) * 4
+    U = L - C + side; U /= np.linalg.norm(U, axis=2, keepdims=True); return C + U * (a * (1 - t) + b * t + .10 * np.sin(np.pi * np.minimum(t * 2, 1) / 2)), tri, share, n
 
 
 def eased(X):
@@ -562,7 +574,7 @@ def eased(X):
 def build(name, head, D):
     c = dict(BASE, **SOURCES[name]); r = np.random.default_rng(5); yaw, cost, k = 0, 0, 1
     if c.get("plait"):
-        X, tri, share, n = plaited(c, head, D, r); below = baby(head, X, r, 500, c["m"]); X, tri, share, n = (np.concatenate(v) for v in zip((X, tri, share, n), below))
+        X, tri, share, n = plaited(c, head, D, r); X, tri, share, n = (np.concatenate(v) for v in zip((X, tri, share, n), pulled(head, X, r, 5200, c["m"]))); below = baby(head, X, r, 500, c["m"]); X, tri, share, n = (np.concatenate(v) for v in zip((X, tri, share, n), below))
     elif c["src"].startswith(("usc/", "own/")):
         X, tri, share, n = salon_cut(c, head, r); below = baby(head, X, r, 900, c["m"]) if c.get("cap", 9) > 1 else None
         if below:
