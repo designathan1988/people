@@ -90,8 +90,8 @@ class Body:
         def rise(name, l):
             i = self.ch["expressions"].index(name); f, t = c["expression_at"][i], c["expression_at"][i + 1]; return c["expression_move"][f:t, 1][np.isin(c["expression_point"][f:t].astype(int) + self.b, l)].sum() * step / len(l)
         for e, S in enumerate(("Left", "Right")):
-            m, _, r = self.iris(self.p, e); self.iris_wide = float(np.clip(.0058 / r, 1, 1.2)); r = max(r, .0058); U, L = self.ch["lid_up"][e], self.ch["lid_low"][e]
-            over = (.7 if child else 1.1 if woman else 1.2) + .8 * self.old + .6 * self.asian + .15 * self.habit[0] * (-1 if e else 1); under = (-.2 if child else -.1 if woman else .2) + .3 * self.old + .3 * self.asian
+            m, _, r = self.iris(self.p, e); self.iris_wide = float(np.clip(.0061 / r, 1, 1.25)); r = max(r, .0058); U, L = self.ch["lid_up"][e], self.ch["lid_low"][e]
+            over = (.9 if child else 1.4 if woman else 1.5) + .8 * self.old + .6 * self.asian + .15 * self.habit[0] * (-1 if e else 1); under = (0 if child else .3 if woman else .5) + .3 * self.old + .3 * self.asian
             up = (m[1] + r - over * .001 * k - self.p[U, 1].mean()) * .9; low = (m[1] - r + under * .001 * k - self.p[L, 1].mean()) * .9
             b, s = np.linalg.solve([[rise("eyeBlink" + S, U), rise("eyeSquint" + S, U)], [rise("eyeBlink" + S, L), rise("eyeSquint" + S, L)]], [up, low]); out.append((float(np.clip(b, -.55, .25)), float(np.clip(s, -.45, .25))))
         return out
@@ -103,8 +103,8 @@ class Body:
             r, tight = self.lids[s == "Right"] if self.lids else (0, 0); r = r * (1 - min(1, wide)) if r > 0 else r; q = min(1, blink + w.get("eyeBlink" + s, 0)); w["eyeBlink" + s] = r + (1 - r) * q; w["eyeSquint" + s] = w.get("eyeSquint" + s, 0) + tight
             w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .25 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
         # nobody is even: lids, brows and mouth differ from one side to the other, always the same for the same person
-        h = self.habit; up = lambda x: max(0.0, float(x)); own = {"browOuterUpLeft": up(h[2]) * .22, "browOuterUpRight": up(-h[2]) * .22, "browDownLeft": up(-h[2]) * .10, "browDownRight": up(h[2]) * .10,
-            "mouthSmileLeft": .03 + up(h[3]) * .09, "mouthSmileRight": .03 + up(-h[3]) * .09, "mouthPressLeft": up(h[4]) * .12, "mouthPressRight": up(-h[4]) * .12, "mouthLeft" if h[5] > 0 else "mouthRight": abs(h[5]) * .06}
+        h = self.habit; up = lambda x: max(0.0, float(x)); own = {"browOuterUpLeft": up(h[2]) * .07, "browOuterUpRight": up(-h[2]) * .07, "browDownLeft": .05 + up(-h[2]) * .04, "browDownRight": .05 + up(h[2]) * .04, "cheekSquintLeft": .12, "cheekSquintRight": .12, "mouthDimpleLeft": .06, "mouthDimpleRight": .06,
+            "mouthSmileLeft": .11 + up(h[3]) * .05, "mouthSmileRight": .11 + up(-h[3]) * .05, "mouthPressLeft": up(h[4]) * .12, "mouthPressRight": up(-h[4]) * .12, "mouthLeft" if h[5] > 0 else "mouthRight": abs(h[5]) * .06}
         for k, v in own.items():
             w[k] = w.get(k, 0) + v
         p = self.base.copy(); step = self.ch["expression_step"] * self.sh["head_scale"]

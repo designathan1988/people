@@ -101,8 +101,8 @@ func _body() -> void:
 	var h: PackedFloat32Array = habit(_a.number("seed"))
 	# nobody is even: one brow stands higher, one corner of the mouth is firmer; always the same for the same person
 	var lasting: Dictionary[String, float] = {
-		"browOuterUpLeft": maxf(0.0, h[2]) * 0.22, "browOuterUpRight": maxf(0.0, -h[2]) * 0.22, "browDownLeft": maxf(0.0, -h[2]) * 0.10, "browDownRight": maxf(0.0, h[2]) * 0.10,
-		"mouthSmileLeft": 0.03 + maxf(0.0, h[3]) * 0.09, "mouthSmileRight": 0.03 + maxf(0.0, -h[3]) * 0.09, "mouthPressLeft": maxf(0.0, h[4]) * 0.12, "mouthPressRight": maxf(0.0, -h[4]) * 0.12,
+		"browOuterUpLeft": maxf(0.0, h[2]) * 0.07, "browOuterUpRight": maxf(0.0, -h[2]) * 0.07, "browDownLeft": 0.05 + maxf(0.0, -h[2]) * 0.04, "browDownRight": 0.05 + maxf(0.0, h[2]) * 0.04, "cheekSquintLeft": 0.12, "cheekSquintRight": 0.12, "mouthDimpleLeft": 0.06, "mouthDimpleRight": 0.06,
+		"mouthSmileLeft": 0.11 + maxf(0.0, h[3]) * 0.05, "mouthSmileRight": 0.11 + maxf(0.0, -h[3]) * 0.05, "mouthPressLeft": maxf(0.0, h[4]) * 0.12, "mouthPressRight": maxf(0.0, -h[4]) * 0.12,
 		"mouthLeft" if h[5] > 0.0 else "mouthRight": absf(h[5]) * 0.06}
 	for name: String in lasting:
 		if lasting[name] > 0.001:
@@ -259,8 +259,8 @@ func _open_eyes(own: float, shape: PeoplePack, old: float, asian: float) -> void
 	for e: int in 2:
 		var at: Array[Vector3] = _iris(_p, e)
 		var r: float = maxf(at[2].x, 0.0058)
-		var over: float = (0.7 if child else 1.1 if woman else 1.2) + 0.8 * old + 0.6 * asian + 0.15 * own * (-1.0 if e == 1 else 1.0)
-		var under: float = (-0.2 if child else -0.1 if woman else 0.2) + 0.3 * old + 0.3 * asian
+		var over: float = (0.9 if child else 1.4 if woman else 1.5) + 0.8 * old + 0.6 * asian + 0.15 * own * (-1.0 if e == 1 else 1.0)
+		var under: float = (0.0 if child else 0.3 if woman else 0.5) + 0.3 * old + 0.3 * asian
 		var up: float = (at[0].y + r - over * 0.001 * _head_scale - _height(_store.lid_up[e])) * 0.9
 		var low: float = (at[0].y - r + under * 0.001 * _head_scale - _height(_store.lid_low[e])) * 0.9
 		var a: float = _rise("eyeBlink" + SIDES[e], _store.lid_up[e])
@@ -269,7 +269,7 @@ func _open_eyes(own: float, shape: PeoplePack, old: float, asian: float) -> void
 		var d: float = _rise("eyeSquint" + SIDES[e], _store.lid_low[e])
 		var q: float = 1.0 / (a * d - b * c)
 		_lids[e] = clampf((up * d - b * low) * q, -0.55, 0.25)
-		_model.iris_wide = clampf(0.0058 / at[2].x, 1.0, 1.2)  # an iris is 11.7 mm wide in everybody
+		_model.iris_wide = clampf(0.0061 / at[2].x, 1.0, 1.25)  # an iris is 11.7 mm wide in everybody
 		_express(_p, "eyeBlink" + SIDES[e], _lids[e])
 		_express(_p, "eyeSquint" + SIDES[e], clampf((a * low - c * up) * q, -0.45, 0.25))
 
