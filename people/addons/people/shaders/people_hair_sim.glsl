@@ -89,14 +89,14 @@ void main() {
 	}
 	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
 	int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
-	vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * (braided ? 40.0 : 3.0))); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
+	vec3 side = vec3(0.0); vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * (braided ? 40.0 : 3.0))); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
 	for (int k = 0; k < K; k++) {
 		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = limp; X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1]; far_[k] = own;
 		if (pinned[k]) { X[k] = rest[b + k].xyz; V[k] = vec3(0.0); continue; }
 		X[k] += ((back * vec4(X[k], 1.0)).xyz - X[k]) * f; V[k] += (mean[b + k].xyz - V[k]) * pace + kick.xyz * f; // a turn of the head is felt wholly at the tips
 		// what it can touch in this picture: which way is out, how far out it stays, how that moves
 		vec3 dir, x = X[k]; float d = away(skull, head_box, x, dir), keep = room[b + k].x; if (d - keep < 0.02) surface[k] = vec4(dir, dot(dir, x) + (keep - d) / slope); carried[k] = carried[K + k] = vec3(0.0);
-		vec3 u = undo(chest, (head * vec4(x, 1.0)).xyz); d = away(worn, worn_box, u, dir); keep = min(0.007, 0.0015 + 0.05 * own); if (d - keep < 0.02) { vec3 n = transpose(mat3(head)) * (mat3(chest) * dir); surface[K + k] = vec4(n, dot(n, x) + (keep - d) / slope); carried[K + k] = (x - (undone * (chest_was * vec4(u, 1.0))).xyz) / dt; }
+		vec3 u = undo(chest, (head * vec4(x, 1.0)).xyz); d = away(worn, worn_box, u, dir); keep = min(0.007, 0.0015 + 0.05 * own); if (d - keep < 0.02) { vec3 n = transpose(mat3(head)) * (mat3(chest) * dir); bool other = d < -0.004 && dot(n, side) < 0.0; if (other) n = side; else side = n; /* a hair leaves a body on the side where the hair above it lies */ surface[K + k] = vec4(n, dot(n, x) + (other ? 0.02 : (keep - d) / slope)); carried[K + k] = (x - (undone * (chest_was * vec4(u, 1.0))).xyz) / dt; }
 	}
 	for (int k = 1; k < K - 1; k++) D0[k] = mat3(tilt) * D0[k]; // which way each rod points where it is at rest
 	for (int run = 0; run < many; run++) {
