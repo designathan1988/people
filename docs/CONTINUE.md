@@ -1,0 +1,71 @@
+# Continue here
+
+State of 26 December 2026. Read this whole file, then `docs/HOW_TO_ADD.md` (how every piece is made). The order itself is `kit-pessoas/PROMPT.md`, which the owner attaches; it still holds. Talk to the owner in Brazilian Portuguese, in short sentences. Code, file names, documents and commit messages in English.
+
+## What this is
+
+Sixteen realistic people for a city-building game (Godot 4.7.2, Forward+, D3D12): bodies, faces, hair, beards, 32 garments, 7 shoes, 61 movements, facial acting. Two versions that must be the same: the studio, a web page (`studio/`, WebGL2), and the game add-on (`people/addons/people`, demo in `people/demo`). Scripts in `studio/generator` make all data.
+
+## What the owner has ordered, and still wants
+
+1. Commit and push after every step, without being asked.
+2. Look at every person alone, in one big picture (`studio/tools/one.py`, 1400 x 1700). Never judge on a sheet of many small pictures. Say what is not good. Never call something ready that was not looked at.
+3. No apologies, no agreeing phrases. Do the work and report it.
+4. Show pictures as steps get done.
+5. Real physics for hair and clothes. Pulled hair stays pulled; combing does not make hair longer; turning the view does not move the hair; hair does not swing wildly. Eyes alive, never crossed.
+6. Real measurements with their source. Nothing by trial and error: find the cause, mend it at its origin. After three failures change the method.
+7. Any free material may be used; its licence is written down (`studio/generator/build_book.py`). No Unreal, no MetaHuman, nothing paid. No face of a real known person.
+8. No control without effect. No invented performance numbers: without a graphics card only counts.
+9. Page, game and generator change together.
+
+Fixed limits: every body keeps the 53 joints of its reference body (2 mm) and the 61 clip names. Children always wear ordinary children's clothes, no makeup, no beard, and their bodies stay plain. Person 4 is young: plain body, no makeup. The bare trunk and upper legs never leave the generator (`core.always_clothed`).
+
+## Set up
+
+```
+git clone --depth 1 https://github.com/designathan1988/people.git citizens
+```
+
+- Use `--depth 1`: the history is over 9 GB. Best place: `/home/user/citizens`; some paths are written that way.
+- The owner's kit goes to `/home/user/kit/kit-pessoas` (`PEOPLE_KIT`), or `check_delivery.py` and the reference bodies are missing.
+- The generator's cache (`PEOPLE_CACHE`, the owner's zips `4_cache_do_gerador_a/b`) and MPFB (`PEOPLE_SOURCES`) are only needed to make bodies, faces, movements, garments or haircuts anew. Page, game, levels, crowd and ready people build without them.
+- Python 3.11+: `numpy scipy opencv-python-headless numba meshoptimizer pillow scikit-image`. Node with Playwright. Godot 4.7.2 (`GODOT`), `xvfb`.
+- First check: `python3 <kit>/check_delivery.py people` ends with `16 bodies, no fault`.
+- Four cores: one Godot at a time, at most four generator processes. In Godot turn drawing off while hair settles (`RenderingServer.render_loop_enabled = false`).
+
+## Commands
+
+```
+python3 studio/serve.py                                          # the studio
+python3 studio/tools/one.py 8 body 25 .55 0 .2 idle 1 day man8   # one person, one big picture
+bash studio/tools/rebuild.sh                                     # everything the game reads, about 6 minutes
+python3 studio/tools/check.py [clean] [names]                    # all checks; only those whose files changed
+python3 studio/tools/build_web.py <out>                          # the page for the web (limit 268,435,456 bytes)
+```
+
+## Done on 26 December (looked at one by one, do not redo)
+
+- Bodies: women from anatomical shapes (`women.py`), men and children with their own builds (`builds.py`), fingers, calves. Faces of all 16, skins, brows, lashes, blink that closes, beards.
+- Hair: hairlines, 27 cuts groomed (`groom.py`), wind of walking and running (`pace` in `person.js`, `AIR` in `hair.js` and `people_hair_sim.gd`).
+- Clothes: tops tied to the body as cloth feels it (`fitted.py`), straight trousers, suit with tie and cuffs, pointed collars, buttons (`trims.py`), shoes with socks, weaves, prints. Sitting: hem on the lap, hands on the cloth.
+- Movements: arms by build, stoop of the old, hands on the thighs (`ways.py`), feet that hardly slide, children's own files. Soles on the ground (`ground` in `variety.json`).
+- Game: everybody is composed live, so nobody shows an old body from afar; hair from afar out of the real strands; faces nobody sees are left out of the lighter clothes (`within.py`).
+- Passed: delivery, import into an empty project with 0 errors and 0 warnings (137 s), demo, `measure.tscn` (16 people 373 MB, limit 400), 67 movements on the page with 0 faults, 219 controls none without effect, 0 page errors, live hair 0 faults. Demo, import and measure ran before the last changes to jackets and sitting: run them again.
+
+## Still to do
+
+1. `python3 studio/tools/check.py clean` on the final state, and mend what it says.
+2. The ten pictures of each of the 16 people (`pictures/`) and the street of 50 again; open each one alone.
+3. The live page of the owner: build with `build_web.py`, test, update.
+4. Speed on a real graphics card was never measured: open `res://people/demo/measure.tscn`, F6, or press M in the demo.
+5. Known flaws: a small rip in the side of `skirt_midi` when sitting; the dress of 4 crumples between the knees; the jacket of 11 bulges behind the arm when sitting; pocket flaps are only drawn; `tee` hem on 8 at `motoRide`; feet slide 3 to 4 cm in `walkN2`, `runInjured`, `walkDrunk`, `standUp`, `walkShuffle`; the tie of 11 is ragged at medium when seen closer than it ever is; ears lack fine relief; women 0 to 4 are more alike than real people; boys' shoulders are 4 to 5 cm wide of the mean, because the joints are fixed; index finger tips of men have one corner.
+
+## Do not do again
+
+- Running `comb.py`, `sleek.py`, `pony.py` over groomed cuts (they skip them now). `women.py again` without `builds.py 0 1 2 3 4 5` and `ways.py` after it.
+- Tying cloth to skin triangles: it tears under the bust. Smoothing clothes to hide a fault. Expressions as sums of muscles. Measuring gaze by the rim of the iris.
+- Judging a hairstyle from one side only. Grids of small pictures.
+
+## Before the game is sold
+
+Replace what `people/people.json` marks NOT FOR SALE (faces, acting, most haircuts, pores and iris). USC-HairSalon hair may not be passed on: the repository should be private.
