@@ -346,22 +346,22 @@
    "counts": {
     "close": {
      "triangles": 73540,
-     "points": 57243,
+     "points": 57374,
      "pieces": 12
     },
     "near": {
      "triangles": 21629,
-     "points": 15483,
+     "points": 15584,
      "pieces": 12
     },
     "medium": {
      "triangles": 5628,
-     "points": 3892,
+     "points": 3898,
      "pieces": 7
     },
     "far": {
      "triangles": 1339,
-     "points": 1096,
+     "points": 1101,
      "pieces": 7
     }
    }
@@ -445,8 +445,8 @@
      "pieces": 12
     },
     "medium": {
-     "triangles": 5676,
-     "points": 3916,
+     "triangles": 5615,
+     "points": 3887,
      "pieces": 7
     },
     "far": {

@@ -9,7 +9,7 @@ struct Point {
 	vec4 skin;    // the skin beneath it; w: how near the cloth may come
 	vec4 way;     // out of that skin; w: how much legs and way out of the body matter here
 	uvec4 worn;   // bones and shares: of the cloth, then of the skin
-	uvec4 more;   // two more shares; its limb; how many threads
+	uvec4 more;   // two more shares; its limb; how many threads, and above them how much of a hem lies on the left thigh when it lies on a lap (1 to 255, 0: no hem)
 	uvec4 apart;  // how far from each limb it was, eight halves
 	uvec4 threads[2]; // neighbour in the low half, length in the high one
 	uvec4 faces[2];   // the other two corners of each face around it
@@ -89,28 +89,31 @@ void main() {
 	if (i >= count) return;
 	Point p = points[i]; float free = p.rest.w;
 	if (mode == 0) {
-		vec4 s = shares(p.worn.y, p.worn.z); vec3 aim = vec3(0.0), up = vec3(0.0), e = vec3(0.0);
+		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, sat = 1.0 - smoothstep(0.35, 0.85, down), lies = sat * (kind.x > 0.5 ? smoothstep(-0.18, 0.12, down) : 1.0); // where thighs rise a skirt is held on them, or it would slide to the hips; on a lap cloth lies by its weight, not as the thigh would carry it
+		vec4 s = shares(p.worn.y, p.worn.z); uint side = p.more.w >> 8;
+		if (side > 0u && sat > 0.0) { float left = float(side - 1u) / 254.0, both = 0.0; for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (b == 43 || b == 44) both += s[k]; } for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (s[k] > 0.0 && (b == 43 || b == 44)) s[k] = both * mix(0.5, b == 43 ? left : 1.0 - left, sat); } } // a hem hangs between the thighs at a walk and lies on each of them on a lap
+		vec3 aim = vec3(0.0), up = vec3(0.0), e = vec3(0.0);
 		for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); aim += s[k] * carried(b, p.rest.xyz); up += s[k] * vec3(bones[b * 3].y, bones[b * 3 + 1].y, bones[b * 3 + 2].y); e += s[k] * turned(b, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); }
 		if (kind.x > 0.5) { float on = smoothstep(fall.x, fall.y, p.rest.y) * p.way.w; if (on > 0.0) { e = normalize(e + 1e-9); float v = past(aim, e, kind.z); aim += e * on * 0.5 * (v + sqrt(v * v + 0.00012)); } }
 		state[count * 4 + i] = vec4(aim, 0.0);
 		if (first == 1) { state[i] = state[count + i] = state[count * 2 + i] = vec4(aim, 0.0); return; }
 		vec3 now = state[i].xyz, old = state[count + i].xyz; now = mix(now, (hop * vec4(now, 1.0)).xyz, 0.8); old = mix(old, (hop * vec4(old, 1.0)).xyz, 0.8);
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
-		float sat = smoothstep(0.85, 0.35, (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5); // on a lap cloth lies by its weight, not as the thigh would carry it
-		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * sat : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * sat)) * free;
+		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * lies : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * lies)) * free;
 		vec3 gust = air.xyz * kind.w * free * (0.5 + 0.5 * sin(air.w * 2.1 + p.rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + p.rest.y * 13.0)) / 3600.0;
 		vec3 x = now + v + (up - vec3(0.0, 1.0, 0.0)) * lean + gust; x += (aim - x) * pull * pull;
 		state[count + i] = vec4(now, 0.0); state[count * 2 + i] = vec4(x, 0.0); return;
 	}
-	vec3 x = state[from * count + i].xyz; int n = int(p.more.w); bool hit;
+	vec3 x = state[from * count + i].xyz; int n = int(p.more.w & 255u); bool hit;
 	if (mode == 1) { // threads
 		vec3 sum = vec3(0.0); float fa = free + 0.02;
 		for (int k = 0; k < n; k++) { uint t = p.threads[k / 4][k % 4]; int o = int(t & 0xffffu); vec3 d = state[from * count + o].xyz - x; float l = length(d) + 1e-6, s = (l - unpackHalf2x16(t >> 16).x) / l; sum += d * s * (s < 0.0 ? 0.45 : 0.9) * fa / (fa + points[o].rest.w + 0.02); }
 		x = outside(i, x + sum / max(float(n), 1.0) * 1.7, hit); state[to * count + i] = vec4(x, 0.0);
 	} else if (mode == 2) { // what it is away from where it is carried changes smoothly: folds, no crumples
-		vec3 own = x - state[count * 4 + i].xyz, sum = vec3(0.0);
-		for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 4 + o].xyz; }
-		state[to * count + i] = vec4(state[count * 4 + i].xyz + mix(own, sum / max(float(n), 1.0), n > 0 ? 0.6 : 0.0), 0.0);
+		vec3 own = x - state[count * 4 + i].xyz, sum = vec3(0.0), all = vec3(0.0);
+		for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 4 + o].xyz; all += state[from * count + o].xyz; }
+		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, lap = kind.y > 0.5 ? 0.4 * (1.0 - smoothstep(0.35, 0.85, down)) * free : 0.0; // a lap folds a hem sharper than cloth bends
+		state[to * count + i] = vec4(state[count * 4 + i].xyz + (n > 0 ? mix(own, sum / float(n), 0.6) + (all / float(n) - x) * lap : own), 0.0);
 	} else { // the last word: outside of everything, and where it is worn close exactly with the body
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper

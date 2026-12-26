@@ -728,7 +728,8 @@
     },
     "hair": {
      "style": "mop",
-     "color": "#6a4526"
+     "color": "#6a4526",
+     "length": 0.82
     },
     "outfit": {
      "top": {

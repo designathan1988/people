@@ -61,7 +61,7 @@ CAST = [
     person(11, "m", "adult", "business", .7, dict(style="slick_back", color="#17100c", grey=.12), dict(top=g("blazer"), bottom=g("trousers", "#23283a"), shoes=g("oxford")), beard=dict(style="none", length=1, shadow=.45), brows=dict(density=1), eyes=dict(dark="#2b3237", light="#8c989c")),
     person(12, "m", "young", "casual", 1.3, dict(style="curly_top", color="#2a1a10"), dict(top=g("hoodie", "#8c4a34"), bottom=g("jeans", "#2c3a55"), shoes=g("hightop")), brows=dict(density=.65), eyes=dict(dark="#241609", light="#553c22")),
     person(13, "m", "elder", "casual", 1.1, dict(style="side_part", color="#3a2e28", grey=.88), dict(top=g("shirt_short"), bottom=g("trousers", "#6b6152"), shoes=g("loafer", "#3a261a")), beard=dict(style="moustache", length=1, shadow=.2), brows=dict(density=.9)),
-    person(14, "m", "child", "casual", .5, dict(style="mop", color="#6a4526"), dict(top=g("tee", "#3f6f93", tint2="#f2efe6", pattern="stripes"), bottom=g("shorts"), shoes=g("sneaker", "#3a4a5e")), freckles=.4, brows=dict(density=.45), eyes=dict(dark="#222f3a", light="#6a7d88")),
+    person(14, "m", "child", "casual", .5, dict(style="mop", color="#6a4526", length=.82), dict(top=g("tee", "#3f6f93", tint2="#f2efe6", pattern="stripes"), bottom=g("shorts"), shoes=g("sneaker", "#3a4a5e")), freckles=.4, brows=dict(density=.45), eyes=dict(dark="#222f3a", light="#6a7d88")),
     person(15, "m", "child", "sport", 2.7, dict(style="buzz", color="#0c0806"), dict(top=g("jersey"), bottom=g("shorts_sport"), shoes=g("runner", "#e9e7e1", tint3="#1f6b45")), brows=dict(density=.6), eyes=dict(dark="#0c0604", light="#2c1a10")),
 ]
 

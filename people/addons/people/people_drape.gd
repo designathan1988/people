@@ -73,7 +73,8 @@ static func girth(store: PeopleStore, p: PackedVector3Array, joints: PackedVecto
 
 
 # The hem of a top hangs between both thighs and not on the one beneath it: walking would tear a step into it. The same as in drape.js.
-static func _between(q: PackedInt32Array, w: PackedFloat32Array) -> void:
+## Returns how much of it was the left one's, 1 to 255; 0 where there was nothing to share.
+static func _between(q: PackedInt32Array, w: PackedFloat32Array) -> int:
 	const LEFT: int = 43
 	const RIGHT: int = 44
 	var at: PackedInt32Array = PackedInt32Array([-1, -1])
@@ -83,20 +84,22 @@ static func _between(q: PackedInt32Array, w: PackedFloat32Array) -> void:
 			at[0 if q[k] == LEFT else 1] = k
 			sum += w[k]
 	if sum == 0.0:
-		return
+		return 0
+	var left: float = 0.0 if at[0] < 0 else 1.0 if at[1] < 0 else w[at[0]] / sum
 	if at[0] < 0 or at[1] < 0:
 		var low: int = -1
 		for k: int in 4:
 			if k != at[0] and k != at[1] and (low < 0 or w[k] < w[low]):
 				low = k
 		if w[low] > 0.15:  # no room for it
-			return
+			return 0
 		sum += w[low]
 		var missing: int = 0 if at[0] < 0 else 1
 		q[low] = LEFT if missing == 0 else RIGHT
 		at[missing] = low
 	w[at[0]] = sum / 2.0
 	w[at[1]] = sum / 2.0
+	return 1 + roundi(left * 254.0)
 
 
 ## `use`: which points of the garment the mesh's corners are; `hem`: the lowest place of the top worn over it, or 9.
@@ -224,15 +227,14 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			sum += of_bone[kept[k]]
 		var q: PackedInt32Array = bones.slice(v * 4, v * 4 + 4)
 		var held: PackedFloat32Array = weights.slice(v * 4, v * 4 + 4)
-		if o.top:
-			_between(q, held)
+		var left: int = _between(q, held) if o.top else 0
 		for k: int in 4:
 			raw[a + 48 + k] = q[k]
 			raw.encode_u16(a + 52 + k * 2, roundi(clampf(held[k], 0.0, 1.0) * 65535.0))
 			raw[a + 60 + k] = kept[k] if k < kept.size() else 0
 			raw.encode_u16(a + 64 + k * 2, roundi(of_bone[kept[k]] / sum * 65535.0) if k < kept.size() else 0)
 		raw.encode_u32(a + 72, limb[i] + 1)
-		raw.encode_u32(a + 76, mini(8, near[i].size()))
+		raw.encode_u32(a + 76, mini(8, near[i].size()) | left << 8)
 		for k: int in 8:
 			var from: Vector3 = joints[LIMBS[k * 2]]
 			var d: Vector3 = joints[LIMBS[k * 2 + 1]] - from
