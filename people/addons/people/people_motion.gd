@@ -1,0 +1,74 @@
+class_name PeopleMotion
+extends RefCounted
+## The sixty-one movements of women or of men: turns of the 53 bones, and the way of the pelvis.
+
+
+class Clip:
+	var seconds: float
+	var loops: bool
+	var times: PackedFloat32Array
+	var turns: Array[Quaternion] = []
+	var hips: PackedVector3Array
+
+
+const BONES: int = 53
+
+var rest_height: float
+var _d: PeoplePack
+var _book: Dictionary[StringName, Dictionary] = {}
+var _clips: Dictionary[StringName, Clip] = {}
+var _hip: PackedVector3Array
+var _rest: Vector3
+
+
+func _init(pack: PeoplePack) -> void:
+	_d = pack
+	_hip = pack.vectors("pelvis")
+	var r: Array = pack.head["pelvis_rest"]
+	_rest = Vector3(str(r[0]).to_float(), str(r[1]).to_float(), str(r[2]).to_float())
+	rest_height = _rest.y
+	for c: Dictionary in PeoplePack.list(pack.head["clips"]):
+		_book[StringName(str(c["name"]))] = c
+
+
+func clip(name: StringName) -> Clip:
+	if _clips.has(name):
+		return _clips[name]
+	if not _book.has(name):
+		push_error("People: there is no movement called %s" % name)
+		return clip(&"idle")
+	var c: Dictionary = _book[name]
+	var from: int = int(str(c["start"]).to_float())
+	var n: int = int(str(c["frames"]).to_float())
+	var out: Clip = Clip.new()
+	out.seconds = str(c["seconds"]).to_float()
+	out.loops = c["loops"]
+	out.times = _d.floats("time").slice(from, from + n)
+	for i: int in range(from, from + n):
+		out.hips.append(_hip[i] - _rest)
+	var o: int = _d.at("rotation") + from * BONES * 8
+	out.turns.resize(n * BONES)
+	for i: int in n * BONES:
+		out.turns[i] = Quaternion(_d.bytes.decode_s16(o), _d.bytes.decode_s16(o + 2), _d.bytes.decode_s16(o + 4), _d.bytes.decode_s16(o + 6)).normalized()
+		o += 8
+	_clips[name] = out
+	return out
+
+
+## Where in a movement a time lies: it goes round, or stays at its end.
+func within(name: StringName, seconds: float) -> float:
+	var c: Clip = clip(name)
+	return fposmod(seconds, c.seconds) if c.loops else clampf(seconds, 0.0, c.seconds)
+
+
+## Turns of all bones at a time, and how far the pelvis has moved from its rest, in `hip`.
+func sample(name: StringName, seconds: float, turns: Array[Quaternion]) -> Vector3:
+	var c: Clip = clip(name)
+	var t: float = within(name, seconds)
+	var last: int = c.times.size() - 1
+	var i: int = clampi(c.times.bsearch(t, false) - 1, 0, maxi(last - 1, 0))
+	var j: int = mini(i + 1, last)
+	var k: float = clampf((t - c.times[i]) / maxf(c.times[j] - c.times[i], 1e-6), 0.0, 1.0)
+	for b: int in BONES:
+		turns[b] = c.turns[i * BONES + b].slerp(c.turns[j * BONES + b], k)
+	return c.hips[i].lerp(c.hips[j], k)

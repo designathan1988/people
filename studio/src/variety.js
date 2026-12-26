@@ -1,0 +1,18 @@
+// A person from a number. The game's PersonAppearance.from_seed does the very same draws in the same order, so both give the same person.
+import { random } from './math.js'; import { blank, merged } from './appearance.js';
+export function fromSeed(seed, v, body = -1) {
+  const r = random(seed), pick = l => l[Math.floor(r() * l.length)], range = (a, b) => Math.round((a + (b - a) * r()) * 1000) / 1000, who = pick(v.crowd_bodies), b = v.bodies[body >= 0 ? body : who], a = blank(), child = b.age === 'child', f = b.fit, woman = b.sex === 'f';
+  a.id = 'seed_' + seed; a.seed = seed; a.body = b.body; a.stature = range(.955, 1.045); a.shape.weight = range(child ? -.3 : -.7, child ? .3 : .8); a.shape.muscle = child ? 0 * r() : range(-.6, .6);
+  const alike = v.bodies.filter(q => q.sex === b.sex && (q.age === 'child') === child && (q.age === 'elder') === (b.age === 'elder')); a.face.base = 'face_' + String(pick(alike).body).padStart(2, '0');
+  for (const t of v.traits) a.face.traits[t] = range(-.55, .55);
+  a.skin.melanin = pick(v.skin); a.skin.age = b.age === 'elder' ? range(.65, .95) : child ? 0 * r() : b.age === 'young' ? range(0, .06) : range(.05, .35); a.skin.freckles = r() < .2 && a.skin.melanin < 1.4 ? range(.3, .9) : 0 * r(); a.skin.pores = child ? .4 : .8; a.skin.oil = range(.2, .5);
+  const deep = a.skin.melanin > 1.5; a.shape.origin.african = deep ? range(.1, .6) : 0 * r(); a.shape.origin.asian = !deep && r() < .2 ? range(.3, .8) : 0 * r();
+  const eyes = pick(deep ? v.eyes.slice(0, 2) : v.eyes); a.eyes.dark = eyes[0]; a.eyes.light = eyes[1];
+  const curls = v.hair[f].filter(k => v.curly.includes(k)); a.hair.style = pick(deep ? curls : v.hair[f]); a.hair.color = pick(deep ? v.hair_colour.slice(0, 3) : v.hair_colour); a.hair.grey = b.age === 'elder' ? range(.5, 1) : 0 * r(); a.hair.length = range(.8, 1.1); a.hair.volume = range(.85, 1.3); a.hair.part = pick(['', 'left', 'right']); a.hair.fringe = b.sex === 'f' && r() < .25 ? 1 : 0; a.hair.curl = deep && !['afro', 'buzz'].includes(a.hair.style) ? range(.3, .7) : 0 * r();
+  const beard = pick(['none', 'none', 'none', 'short', 'short', 'full', 'moustache', 'goatee']); if (!woman && !child) { a.beard.style = b.age === 'young' ? 'none' : beard; a.beard.length = range(.6, 1.1); a.beard.shadow = range(.1, .5); } else { r(); r(); }
+  const lips = r(); if (woman && !child && lips < .4) { a.makeup.lips = range(.2, .6); a.makeup.lip_color = pick(['#8a2f35', '#a4484a', '#7a2a3a']); a.makeup.eyes = range(0, .4); } else { r(); r(); r(); }
+  const w = v.wear[f][b.wear] ?? v.wear[f].casual, colour = n => v.denims.includes(n) ? pick(v.denim) : v.dark_bottoms.includes(n) ? pick(v.dark) : v.leathers.includes(n) ? pick(v.leather) : v.shoes.includes(n) ? pick(v.shoe) : pick(v.cloth), garment = l => { const n = pick(l), c = colour(n); return v.keeps.includes(n) ? { name: n } : { name: n, colour: c }; };
+  const whole = r() < .3 && w.full.length > 0; if (whole) a.outfit.full = garment(w.full); else { a.outfit.top = garment(w.top); a.outfit.bottom = garment(w.bottom); } a.outfit.shoes = garment(w.shoes); return a;
+}
+// what a text may hold: known keys, right kinds, numbers within reason
+export function fromText(text) { const o = JSON.parse(text), b = blank(); if (!o || typeof o !== 'object' || !Number.isInteger(o.body) || o.body < 0 || o.body > 15) throw Error('body'); const walk = (a, q) => { for (const k in q) if (k in a && a[k] !== null && typeof a[k] !== 'object' && typeof q[k] !== typeof a[k]) throw Error(k); else if (a[k] && typeof a[k] === 'object' && q[k] && typeof q[k] === 'object') walk(a[k], q[k]); }; walk(b, o); return merged(b, o); }

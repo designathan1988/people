@@ -1,0 +1,1266 @@
+@warning_ignore_start("integer_division")
+class_name PeopleComposer
+extends RefCounted
+## Works out one person's points on a worker thread: body, face, clothes, hair. The same steps as studio/src/person.js, outfit.js and hair.js.
+
+## How far skin under cloth is drawn in at each level, so that coarse cloth never shows it.
+const UNDER: Array[float] = [0.0, 0.022, 0.036, 0.042]
+const EDGE: float = 0.4  # the share of it where the bare skin begins, still well under the cloth
+const FACE: PackedStringArray = ["blink", "joy", "sadness", "anger", "surprise", "brow_raise", "open", "round", "puckered", "spread", "shut", "look_left", "look_right"]
+const SLOTS: PackedStringArray = ["accessory", "shoes", "full", "top", "bottom"]  # from the outermost in
+const CLOTH: Dictionary[String, String] = {"top": "cloth_top", "bottom": "cloth_bottom", "full": "cloth_full", "shoes": "shoes", "accessory": "accessory"}
+const HAIRY: PackedStringArray = ["lash", "brow"]
+const LEGS: PackedInt32Array = [43, 3, 7, 44, 4, 8]  # hip, knee and ankle, left then right
+const LIDS: float = 0.06  # how far they are closed at rest
+## Where each piece lies in the crowd's picture, as parts of its side.
+const ATLAS: Dictionary[String, Rect2] = {
+	"skin_face": Rect2(0, 0, 448, 448), "skin_body": Rect2(448, 0, 320, 448), "hair_cards": Rect2(768, 0, 256, 448), "cloth_top": Rect2(0, 448, 512, 512), "cloth_full": Rect2(0, 448, 512, 512),
+	"cloth_bottom": Rect2(512, 448, 384, 384), "shoes": Rect2(512, 832, 384, 192), "eye": Rect2(896, 448, 128, 128), "accessory": Rect2(896, 576, 128, 128)}
+
+var _brows: int = -1  # where this face's brows are told in faces.people
+var _store: PeopleStore
+var _a: PersonAppearance
+var _model: PersonModel
+var _p: PackedVector3Array  # points: body, scan, then the short hairs
+var _n: PackedVector3Array
+var _scale: float  # one scan centimetre on this person, metres
+var _head_scale: float
+
+
+func _init(store: PeopleStore, model: PersonModel) -> void:
+	_store = store
+	_model = model
+	_a = model.appearance
+
+
+## Runs on a worker thread. The arrays end in the model; meshes are made from them on the main thread.
+func run() -> void:
+	_store.load_core()
+	_model.modes = _store.act_modes
+	_body()
+	var worn: Array[Dictionary] = _outfit()
+	if _model.close:
+		_model.girth = PeopleDrape.girth(_store, _p, _model.joints)
+	for level: int in [0, 1] if _model.close else [2, 3]:
+		_pieces(level, worn)
+	if not _model.close:
+		_model.atlas = PeoplePaint.new(_store, _a).person()
+	_hair(worn)
+	if _model.close:
+		_beard()
+
+
+func _body() -> void:
+	var shape: PeoplePack = _store.shape(_a.body)
+	_head_scale = shape.number("head_scale")
+	_scale = _store.scan_scale * _head_scale
+	_model.scale = _scale
+	_model.joints = shape.vectors("joints")
+	var p: PackedVector3Array = shape.vectors("points")
+	var names: PackedStringArray = shape.names("move_names")
+	var origin: Dictionary = _a.value("shape.origin")
+	var total: float = 0.0
+	for k: String in origin:
+		total += str(origin[k]).to_float()
+	total = maxf(total, 1.0)
+	var w: Dictionary[String, float] = {
+		"thin": maxf(-_a.number("shape.weight"), 0.0), "heavy": maxf(_a.number("shape.weight"), 0.0), "soft": maxf(-_a.number("shape.muscle"), 0.0), "strong": maxf(_a.number("shape.muscle"), 0.0),
+		"younger": maxf(-_a.number("shape.age"), 0.0), "older": maxf(_a.number("shape.age"), 0.0)}
+	for k: String in origin:
+		w[k] = str(origin[k]).to_float() / total
+	var from: int = shape.at("moves")
+	var raw: PackedByteArray = shape.bytes
+	for k: String in w:
+		if w[k] == 0.0:
+			continue
+		var q: float = w[k] * shape.number("moves_step")
+		var o: int = from + names.find(k) * p.size() * 6
+		for i: int in p.size():
+			p[i] += Vector3(raw.decode_s16(o), raw.decode_s16(o + 2), raw.decode_s16(o + 4)) * q
+			o += 6
+	var faces: PeoplePack = _store.faces
+	var which: int = faces.names("face_names").find(_a.text("face.base"))
+	if which >= 0:
+		_brows = faces.at("brows") + which * _store.hairs
+		_add_scan(p, faces.bytes, faces.at("faces") + which * _store.scan * 6, faces.number("face_step") * _scale)
+	var traits: PackedStringArray = faces.names("trait_names")
+	for i: int in traits.size():
+		var v: float = _a.number("face.traits." + traits[i])
+		if v != 0.0:
+			_add_scan(p, faces.bytes, faces.at("traits") + i * _store.scan * 6, faces.number("trait_step") * _scale * v)
+	_uneven(p)
+	_p = p
+	if _model.close or legs_matter(_a):
+		_model.leg_radii = leg_radii(_store, p, _model.joints)
+	for side: String in ["Left", "Right"]:  # at rest the upper lids lie a little over the iris; the head nods a little, the eyes look ahead
+		_express(_p, "eyeBlink" + side, LIDS)
+		_express(_p, "eyeLookUp" + side, 0.15)
+	var h: PackedFloat32Array = habit(_a.number("seed"))
+	# nobody is even: one lid hangs a little lower, one brow stands higher, one corner of the mouth is firmer; always the same for the same person
+	var lasting: Dictionary[String, float] = {
+		"eyeBlinkLeft": maxf(0.0, h[0]) * 0.10, "eyeBlinkRight": maxf(0.0, -h[0]) * 0.10, "eyeSquintLeft": 0.05 + h[1] * 0.05, "eyeSquintRight": 0.05 - h[1] * 0.05,
+		"browOuterUpLeft": maxf(0.0, h[2]) * 0.22, "browOuterUpRight": maxf(0.0, -h[2]) * 0.22, "browDownLeft": maxf(0.0, -h[2]) * 0.10, "browDownRight": maxf(0.0, h[2]) * 0.10,
+		"mouthSmileLeft": 0.03 + maxf(0.0, h[3]) * 0.09, "mouthSmileRight": 0.03 + maxf(0.0, -h[3]) * 0.09, "mouthPressLeft": maxf(0.0, h[4]) * 0.12, "mouthPressRight": maxf(0.0, -h[4]) * 0.12,
+		"mouthLeft" if h[5] > 0.0 else "mouthRight": absf(h[5]) * 0.06}
+	for name: String in lasting:
+		if lasting[name] > 0.001:
+			_express(_p, name, lasting[name])
+	_short_hairs(_p)
+	_n = _normals(_p)
+
+
+func _add_scan(p: PackedVector3Array, raw: PackedByteArray, o: int, q: float) -> void:
+	var b: int = _store.body_points
+	var give: PackedFloat32Array = _store.give
+	for i: int in _store.scan:
+		p[b + i] += Vector3(raw.decode_s16(o), raw.decode_s16(o + 2), raw.decode_s16(o + 4)) * (q * (1.0 - give[b + i]))
+		o += 6
+
+
+## Whether this person's legs move under a skirt.
+static func skirted(a: PersonAppearance) -> bool:
+	for slot: String in ["bottom", "full"]:
+		var name: String = a.garment(slot).get("name", "")
+		if name.begins_with("skirt") or name.begins_with("dress"):
+			return true
+	return false
+
+
+## Whether anything this person wears hangs around both legs: a skirt, a dress or a long coat.
+static func legs_matter(a: PersonAppearance) -> bool:
+	return skirted(a) or a.garment("top").get("name", "") == "coat"
+
+
+## How far each garment keeps from the legs, metres, by its surface; none for who walks in trousers. A coat stays as far out as the cloth of the trousers beneath it does at the knee.
+static func laps_of(a: PersonAppearance, trousers: PackedVector3Array, joints: PackedVector3Array, radii: PackedFloat32Array) -> Dictionary[String, float]:
+	if skirted(a):
+		return {CLOTH["bottom"]: 0.005, CLOTH["full"]: 0.005, CLOTH["top"]: 0.012}
+	if not legs_matter(a):
+		return {}
+	var knee: Vector3 = joints[LEGS[1]]
+	var around: PackedFloat32Array = PackedFloat32Array()
+	for v: Vector3 in trousers:
+		if v.x > 0.0 and absf(v.y - knee.y) < 0.04:
+			around.append(Vector2(v.x - knee.x, v.z - knee.z).length())
+	around.sort()
+	return {CLOTH["top"]: clampf(around[int(around.size() * 0.8)] - radii[4] + 0.008, 0.012, 0.06) if not around.is_empty() else 0.012}
+
+
+## The legs as nine balls from hip to ankle, as Person.measureLegs in person.js takes them off a body.
+static func leg_radii(store: PeopleStore, p: PackedVector3Array, joints: PackedVector3Array) -> PackedFloat32Array:
+	var bins: Array[PackedFloat32Array] = []
+	for i: int in 9:
+		bins.append(PackedFloat32Array())
+	for i: int in store.body_points:
+		var most: int = i * 4
+		for e: int in range(i * 4 + 1, i * 4 + 4):
+			if store.shares[e] > store.shares[most]:
+				most = e
+		var at: int = LEGS.find(store.bones[most])
+		if at < 0 or at % 3 == 2:
+			continue
+		var a: Vector3 = joints[LEGS[at]]
+		var d: Vector3 = joints[LEGS[at + 1]] - a
+		var q: Vector3 = p[i] - a
+		var t: float = d.dot(q) / d.length_squared()
+		if t >= -0.05 and t <= 1.05:
+			bins[mini(8, roundi(clampf(t, 0.0, 1.0) * 4.0) + at % 3 * 4)].append(q.distance_to(d * t))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	for i: int in 9:
+		var b: PackedFloat32Array = bins[i]
+		b.sort()
+		out.append(b[int(b.size() * (0.98 if i > 2 and i < 7 else 0.86))] if not b.is_empty() else 0.05)  # knee and calf bulge to one side
+	out[0] = minf(out[0], out[1] * 1.04)
+	return out
+
+
+## Eight numbers of a person's own, -1 to 1: how lids, brows, mouth and head differ from one side to the other. The same as Person.asymmetry in person.js.
+static func habit(seed_: float) -> PackedFloat32Array:
+	var out: PackedFloat32Array = PackedFloat32Array()
+	for i: int in 8:
+		out.append(fposmod(sin(seed_ * 12.9898 + i * 78.233) * 43758.5453, 1.0) * 2.0 - 1.0)
+	return out
+
+
+# No face is the same on both sides: a slow drift of a millimetre at most.
+func _uneven(p: PackedVector3Array) -> void:
+	var seed_: float = _a.number("seed")
+	for i: int in range(_store.body_points, _store.count):
+		var o: Vector3 = _store.own[i]
+		var k: float = (1.0 - _store.give[i]) * 0.0013 * minf(1.0, absf(o.x) / 3.0)
+		if k == 0.0:
+			continue
+		var e: float = 1.0 - exp(-(pow((absf(o.x) - 3.1) / 2.6, 2.0) + pow((o.y - 3.6) / 2.4, 2.0)))
+		p[i] += Vector3(cos(o.y * 0.27 + seed_ * 2.3) * k * 0.8 * e, sin(o.y * 0.31 + seed_ * 1.7) * signf(o.x) * k * e, 0.0)
+
+
+func _express(p: PackedVector3Array, name: String, weight: float) -> void:
+	var i: int = _store.expressions.find(name)
+	var q: float = _store.expression_step * _head_scale * weight
+	var raw: PackedByteArray = _store.core.bytes
+	for j: int in range(_store.expression_at[i], _store.expression_at[i + 1]):
+		var o: int = _store.expression_move + j * 6
+		p[_store.expression_point[j] + _store.body_points] += Vector3(raw.decode_s16(o), raw.decode_s16(o + 2), raw.decode_s16(o + 4)) * q
+
+
+func _short_hairs(p: PackedVector3Array) -> void:
+	p.resize(_store.count + _store.hairs)
+	var q: PackedInt32Array = _store.hair_point
+	var w: PackedFloat32Array = _store.hair_share
+	for i: int in _store.hairs:
+		var j: int = i * 4
+		p[_store.count + i] = p[q[j]] * w[j] + p[q[j + 1]] * w[j + 1] + p[q[j + 2]] * w[j + 2] + p[q[j + 3]] * w[j + 3] + _store.hair_offset[i] * _scale
+
+
+func _normals(p: PackedVector3Array) -> PackedVector3Array:
+	var n: PackedVector3Array = PackedVector3Array()
+	n.resize(p.size())
+	_gather(p, n, _store.skin_triangles)
+	var inner: PackedVector3Array = PackedVector3Array()
+	inner.resize(p.size())
+	_gather(p, inner, _store.inner_triangles)
+	for i: int in _store.inner_points:
+		n[i] = inner[i]
+	for i: int in n.size():
+		n[i] = n[i].normalized()
+	for i: int in _store.hairs:
+		n[_store.count + i] = n[_store.hair_point[i * 4]]
+	return n
+
+
+static func _gather(p: PackedVector3Array, n: PackedVector3Array, t: PackedInt32Array) -> void:
+	for i: int in range(0, t.size(), 3):
+		var a: int = t[i]
+		var b: int = t[i + 1]
+		var c: int = t[i + 2]
+		var f: Vector3 = (p[b] - p[a]).cross(p[c] - p[a])
+		n[a] += f
+		n[b] += f
+		n[c] += f
+
+
+# ---- clothes
+func _outfit() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var hidden: PackedByteArray = PackedByteArray()
+	hidden.resize(20000)
+	var cover: Drum = null
+	for slot: String in SLOTS:
+		var g: Dictionary = _a.garment(slot)
+		if not g.has("name"):
+			continue
+		var name: String = g["name"]
+		var d: PeopleStore.Garment = _store.garment(name)
+		var fit: PackedVector3Array = d.fit(_store.fit_of(_a.body))
+		var p: PackedVector3Array = PackedVector3Array()
+		p.resize(d.count)
+		var wide: float = PeopleTailor.number(g, "wide", 1.0)
+		for i: int in d.count:
+			var j: int = i * 4
+			p[i] = (fit[i] if wide == 1.0 or slot == "shoes" else PeopleTailor.widened(fit[i], wide)) + _p[d.tie[j]] * d.tie_share[j] + _p[d.tie[j + 1]] * d.tie_share[j + 1] + _p[d.tie[j + 2]] * d.tie_share[j + 2] + _p[d.tie[j + 3]] * d.tie_share[j + 3]
+		var cut: PeopleTailor = PeopleTailor.of(g, slot, p, _model.joints, d)
+		var placed: PackedByteArray = PackedByteArray()
+		if cut != null:
+			placed.resize(d.count)
+			var short: Dictionary = {"p": p, "uv": d.uv, "bones": d.bones, "weights": d.weights}
+			cut.trim(d, d.index, short, placed)
+			p = short["p"]
+			d = d.recut(short, cut)
+		var far: PackedVector3Array = p
+		var gone: PackedByteArray = PackedByteArray()
+		var bones: PackedInt32Array = d.bones
+		var weights: PackedFloat32Array = d.weights
+		if slot == "top":
+			cover = Drum.new(p, d.index, _model.joints[27])
+		elif slot == "bottom" and cover != null:
+			gone = cover.push(p, 0.010 if name.begins_with("shorts") else 0.016)  # bare thighs begin right under shorts
+			if _a.garment("top")["name"] != "coat":  # its fronts go with their own leg, as trousers do
+				bones = bones.duplicate()  # the garment's own are shared by everybody who wears it
+				weights = weights.duplicate()
+				_hem(p, cover.lows, d, bones, weights)
+			far = cover.tucked(p)
+		var n: PackedVector3Array = PackedVector3Array()
+		n.resize(d.count)
+		for i: int in range(0, d.index.size(), 3):
+			var a: int = d.index[i]
+			var b: int = d.index[i + 1]
+			var c: int = d.index[i + 2]
+			var f: Vector3 = (p[b] - p[a]).cross(p[c] - p[a])
+			n[d.same[a]] += f
+			n[d.same[b]] += f
+			n[d.same[c]] += f
+		for i: int in d.count:
+			if d.same[i] == i:
+				n[i] = n[i].normalized()
+		for i: int in d.count:
+			n[i] = n[d.same[i]]
+		var swings: PeopleTailor = PeopleTailor.swinging(name, p, _model.joints) if _model.close else null  # a skirt that swings shows the leg above its hem
+		for i: int in d.hides.size():
+			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
+				hidden[d.hides[i]] = 1
+		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed})
+	var trousers: PackedVector3Array = PackedVector3Array()
+	for w: Dictionary in list:
+		if w["slot"] == "bottom":
+			trousers = w["p"]
+	_model.laps = laps_of(_a, trousers, _model.joints, _model.leg_radii)
+	PeopleCuffs.fit(list, _model.joints)
+	_hide(hidden)
+	return list
+
+
+# Coarser faces reach further beyond a cut than fine ones: their own points move to it as well.
+func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
+	var out: Dictionary = w.duplicate()
+	var d: PeopleStore.Garment = w["garment"]
+	var cut: PeopleTailor = w["cut"]
+	var placed: PackedByteArray = w["placed"]
+	out["uv"] = d.uv
+	if coarse:
+		out["p"] = w["far"]
+	cut.trim(d, t, out, placed.duplicate())
+	out["garment"] = d.recut(out, null)
+	if coarse:
+		out["far"] = out["p"]
+	return out
+
+
+# Where the top worn over trousers or a skirt ends.
+static func _lowest(worn: Array[Dictionary]) -> float:
+	var y: float = 9.0
+	for w: Dictionary in worn:
+		if w["slot"] == "top":
+			var p: PackedVector3Array = w["p"]
+			var g: PeopleStore.Garment = w["garment"]
+			for i: int in g.index:
+				if PeopleDrape.OWN.get(g.bones[i * 4], 0) < 4:
+					y = minf(y, p[i].y)
+	return y
+
+
+var _corner: PackedInt32Array = PackedInt32Array()  # a point of every face of the body
+
+
+func _shows(cut: PeopleTailor, face: int) -> bool:
+	if _corner.is_empty():
+		_corner.resize(20000)
+		_corner.fill(-1)
+		var t: PackedInt32Array = _store.levels["skin_body_0"]
+		for i: int in _store.face_of.size():
+			if _store.face_of[i] >= 0:
+				_corner[_store.face_of[i]] = _store.corner_point[t[i * 3]]
+	var v: int = _corner[face]
+	return v >= 0 and v * 4 < _store.shares.size() and cut.bares(_p[v], _store.bones, _store.shares, v * 4)
+
+
+# Under a hem trousers go with both thighs exactly as the top does, so a rising leg cannot push through; below it they are their own again.
+func _hem(p: PackedVector3Array, lows: PackedFloat32Array, d: PeopleStore.Garment, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
+	var y0: float = _model.joints[43].y
+	var size: float = y0 / 0.84
+	var behind: float = _model.joints[43].z
+	for i: int in p.size():
+		var v: Vector3 = p[i]
+		var k: float = smoothstep(lows[i] - 0.13, lows[i] - 0.02, v.y) * (1.0 - smoothstep(y0 - 0.060 * size, y0 + 0.075 * size, v.y))
+		if k <= 0.0:
+			continue
+		var s: float = smoothstep(-0.135 * size, 0.135 * size, v.x)
+		var keep: float = (0.8 - 0.38 * smoothstep(behind - 0.045 * size, behind + 0.035 * size, v.z)) * smoothstep(y0 - 0.19 * size, y0 - 0.13 * size, lows[i])
+		var sum: Dictionary[int, float] = {27: k * keep, 43: k * (1.0 - keep) * s, 44: k * (1.0 - keep) * (1.0 - s)}
+		for e: int in 4:
+			var b: int = d.bones[i * 4 + e]
+			sum[b] = sum.get(b, 0.0) + d.weights[i * 4 + e] * (1.0 - k)
+		var total: float = 0.0
+		for e: int in 4:
+			var most: int = -1
+			for b: int in sum:
+				if most < 0 or sum[b] > sum[most]:
+					most = b
+			bones[i * 4 + e] = most if most >= 0 and sum[most] > 0.0 else 0
+			weights[i * 4 + e] = sum[most] if most >= 0 else 0.0
+			total += weights[i * 4 + e]
+			sum.erase(most)
+		for e: int in 4:
+			weights[i * 4 + e] /= total
+
+
+var _seen: PackedByteArray  # corners of the body that some bare face uses at close
+var _dark: PackedByteArray  # corners that some hidden face uses
+var _bare: PackedByteArray  # for every body face at close
+
+
+func _hide(hidden: PackedByteArray) -> void:
+	_seen = PackedByteArray()
+	_seen.resize(_store.corner_point.size())
+	var t: PackedInt32Array = _store.levels["skin_body_0"]
+	_bare = PackedByteArray()
+	_bare.resize(_store.face_of.size())
+	var bare: PackedByteArray = PackedByteArray()  # by point: its twins at the seams of the picture go with it
+	bare.resize(_p.size())
+	var dark: PackedByteArray = bare.duplicate()
+	_dark = _seen.duplicate()
+	for i: int in _store.face_of.size():
+		var f: int = _store.face_of[i]
+		if f < 0 or hidden[f] == 0:
+			_bare[i] = 1
+			bare[_store.corner_point[t[i * 3]]] = 1
+			bare[_store.corner_point[t[i * 3 + 1]]] = 1
+			bare[_store.corner_point[t[i * 3 + 2]]] = 1
+		else:
+			dark[_store.corner_point[t[i * 3]]] = 1
+			dark[_store.corner_point[t[i * 3 + 1]]] = 1
+			dark[_store.corner_point[t[i * 3 + 2]]] = 1
+	for v: int in _seen.size():
+		_seen[v] = bare[_store.corner_point[v]]
+		_dark[v] = dark[_store.corner_point[v]]
+
+
+# ---- the pieces of a level
+func _pieces(level: int, worn: Array[Dictionary]) -> void:
+	var face: Array[Dictionary] = []
+	var rest: Array[Dictionary] = []
+	for name: String in _store.piece_names:
+		var t: PackedInt32Array = _store.levels["%s_%d" % [name, level]]
+		if t.is_empty():
+			continue
+		if name == "brow" and _brows >= 0:  # only the hairs this face's brows have
+			var kept: PackedInt32Array = PackedInt32Array()
+			for i: int in range(0, t.size(), 3):
+				var h: int = _store.corner_point[t[i]] - _store.count
+				if _store.faces.bytes[_brows + h] > 10 and _store.hair_seed[h] * 255.0 <= _store.faces.bytes[_brows + h]:
+					kept.append(t[i])
+					kept.append(t[i + 1])
+					kept.append(t[i + 2])
+			t = kept
+		elif name == "skin_body":
+			var kept: PackedInt32Array = PackedInt32Array()
+			for i: int in range(0, t.size(), 3):
+				if (_bare[i / 3] == 1) if level == 0 else (_seen[t[i]] + _seen[t[i + 1]] + _seen[t[i + 2]] >= (1 if level == 1 else 2)):  # from afar a collar has gaps: rather its own inside there than skin
+					kept.append(t[i])
+					kept.append(t[i + 1])
+					kept.append(t[i + 2])
+			t = kept
+		if not t.is_empty():
+			(rest if name == "skin_body" else face).append(_core_piece(name, t, level))
+	for w: Dictionary in worn:
+		var g: PeopleStore.Garment = w["garment"]
+		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
+		var gone: PackedByteArray = w["gone"]
+		if not gone.is_empty():
+			var kept: PackedInt32Array = PackedInt32Array()
+			for i: int in range(0, t.size(), 3):
+				if gone[t[i]] + gone[t[i + 1]] + gone[t[i + 2]] < 3:
+					kept.append(t[i])
+					kept.append(t[i + 1])
+					kept.append(t[i + 2])
+			t = kept
+		var slot: String = w["slot"]
+		var piece: Dictionary = _cloth_piece(CLOTH[slot], t, w if w["cut"] == null or level == 0 else _shortened(w, t, level >= 2), level >= 2)
+		if level < 2 and _model.laps.has(CLOTH[slot]):
+			_out_of_body(PeoplePack.list(piece["arrays"]))
+		if level < 2 and (slot == "top" or slot == "bottom" or slot == "full"):
+			var arrays: Array = piece["arrays"]
+			var use: PackedInt32Array = piece["use"]
+			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, _p, _n, slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0)
+		rest.append(piece)
+	if level < 2:
+		_model.face_pieces[level] = face
+		_model.body_pieces[level] = rest
+	else:
+		face.append_array(rest)
+		_model.crowd_pieces[level - 2] = face
+
+
+static func _wound(t: PackedInt32Array) -> PackedInt32Array:
+	# the graphics engine counts a face the other way round
+	for i: int in range(0, t.size(), 3):
+		var a: int = t[i + 1]
+		t[i + 1] = t[i + 2]
+		t[i + 2] = a
+	return t
+
+
+static func _compact(t: PackedInt32Array, count: int, use: PackedInt32Array) -> PackedInt32Array:
+	var to: PackedInt32Array = PackedInt32Array()
+	to.resize(count)
+	to.fill(-1)
+	var index: PackedInt32Array = PackedInt32Array()
+	index.resize(t.size())
+	for i: int in t.size():
+		var v: int = t[i]
+		if to[v] < 0:
+			to[v] = use.size()
+			use.append(v)
+		index[i] = to[v]
+	return _wound(index)
+
+
+func _core_piece(name: String, t: PackedInt32Array, level: int) -> Dictionary:
+	var use: PackedInt32Array = PackedInt32Array()
+	var index: PackedInt32Array = _compact(t, _store.corner_point.size(), use)
+	var k: int = use.size()
+	var p: PackedVector3Array = PackedVector3Array()
+	var n: PackedVector3Array = PackedVector3Array()
+	var uv: PackedVector2Array = PackedVector2Array()
+	var own: PackedVector2Array = PackedVector2Array()
+	var bones: PackedInt32Array = PackedInt32Array()
+	var weights: PackedFloat32Array = PackedFloat32Array()
+	var tangents: PackedFloat32Array = PackedFloat32Array()
+	p.resize(k)
+	n.resize(k)
+	uv.resize(k)
+	own.resize(k)
+	bones.resize(k * 4)
+	weights.resize(k * 4)
+	var hairy: bool = HAIRY.has(name)
+	var deep: bool = name == "mouth" or name == "teeth"
+	var round_face: bool = name == "skin_face" and level >= 2  # few faces under a hard light draw hard lines: seen from afar a face is rounder
+	var face_middle: Vector3 = _model.joints[11] + Vector3(0.0, 0.005, -0.055)
+	if hairy:
+		tangents.resize(k * 4)
+	for i: int in k:
+		var v: int = use[i]
+		var a: int = _store.corner_point[v]
+		var u: Vector2 = _store.corner_uv[v]
+		p[i] = _p[a]
+		n[i] = _n[a]
+		if round_face:
+			n[i] = _n[a].lerp((_p[a] - face_middle).normalized(), 0.5 * smoothstep(-0.115, -0.045, _p[a].y - _model.joints[11].y)).normalized()  # not down to the neck, where it would show the seam
+		uv[i] = Vector2(u.x, 1.0 - u.y)
+		var src: int = a if a < _store.count else _store.hair_point[(a - _store.count) * 4]
+		for e: int in 4:
+			bones[i * 4 + e] = _store.bones[src * 4 + e]
+			weights[i * 4 + e] = _store.shares[src * 4 + e] / 65535.0
+		if a < _store.count:
+			var o: Vector3 = _store.own[a]
+			own[i] = Vector2(o.z if deep else o.x, o.y) / 20.0 + Vector2(0.5, 0.5)
+		if hairy:
+			var h: int = a - _store.count
+			var up: bool = u.y < 0.99
+			var other: Vector3 = _p[_store.count + clampi(h + 1 if up else h - 1, 0, _store.hairs - 1)]
+			var along: Vector3 = (other - _p[a] if up else _p[a] - other).normalized()
+			var kept: float = _store.faces.bytes[_brows + h] / 255.0 if _brows >= 0 else 1.0  # the hairs this face's brows have; the others are never drawn
+			own[i] = Vector2(_store.hair_width[h] * (0.01 if level == 0 else 0.046), _store.hair_seed[h] / kept if kept > 0.04 else 9.0)  # the shader gives the width, towards the camera
+			tangents[i * 4] = along.x
+			tangents[i * 4 + 1] = along.y
+			tangents[i * 4 + 2] = along.z
+			tangents[i * 4 + 3] = 1.0
+		elif name == "skin_body" and level >= 1 and _dark[v] == 1:
+			p[i] -= n[i] * UNDER[level] * (EDGE if _seen[v] == 1 else 1.0)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = p
+	arrays[Mesh.ARRAY_NORMAL] = n
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	if level < 2 and name != "skin_body":
+		arrays[Mesh.ARRAY_TEX_UV2] = own
+	if hairy:
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+	if level < 2 and name == "skin_face":
+		arrays[Mesh.ARRAY_COLOR] = _rims(use)
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index
+	return {"name": name, "arrays": arrays, "shapes": _shapes(use, arrays, hairy, _model.modes[level]) if level < 2 and name != "skin_body" else []}
+
+
+# What the cloth shader needs to keep legs inside: the way out of the body, and from which height on they matter.
+func _out_of_body(arrays: Array) -> void:
+	var p: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var ways: PackedFloat32Array = PackedFloat32Array()
+	var on: PackedVector2Array = PackedVector2Array()
+	var hip: float = _model.joints[LEGS[0]].y
+	var size: float = hip / 0.84
+	for v: Vector3 in p:
+		var e: Vector3 = Vector3(v.x, 0.0, v.z - _model.joints[27].z).normalized()
+		ways.append_array([e.x, 0.0, e.z, 1.0])
+		on.append(Vector2(1.0 - smoothstep(hip - 0.10 * size, hip + 0.015 * size, v.y), 0.0))
+	arrays[Mesh.ARRAY_TANGENT] = ways
+	arrays[Mesh.ARRAY_TEX_UV2] = on
+
+
+# How near the edge of a lid a point lies: 1 at 1.4 centimetres from the middle of the eye, 0 at 1.8. The wet rim of the lids is coloured by it.
+func _rims(use: PackedInt32Array) -> PackedColorArray:
+	var out: PackedColorArray = PackedColorArray()
+	for v: int in use:
+		var o: Vector3 = _store.own[_store.corner_point[v]]
+		var near: float = clampf((1.8 - Vector3(absf(o.x), o.y, o.z).distance_to(Vector3(3.095, 3.62, 8.1))) / 0.4, 0.0, 1.0) if o.z > 8.3 else 0.0
+		out.append(Color(near, 0.0, 0.0))
+	return out
+
+
+func _cloth_piece(name: String, t: PackedInt32Array, w: Dictionary, coarse: bool) -> Dictionary:
+	var g: PeopleStore.Garment = w["garment"]
+	var use: PackedInt32Array = PackedInt32Array()
+	var index: PackedInt32Array = _compact(t, g.count, use)
+	var k: int = use.size()
+	var from_p: PackedVector3Array = w["far"] if coarse else w["p"]
+	var from_n: PackedVector3Array = w["n"]
+	if coarse:  # coarse cloth has lost its linings: light follows what is left
+		from_n = PackedVector3Array()
+		from_n.resize(g.count)
+		for i: int in range(0, t.size(), 3):
+			var f: Vector3 = (from_p[t[i + 1]] - from_p[t[i]]).cross(from_p[t[i + 2]] - from_p[t[i]])
+			for e: int in 3:
+				from_n[g.same[t[i + e]]] += f
+	var from_b: PackedInt32Array = w["bones"]
+	var from_w: PackedFloat32Array = w["weights"]
+	var p: PackedVector3Array = PackedVector3Array()
+	var n: PackedVector3Array = PackedVector3Array()
+	var uv: PackedVector2Array = PackedVector2Array()
+	var bones: PackedInt32Array = PackedInt32Array()
+	var weights: PackedFloat32Array = PackedFloat32Array()
+	p.resize(k)
+	n.resize(k)
+	uv.resize(k)
+	bones.resize(k * 4)
+	weights.resize(k * 4)
+	for i: int in k:
+		var v: int = use[i]
+		p[i] = from_p[v]
+		n[i] = from_n[g.same[v]].normalized() if coarse else from_n[v]
+		uv[i] = g.uv[v]
+		for e: int in 4:
+			bones[i * 4 + e] = from_b[v * 4 + e]
+			weights[i * 4 + e] = from_w[v * 4 + e]
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = p
+	arrays[Mesh.ARRAY_NORMAL] = n
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index
+	return {"name": name, "arrays": arrays, "shapes": [], "use": use}
+
+
+# ---- the thirteen expressions
+var _move_p: Array[PackedVector3Array] = []
+var _move_n: Array[PackedVector3Array] = []
+
+
+func _with(name: String) -> PackedVector3Array:
+	var q: PackedVector3Array = _p.duplicate()
+	if name == "blink":
+		_express(q, "eyeBlinkLeft", 1.0 - LIDS)
+		_express(q, "eyeBlinkRight", 1.0 - LIDS)
+	else:
+		_express(q, name, 1.0)
+	if name == "surprise":  # nothing hangs over a wide open eye
+		_express(q, "eyeBlinkLeft", -LIDS)
+		_express(q, "eyeBlinkRight", -LIDS)
+	return q
+
+
+func _expressions() -> void:
+	if not _move_p.is_empty():
+		return
+	for name: String in FACE:
+		var q: PackedVector3Array = _with(name)
+		_short_hairs(q)
+		var touched: PackedByteArray = PackedByteArray()
+		touched.resize(q.size())
+		for i: int in range(_store.body_points, q.size()):
+			if not q[i].is_equal_approx(_p[i]):
+				touched[i] = 1
+		var n: PackedVector3Array = PackedVector3Array()
+		n.resize(q.size())
+		var around: PackedByteArray = PackedByteArray()
+		around.resize(q.size())
+		var both: Array[PackedInt32Array] = [_store.scan_triangles, _store.inner_triangles]
+		for t: PackedInt32Array in both:
+			for i: int in range(0, t.size(), 3):
+				var a: int = t[i]
+				var b: int = t[i + 1]
+				var c: int = t[i + 2]
+				if touched[a] + touched[b] + touched[c] > 0:
+					# the difference this face makes, so faces at rest need no work
+					var f: Vector3 = (q[b] - q[a]).cross(q[c] - q[a])
+					var g: Vector3 = (_p[b] - _p[a]).cross(_p[c] - _p[a])
+					n[a] += f - g
+					n[b] += f - g
+					n[c] += f - g
+					around[a] = 1
+					around[b] = 1
+					around[c] = 1
+		var move: PackedVector3Array = PackedVector3Array()
+		move.resize(q.size())
+		var turn: PackedVector3Array = PackedVector3Array()
+		turn.resize(q.size())
+		for i: int in range(_store.body_points, q.size()):
+			if touched[i] == 1:
+				move[i] = q[i] - _p[i]
+			if around[i] == 1:
+				turn[i] = (_n[i] * _area(i) + n[i]).normalized() - _n[i]
+		for i: int in _store.hairs:
+			turn[_store.count + i] = turn[_store.hair_point[i * 4]]
+		_move_p.append(move)
+		_move_n.append(turn)
+
+
+var _areas: PackedFloat32Array = PackedFloat32Array()
+
+
+func _area(i: int) -> float:
+	if _areas.is_empty():
+		var n: PackedVector3Array = PackedVector3Array()
+		n.resize(_p.size())
+		_gather(_p, n, _store.scan_triangles)
+		var m: PackedVector3Array = PackedVector3Array()
+		m.resize(_p.size())
+		_gather(_p, m, _store.inner_triangles)
+		for j: int in _store.inner_points:
+			n[j] = m[j]
+		_areas.resize(_p.size())
+		for j: int in n.size():
+			_areas[j] = n[j].length()
+	return _areas[i]
+
+
+func _shapes(use: PackedInt32Array, base: Array, hairy: bool, modes: int) -> Array[Array]:
+	_expressions()
+	var from_p: PackedVector3Array = base[Mesh.ARRAY_VERTEX]
+	var from_n: PackedVector3Array = base[Mesh.ARRAY_NORMAL]
+	var out: Array[Array] = []
+	for s: int in FACE.size():
+		var p: PackedVector3Array = from_p.duplicate()
+		var n: PackedVector3Array = from_n.duplicate()
+		var move: PackedVector3Array = _move_p[s]
+		var turn: PackedVector3Array = _move_n[s]
+		for i: int in use.size():
+			var a: int = _store.corner_point[use[i]]
+			p[i] += move[a]
+			n[i] = (n[i] + turn[a]).normalized()
+		var arrays: Array = []
+		arrays.resize(3)
+		arrays[Mesh.ARRAY_VERTEX] = p
+		arrays[Mesh.ARRAY_NORMAL] = n
+		if hairy:
+			arrays[Mesh.ARRAY_TANGENT] = base[Mesh.ARRAY_TANGENT]
+		out.append(arrays)
+	for k: int in modes:  # what actors do; the light turns as it does on the neutral head
+		var p: PackedVector3Array = from_p.duplicate()
+		var n: PackedVector3Array = from_n.duplicate()
+		var move: PackedVector3Array = _store.act_moves[k]
+		var turn: PackedVector3Array = _store.act_turns[k]
+		for i: int in use.size():
+			var a: int = _store.corner_point[use[i]]
+			if a < _store.count:
+				p[i] += move[a - _store.body_points] * _head_scale
+				n[i] = (n[i] + turn[a - _store.body_points]).normalized()
+			else:
+				var h: int = (a - _store.count) * 4
+				var way: Vector3 = Vector3.ZERO
+				for e: int in 4:
+					way += move[_store.hair_point[h + e] - _store.body_points] * _store.hair_share[h + e]
+				p[i] += way * _head_scale
+				n[i] = (n[i] + turn[_store.hair_point[h] - _store.body_points]).normalized()
+		var arrays: Array = []
+		arrays.resize(3)
+		arrays[Mesh.ARRAY_VERTEX] = p
+		arrays[Mesh.ARRAY_NORMAL] = n
+		if hairy:
+			arrays[Mesh.ARRAY_TANGENT] = base[Mesh.ARRAY_TANGENT]
+		out.append(arrays)
+	return out
+
+
+# ---- strand hair: the guides at rest, as hair.js lays them
+func _hair(worn: Array[Dictionary]) -> void:
+	var style: String = _a.text("hair.style")
+	if style == "none" or style == "":
+		return
+	style = _store.hair_file(style, _a.text("hair.part"), _a.number("hair.fringe"))
+	var cut: PeoplePack = _store.haircut(style)
+	var roots: PeoplePack = _store.roots
+	var g: PackedVector3Array = _store.guides(style, "base")
+	var sets: PackedStringArray = cut.names("sets")
+	var part: String = _a.text("hair.part")
+	var base: PackedVector3Array = g
+	var side: int = 0
+	if part != "" and sets.has(part):
+		g = _store.guides(style, part)
+		side = sets.find(part)
+	var q: PackedVector3Array = g.duplicate()
+	var volume: float = clampf((_a.number("hair.volume") - 1.0) / 0.8, -1.0, 1.6)
+	if volume != 0.0 and sets.has("full"):
+		var full: PackedVector3Array = _store.guides(style, "full")
+		for i: int in q.size():
+			q[i] += (full[i] - base[i]) * volume
+	var combed: Variant = _a.value("hair.combed")
+	if combed is Dictionary:
+		var by_guide: Dictionary = combed
+		for id: String in by_guide:
+			var v: Array = by_guide[id]
+			for k: int in 20:
+				q[id.to_int() * 20 + k] += Vector3(str(v[k * 3]).to_float(), str(v[k * 3 + 1]).to_float(), str(v[k * 3 + 2]).to_float()) * 0.1
+	var r: PackedVector3Array = _warp(cut, q)
+	var tied: PeoplePack = cut if cut.has("guide_point") else roots
+	var points: PackedInt32Array = tied.ints("guide_point")
+	var shares: PackedFloat32Array = tied.floats("guide_share")
+	var length: float = _a.number("hair.length")
+	var long: float = maxf(1.0, length)
+	var cuts: Variant = _a.value("hair.cuts")
+	var look: Dictionary = cut.head["style"]
+	var bound: bool = ["tie", "bun"].has(look.get("kind", ""))
+	var h: PersonModel.Hair = PersonModel.Hair.new()
+	h.rest.resize(q.size() * 4)
+	h.room.resize(q.size() * 4)
+	h.fits = _fits()
+	if cut.has("shape"):
+		h.cut = style
+		h.flip = -1.0 if part == "right" else 1.0
+	var tags: PackedByteArray = PackedByteArray()
+	tags.resize(640 * 2)
+	var hang: PackedFloat32Array = PackedFloat32Array()
+	hang.resize(q.size())
+	var seg: PackedFloat32Array = PackedFloat32Array()
+	seg.resize(q.size())
+	var lefts: PackedFloat32Array = PackedFloat32Array()
+	lefts.resize(640)
+	var made: Dictionary = cut.head["style"]
+	var firm: float = str(made["firm"]).to_float()
+	var grow: Variant = _a.value("hair.grow")
+	var tie: Variant = _a.value("hair.tie")
+	var knots: PackedFloat32Array = PackedFloat32Array()
+	knots.resize(640)
+	var texels: PackedFloat32Array = PackedFloat32Array()
+	texels.resize(q.size() * 4)
+	var groups: int = cut.at("group") + side * 640
+	for i: int in 640:
+		var o: int = i * 20
+		var root: Vector3 = Vector3.ZERO
+		for t: int in 3:
+			root += _p[points[i * 3 + t]] * shares[i * 3 + t]
+		var move: Vector3 = root - r[o]
+		var last: Vector3 = r[o]
+		for j: int in 20:
+			r[o + j] += move * exp(-j * 0.5)
+		last = r[o]
+		var total: float = 0.0
+		var longer: float = long
+		if grow is Dictionary:
+			var by_lock: Dictionary = grow
+			longer *= PeoplePack.number_of(by_lock.get(str(i), 1.0))
+		for j: int in range(1, 20):
+			var l: float = q[o + j].distance_to(q[o + j - 1]) * _scale * longer
+			var here: Vector3 = r[o + j]
+			r[o + j] = r[o + j - 1] + (here - last).normalized() * l
+			last = here
+			h.rest[(o + j) * 4 + 3] = l
+			seg[o + j] = l
+			total += l
+		h.room[o * 4 + 1] = total / _scale
+		if h.flip < 0.0:
+			for j: int in 20:
+				r[o + j].x = -r[o + j].x
+		var left: float = minf(length, 1.0)
+		if cuts is Dictionary:
+			var by: Dictionary = cuts
+			left *= str(by.get(str(i), 1.0)).to_float()
+		lefts[i] = left
+		tags[i * 2] = cut.bytes[groups + i]
+		tags[i * 2 + 1] = int(clampf(left, 0.0, 1.0) * 255.0)
+	if tie is Dictionary:
+		var how: Dictionary = tie
+		knots = PeopleTie.tie(_store, r, seg, h.fits, how, lefts)
+	for i: int in 640:
+		var o: int = i * 20
+		# the root lies on this very skin, whatever the neutral grid says there: what it is wrong by is taken off along the way
+		var on_way: float = 0.0
+		var lies: float = 1.0
+		var wrong: float = clampf(_store.skin_distance(r[o], h.fits, 0).w, -0.006, 0.006)
+		for j: int in 20:
+			var p: Vector3 = r[o + j]
+			var room: float = 0.012
+			var less: float = wrong * exp(-j * 0.25)
+			if j > 0:
+				for turn: int in 3:
+					for c: int in 2:
+						var d: Vector4 = _store.skin_distance(p, h.fits, c)
+						var gap: float = 0.0018 - d.w + (less if c == 0 else 0.0)
+						if gap > 0.0:
+							p += Vector3(d.x, d.y, d.z) * gap
+			var free: float = minf(_store.skin_distance(p, h.fits, 0).w - maxf(0.0, wrong), _store.skin_distance(p, h.fits, 1).w)
+			room = minf(room, free)
+			var e: int = (o + j) * 4
+			on_way += h.rest[e + 3]
+			h.rest[e] = p.x
+			h.rest[e + 1] = p.y
+			h.rest[e + 2] = p.z
+			h.room[e] = clampf(room, 0.0, 0.012) * 0.85
+			# what lies on the head stays there; the rest swings
+			var on_head: float = 1.0 if bound else smoothstep(4.0, 10.0, (p.y - h.fits[1].y) / h.fits[0].y)
+			lies = minf(lies, (1.0 if j / 19.0 <= knots[i] else 0.0) if knots[i] > 0.0 else (1.0 - smoothstep(0.014, 0.030, free)) * on_head) if j > 0 else 1.0
+			hang[o + j] = smoothstep(0.0, 1.0, (on_way - 0.006) / minf(0.090, 0.35 * h.room[o * 4 + 1] * _scale)) * (1.0 - minf(1.0, firm * 2.0)) * (1.0 - lies)
+			h.room[e + 3] = hang[o + j]
+			h.room[e + 2] = lies
+			texels[e] = p.x
+			texels[e + 1] = p.y
+			texels[e + 2] = p.z
+			texels[e + 3] = clampf(free, 0.0, minf(0.024, 0.55 * on_way))  # the height over the skin
+		for turn: int in 3:  # evened along the guide: the strands fill what lies below it
+			var was: float = texels[o * 4 + 3]
+			for j: int in range(1, 19):
+				var e: int = (o + j) * 4 + 3
+				var now: float = texels[e]
+				texels[e] = (was + 2.0 * now + texels[e + 4]) / 4.0
+				was = now
+		texels[o * 4 + 3] = h.room[o * 4 + 1]
+		if h.cut != "hair":
+			texels[(o + 2) * 4 + 3] = knots[i]
+	h.picture = Image.create_from_data(20, 640, false, Image.FORMAT_RGBAF, texels.to_byte_array())
+	h.tags = Image.create_from_data(1, 640, false, Image.FORMAT_RG8, tags)
+	h.style = cut.head["style"]
+	var sizes: PackedFloat32Array = PackedFloat32Array()
+	for i: int in 640:
+		sizes.append(h.room[i * 80 + 1])
+	sizes.sort()
+	h.reach = sizes[576]
+	h.tail_from = cut.number("tail_from")
+	h.middle = _model.joints[11] + Vector3(0.0, 0.055, 0.01)
+	if _model.close:
+		var bare: PackedVector3Array = PackedVector3Array()
+		var group: PackedByteArray = PackedByteArray()
+		for i: int in q.size():
+			bare.append(Vector3(h.rest[i * 4], h.rest[i * 4 + 1], h.rest[i * 4 + 2]))
+		for i: int in 640:
+			group.append(tags[i * 2])
+		h.kin = PeopleTie.neighbours(bare, group)
+		h.begin = h.rest.duplicate()
+		h.swings = firm < 0.4 and sizes[639] > 9.0
+		PeopleTie.fall(bare, seg, hang)
+		for i: int in q.size():
+			h.rest[i * 4] = bare[i].x
+			h.rest[i * 4 + 1] = bare[i].y
+			h.rest[i * 4 + 2] = bare[i].z
+		h.solid = PeopleWorn.gather(_store, _p, _n, _model.joints, _head_scale, worn)
+	_model.hair = h
+	if not _model.close:
+		_cards(cut, h.flip)
+
+
+# How this person's head and shoulders differ from the neutral ones, as one smooth bend of space: neighbours stay neighbours.
+func _warp(cut: PeoplePack, q: PackedVector3Array, tie_name: String = "tie", share_name: String = "tie_share") -> PackedVector3Array:
+	var anchor: PackedInt32Array = cut.ints("anchor")
+	var rows: Array[PackedFloat64Array] = []
+	for i: int in 10:
+		var row: PackedFloat64Array = PackedFloat64Array()
+		row.resize(13)
+		row[i] = 1e-3
+		rows.append(row)
+	for o: int in anchor:
+		var own: Vector3 = _store.own[o]
+		var f: PackedFloat64Array = _terms(own)
+		var off: Vector3 = _p[o] - own * _scale
+		var w: float = 1.0 if own.y > -4.0 else 0.35
+		for i: int in 10:
+			for j: int in 10:
+				rows[i][j] += w * f[i] * f[j]
+			for e: int in 3:
+				rows[i][10 + e] += w * f[i] * off[e]
+	for i: int in 10:
+		var best: int = i
+		for j: int in range(i + 1, 10):
+			if absf(rows[j][i]) > absf(rows[best][i]):
+				best = j
+		var swap: PackedFloat64Array = rows[i]
+		rows[i] = rows[best]
+		rows[best] = swap
+		for j: int in 10:
+			if j != i:
+				var by: float = rows[j][i] / rows[i][i]
+				for c: int in range(i, 13):
+					rows[j][c] -= by * rows[i][c]
+	var by_term: PackedVector3Array = PackedVector3Array()
+	for i: int in 10:
+		by_term.append(Vector3(rows[i][10], rows[i][11], rows[i][12]) / rows[i][i])
+	# what the bend leaves over at each place goes along with the hair near it
+	var left: PackedVector3Array = PackedVector3Array()
+	for o: int in anchor:
+		var f: PackedFloat64Array = _terms(_store.own[o])
+		var v: Vector3 = _p[o] - _store.own[o] * _scale
+		for t: int in 10:
+			v -= by_term[t] * f[t]
+		left.append(v)
+	var tie: PackedInt32Array = cut.small(tie_name)
+	var share: int = cut.at(share_name)
+	var many: int = tie.size() / q.size()
+	var out: PackedVector3Array = PackedVector3Array()
+	out.resize(q.size())
+	for i: int in q.size():
+		var f: PackedFloat64Array = _terms(q[i])
+		var v: Vector3 = q[i] * _scale
+		for t: int in 10:
+			v += by_term[t] * f[t]
+		for t: int in range(i * many, (i + 1) * many):
+			if cut.bytes[share + t] > 0:
+				v += left[tie[t]] * (cut.bytes[share + t] / 255.0)
+		out[i] = v
+	return out
+
+
+static func _terms(p: Vector3) -> PackedFloat64Array:
+	var x: float = p.x * 0.1
+	var y: float = p.y * 0.1 - 0.5
+	var z: float = p.z * 0.1
+	return [1.0, x, y, z, x * x, y * y, z * z, x * y, y * z, z * x]
+
+
+# This person's head, chest and neck as a stretch of the neutral ones, axis by axis: scale and shift.
+func _fits() -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	for part: int in 3:
+		var from: int = 0 if part == 1 else _store.body_points
+		var to: int = _store.body_points if part == 1 else _store.body_points + 11144
+		var low: float = PackedFloat32Array([-8.0, -45.0, -12.0])[part]
+		var high: float = PackedFloat32Array([20.0, -15.0, -3.0])[part]
+		var front: float = 1.0 if part == 2 else 99.0
+		var n: float = 0.0
+		var sx: Vector3 = Vector3.ZERO
+		var sy: Vector3 = Vector3.ZERO
+		var xx: Vector3 = Vector3.ZERO
+		var xy: Vector3 = Vector3.ZERO
+		for i: int in range(from, to):
+			var a: Vector3 = _store.own[i]
+			if a.y < low or a.y > high or absf(a.x) > 24.0 or a.z > front:
+				continue
+			var b: Vector3 = _p[i]
+			n += 1.0
+			sx += a
+			sy += b
+			xx += a * a
+			xy += a * b
+		var k: Vector3 = (xy * n - sx * sy) / (xx * n - sx * sx)
+		out.append(k)
+		out.append((sy - k * sx) / n)
+	return out
+
+
+# Flat locks along some of the guides, for the distance.
+func _cards(cut: PeoplePack, flip: float) -> void:
+	# the hair as one skin (studio/generator/hair_hull.py), bent onto this head
+	var longest: float = clampf(_a.number("hair.length"), 0.05, 1.0)
+	var neck: float = _model.joints[26].y
+	for level: int in 2:
+		var name: String = "_%d" % (level + 2)
+		var p: PackedVector3Array = _warp(cut, cut.vectors("hull" + name), "hull_tie" + name, "hull_share" + name)
+		var u: PackedFloat32Array = cut.floats("hull_uv" + name)
+		var index: PackedInt32Array = PackedInt32Array()
+		var all: PackedInt32Array = cut.ints("hull_index" + name)
+		for i: int in range(0, all.size(), 3):  # what is cut off is not there
+			if longest >= 0.97 or minf(u[all[i] * 2 + 1], minf(u[all[i + 1] * 2 + 1], u[all[i + 2] * 2 + 1])) < longest * 0.97:
+				index.append_array([all[i], all[i + 1], all[i + 2]])
+		var uv: PackedVector2Array = PackedVector2Array()
+		var bones: PackedInt32Array = PackedInt32Array()
+		var weights: PackedFloat32Array = PackedFloat32Array()
+		var n: PackedVector3Array = PackedVector3Array()
+		n.resize(p.size())
+		if flip < 0.0:
+			for i: int in p.size():
+				p[i].x = -p[i].x
+			for i: int in range(0, index.size(), 3):
+				var was: int = index[i]
+				index[i] = index[i + 1]
+				index[i + 1] = was
+		for i: int in range(0, index.size(), 3):
+			var o: Vector3 = (p[index[i + 1]] - p[index[i]]).cross(p[index[i + 2]] - p[index[i]])
+			for e: int in 3:
+				n[index[i + e]] += o
+		for i: int in p.size():
+			n[i] = n[i].normalized()
+			p[i] += n[i] * 0.016 * smoothstep(neck + 0.01, neck - 0.07, p[i].y)  # it lies on the clothes, not in them
+			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, 0.988)))
+			var low: float = smoothstep(neck + 0.02, neck - 0.10, p[i].y) * 0.65
+			bones.append_array([11, 42, 0, 0])
+			weights.append_array([1.0 - low, low, 0.0, 0.0])
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = p
+		arrays[Mesh.ARRAY_NORMAL] = n
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		arrays[Mesh.ARRAY_INDEX] = _wound(index)
+		_model.crowd_pieces[level].append({"name": "hair_cards", "arrays": arrays, "shapes": []})
+
+
+static func _column(low_hair: PackedFloat32Array, x: float) -> float:
+	var at: float = clampf((x / 0.9 + 1.0) * 4.0, 0.0, 8.0)
+	var i: int = mini(int(at), 7)
+	return lerpf(low_hair[i], low_hair[i + 1], at - i)
+
+
+func _beard() -> void:
+	var style: String = _a.text("beard.style")
+	if style == "none" or style == "":
+		return
+	var d: PeoplePack = _store.beard
+	var which: int = d.names("sets").find(style)
+	if which < 0:
+		return
+	var count: int = int(d.number("count"))
+	var step: float = d.number("step")
+	var long: float = _a.number("beard.length")
+	var points: PackedInt32Array = d.ints("guide_point")
+	var shares: PackedFloat32Array = d.floats("guide_share")
+	var texels: PackedFloat32Array = PackedFloat32Array()
+	texels.resize(count * 80)
+	var high: int = d.at("high") + which * count * 20
+	var high_step: float = d.number("high_step") * _scale
+	var o: int = d.at("guides") + which * count * 120
+	var tags: PackedByteArray = PackedByteArray()
+	var b: PersonModel.Hair = PersonModel.Hair.new()
+	b.root_moves.resize(FACE.size() * count)
+	var faces: Array[PackedVector3Array] = []
+	for name: String in FACE:
+		faces.append(_with(name))
+	for g: int in count:
+		var root: Vector3 = Vector3.ZERO
+		for t: int in 3:
+			root += _p[points[g * 3 + t]] * shares[g * 3 + t]
+			for s: int in FACE.size():
+				b.root_moves[s * count + g] += (faces[s][points[g * 3 + t]] - _p[points[g * 3 + t]]) * shares[g * 3 + t]
+		var first: Vector3 = Vector3(d.bytes.decode_s16(o), d.bytes.decode_s16(o + 2), d.bytes.decode_s16(o + 4))
+		var last: Vector3 = Vector3.ZERO
+		var total: float = 0.0
+		for j: int in 20:
+			var v: Vector3 = (Vector3(d.bytes.decode_s16(o), d.bytes.decode_s16(o + 2), d.bytes.decode_s16(o + 4)) - first) * step * long
+			total += v.distance_to(last)
+			last = v
+			o += 6
+			var e: int = (g * 20 + j) * 4
+			texels[e] = root.x + v.x * _scale
+			texels[e + 1] = root.y + v.y * _scale
+			texels[e + 2] = root.z + v.z * _scale
+			texels[e + 3] = d.bytes[high + g * 20 + j] * high_step
+		texels[g * 80 + 3] = total
+		tags.append(2)
+		tags.append(255)
+	for k: int in _model.modes[0]:
+		var move: PackedVector3Array = PackedVector3Array()
+		move.resize(count)
+		var most: float = 0.0
+		for g: int in count:
+			for t: int in 3:
+				move[g] += _store.act_moves[k][points[g * 3 + t] - _store.body_points] * (shares[g * 3 + t] * _head_scale)
+			most = maxf(most, move[g].length_squared())
+		if most > 0.0004 * 0.0004:
+			b.acted.append(k)
+			b.act_moves.append_array(move)
+	b.picture = Image.create_from_data(20, count, false, Image.FORMAT_RGBAF, texels.to_byte_array())
+	b.tags = Image.create_from_data(1, count, false, Image.FORMAT_RG8, tags)
+	b.cut = "beard"
+	b.middle = _model.joints[11] + Vector3(0.0, 0.055, 0.01)
+	_model.beard = b
+
+
+## The top seen as a drum round the hips: how far out its cloth hangs, by height and direction.
+class Drum:
+	const H: int = 48
+	const A: int = 96
+	var lows: PackedFloat32Array = PackedFloat32Array()  # how low the hem hangs over each point pushed
+	var _r: PackedFloat32Array = PackedFloat32Array()
+	var _hem: PackedFloat32Array = PackedFloat32Array()
+	var _low: float
+	var _high: float
+	var _x: float
+	var _z: float
+
+	func _init(p: PackedVector3Array, index: PackedInt32Array, pelvis: Vector3) -> void:
+		_low = pelvis.y - 0.75
+		_high = pelvis.y + 0.16
+		_x = pelvis.x
+		_z = pelvis.z + 0.01
+		_r.resize(H * A)
+		_hem.resize(A)
+		_hem.fill(9.0)
+		for v: Vector3 in p:
+			_put(v)
+		for i: int in index.size():  # along the edges of its faces too: a plain front has few points
+			var j: int = index[i - 2 if i % 3 == 2 else i + 1]
+			if index[i] < j:
+				for t: float in [0.25, 0.5, 0.75]:
+					_put(p[index[i]].lerp(p[j], t))
+		for turn: int in 40:
+			var left: int = 0
+			var q: PackedFloat32Array = _r.duplicate()
+			for h: int in H:
+				for a: int in A:
+					if q[h * A + a] > 0.0:
+						continue
+					var s: float = 0.0
+					var k: int = 0
+					for at: Vector2i in [Vector2i(h - 1, a), Vector2i(h + 1, a), Vector2i(h, (a + 1) % A), Vector2i(h, (a + A - 1) % A)]:
+						if at.x >= 0 and at.x < H and q[at.x * A + at.y] > 0.0:
+							s += q[at.x * A + at.y]
+							k += 1
+					if k > 0:
+						_r[h * A + a] = s / k
+					else:
+						left += 1
+			if left == 0:
+				break
+
+	func _put(v: Vector3) -> void:
+		if v.y > _high or v.y < _low:
+			return
+		var d: Vector2 = Vector2(v.x - _x, v.z - _z)
+		var r: float = d.length()
+		if r > 0.45:
+			return
+		var a: int = int((atan2(d.x, d.y) / PI + 1.0) * A / 2.0) % A
+		var h: int = mini(H - 1, int((v.y - _low) / (_high - _low) * H))
+		var was: float = _r[h * A + a]
+		_r[h * A + a] = r if was == 0.0 else minf(was, r)  # the inner side of its folds: nothing may stand out between them
+		for k: int in range(-3, 4):  # wider than the gaps between the points of a hem
+			var b: int = (a + k + A) % A
+			_hem[b] = minf(_hem[b], v.y)
+
+	## Pushes a bottom beneath the top; says which points nobody can see.
+	func push(p: PackedVector3Array, room: float) -> PackedByteArray:
+		var gone: PackedByteArray = PackedByteArray()
+		gone.resize(p.size())
+		lows.resize(p.size())
+		var way: float = 0.30 if room > 0.012 else 0.16  # a skirt widens again slowly from the hem on
+		for i: int in p.size():
+			var v: Vector3 = p[i]
+			var d: Vector2 = Vector2(v.x - _x, v.z - _z)
+			var r: float = d.length()
+			var f: float = (atan2(d.x, d.y) / PI + 1.0) * A / 2.0 - 0.5
+			var a: int = (floori(f) + A) % A
+			var b: int = (a + 1) % A
+			var k: float = f - floorf(f)
+			var low: float = _hem[a] * (1.0 - k) + _hem[b] * k
+			lows[i] = low
+			if v.y > low + 0.035:
+				gone[i] = 1
+			var e: float = clampf((v.y - low + way + 0.005) / way, 0.0, 1.0)
+			if e <= 0.0 or v.y > _high:
+				continue
+			var h: float = clampf((maxf(v.y, low) - _low) / (_high - _low) * H - 0.5, 0.0, H - 1.001)
+			var h0: int = int(h)
+			var t: float = h - h0
+			var m: float = (_r[h0 * A + a] * (1.0 - k) + _r[h0 * A + b] * k) * (1.0 - t) + (_r[(h0 + 1) * A + a] * (1.0 - k) + _r[(h0 + 1) * A + b] * k) * t - room
+			if r > m:
+				var q: float = 1.0 + (m / r - 1.0) * e * e * (3.0 - 2.0 * e)
+				p[i] = Vector3(_x + d.x * q, v.y, _z + d.y * q)
+		return gone
+
+	## For the coarse levels: what lies under the hem is folded down to it, well inside, so big flat faces cannot cut through the top.
+	func tucked(p: PackedVector3Array) -> PackedVector3Array:
+		var out: PackedVector3Array = p.duplicate()
+		for i: int in p.size():
+			var v: Vector3 = p[i]
+			var low: float = lows[i]
+			var e: float = clampf((v.y - low + 0.05) / 0.05, 0.0, 1.0)
+			if e <= 0.0:
+				continue
+			var d: Vector2 = Vector2(v.x - _x, v.z - _z)
+			var f: float = (atan2(d.x, d.y) / PI + 1.0) * A / 2.0 - 0.5
+			var a: int = (floori(f) + A) % A
+			var h: int = int(clampf((low - _low) / (_high - _low) * H, 0.0, H - 1.0))
+			var m: float = lerpf(_r[h * A + a], _r[h * A + (a + 1) % A], f - floorf(f)) - 0.030
+			if d.length() > m:
+				d *= 1.0 + (m / d.length() - 1.0) * e
+			out[i] = Vector3(_x + d.x, minf(v.y, low + 0.02), _z + d.y)
+		return out

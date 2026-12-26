@@ -1,0 +1,244 @@
+{
+ "faces": [
+  {
+   "id": "face_00",
+   "photo": 2436,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_01",
+   "photo": 315,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_02",
+   "photo": 1454,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_03",
+   "photo": 2424,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_04",
+   "photo": 485,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_05",
+   "photo": 967,
+   "sculpt": {
+    "jaw_line": 0.6
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_06",
+   "photo": 1758,
+   "sculpt": {
+    "jaw_line": 0.5
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_07",
+   "photo": 410,
+   "sculpt": {
+    "jaw_line": 0.5
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_08",
+   "photo": 744,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_09",
+   "photo": 432,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_10",
+   "photo": 222,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.22,
+    "mouthSmile_R": 0.17600000000000002,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_11",
+   "photo": 876,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_12",
+   "photo": 874,
+   "sculpt": {
+    "jaw_line": 1.0
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_13",
+   "photo": 391,
+   "sculpt": {
+    "jaw_line": 0.6
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_14",
+   "photo": 2168,
+   "sculpt": {
+    "jaw_line": 0.5
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  },
+  {
+   "id": "face_15",
+   "photo": 2490,
+   "sculpt": {
+    "jaw_line": 0.5
+   },
+   "rest": {
+    "mouthSmile_L": 0.16,
+    "mouthSmile_R": 0.128,
+    "cheekSquint_L": 0.12,
+    "cheekSquint_R": 0.1,
+    "mouthFrown_L": -0.15,
+    "mouthFrown_R": -0.15
+   }
+  }
+ ]
+}

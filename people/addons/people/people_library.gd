@@ -1,0 +1,727 @@
+@warning_ignore_start("integer_division")
+class_name PeopleLibrary
+extends Node
+## Reads people.json and everything beside it, hands out meshes, pictures and movements, each loaded once.
+## Put one in the scene; every PersonView and the crowd hang on it.
+
+## The model of an appearance is finished; its view shows it by itself.
+signal model_ready(model: PersonModel)
+
+## A frame longer than this (seconds) is a hitch: hair comes to rest anew instead of being whipped by a second of movement at once.
+const HITCH: float = 0.1
+const LEVEL_NAMES: PackedStringArray = ["close", "near", "medium", "far"]
+const DENIM: String = "denim"
+const KEPT: int = 8  # composed people kept after the last one let go
+const UNDER_BEARD: Dictionary[String, float] = {"moustache": 0.15, "goatee": 0.25, "short": 1.35, "full": 1.7, "long": 1.7}  # how dark the roots leave the skin below a beard
+
+## Wind in the world, metres a second squared on the hair.
+@export var wind: Vector3 = Vector3.ZERO
+## How many people may be composed at the same time.
+@export_range(1, 8) var workers: int = 3
+## Move the hair by its weight. Off: it keeps its shape and turns with the head.
+@export var simulate_hair: bool = true
+@export var simulate_cloth: bool = true  ## clothes with weight for people at close and near; otherwise they go stiffly with the body
+
+var book: Dictionary = {}
+var crowd: PeopleCrowd = PeopleCrowd.new()
+var sims: Array[PeopleHairSim] = []
+var drapes: Array[PeopleDrape] = []
+var _drape_box: Array[RID] = []
+var _solid_box: Array[RID] = []
+
+var _store: PeopleStore
+var _variety: Dictionary = {}
+var _cast: Array[PersonAppearance] = []
+var _fits: PackedStringArray = PackedStringArray()
+var _sexes: PackedStringArray = PackedStringArray()
+var _models: Dictionary[String, PersonModel] = {}
+var _uses: Dictionary[String, int] = {}
+var _waiting: Array[PersonModel] = []
+var _working: Dictionary[int, PersonModel] = {}
+var _crowd_looks: Dictionary[String, Array] = {}
+var _idle: Array[String] = []  # composed, held by nobody
+var _crowd_picks: Dictionary[int, Array] = {}
+var _motions: Dictionary[String, PeopleMotion] = {}
+var _crowd_motion: PeoplePack
+var _strands: Dictionary[String, WeakRef] = {}  # they live as long as somebody close wears them
+var _weaves: Dictionary = {}
+# only touched on the render thread
+var _shader_box: Array[RID] = []  # pipeline, shader
+var _field_box: Array[RID] = []
+var _seconds: float = 0.0
+var _shaders: Dictionary[String, Shader] = {}  # they stay compiled when nobody wears them for a while
+
+
+## The folder people.json is in: the one that holds this addon.
+static func home() -> String:
+	var here: Script = PeopleLibrary
+	return here.resource_path.get_base_dir().get_base_dir().get_base_dir()
+
+
+func _init() -> void:
+	var folder: String = home()
+	book = _json(folder.path_join("people.json"))
+	_variety = _json(folder.path_join("library/variety.json"))
+	_weaves = _json(folder.path_join("outfits/weaves/weaves.json"))
+	for b: Dictionary in PeoplePack.list(_variety["bodies"]):
+		_fits.append(str(b["fit"]))
+		_sexes.append(str(b["sex"]))
+	for c: Dictionary in PeoplePack.list(_json(folder.path_join("library/cast.json"))["cast"]):
+		_cast.append(PersonAppearance.from_data(PeoplePack.map(c["appearance"])))
+	_store = PeopleStore.new(folder, _fits)
+	_crowd_motion = PeoplePack.open(folder.path_join("library/crowd_motion.people"))
+
+
+func _ready() -> void:
+	process_priority = 900  # after everybody was posed, before the crowd is sent
+	add_child(crowd)
+	crowd.forgotten.connect(forget_look)
+
+
+# Light under the skin needs a further set of variants of every shader. Godot starts to compile it when it first draws such a skin, for all shaders in use and behind all work already waiting.
+# If in the next frame somebody new appears, the main thread holds that person's shader until it is compiled, while every worker thread waits for the same shader: the game stands still for ever.
+# (Godot 4.7: ShaderRD::enable_group and version_is_valid. It happens on a first start, without a shader cache, the more easily the fewer threads there are.)
+# So one tiny triangle of Godot's own material with light under it is drawn in a viewport of its own, before any shader of a person exists. From then on every shader is compiled whole at once.
+static func _ask_for_skin() -> void:
+	if RenderingServer.get_rendering_device() == null:
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1.0, -1.0, -2.0), Vector3(0.0, 1.0, -2.0), Vector3(1.0, -1.0, -2.0)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	var look: StandardMaterial3D = StandardMaterial3D.new()
+	look.subsurf_scatter_enabled = true
+	look.subsurf_scatter_strength = 0.5
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, look)
+	var scenario: RID = RenderingServer.scenario_create()
+	var camera: RID = RenderingServer.camera_create()
+	var triangle: RID = RenderingServer.instance_create2(mesh.get_rid(), scenario)
+	var view: RID = RenderingServer.viewport_create()
+	RenderingServer.viewport_set_size(view, 8, 8)
+	RenderingServer.viewport_set_scenario(view, scenario)
+	RenderingServer.viewport_attach_camera(view, camera)
+	RenderingServer.viewport_set_update_mode(view, RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+	RenderingServer.viewport_set_active(view, true)
+	RenderingServer.force_draw(false)
+	for thing: RID in [triangle, view, camera, scenario]:
+		RenderingServer.free_rid(thing)
+
+
+static func _json(path: String) -> Dictionary:
+	var text: String = FileAccess.get_file_as_string(path)
+	var data: Variant = JSON.parse_string(text)
+	if not data is Dictionary:
+		push_error("People: cannot read %s" % path)
+		return {}
+	return data
+
+
+# ---- what there is
+## The sixteen people that come ready, in the order of their bodies.
+func cast() -> Array[PersonAppearance]:
+	return _cast
+
+
+## Always the same person for the same number. `body` from 0 to 15 fixes the body, -1 draws one.
+func person(seed_: int, body: int = -1) -> PersonAppearance:
+	return PersonAppearance.from_seed(seed_, _variety, body)
+
+
+func clip_names() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for c: Dictionary in PeoplePack.list(_crowd_motion.head["clips"]):
+		out.append(str(c["name"]))
+	return out
+
+
+## How long a movement lasts for this body, seconds.
+func clip_seconds(body: int, clip: StringName) -> float:
+	return _crowd_clip(is_woman(body), clip)[2]
+
+
+## How fast a person must be moved so that the feet do not slide: metres a second, x to the left, z ahead. Zero for movements on the spot.
+func clip_speed(a: PersonAppearance, clip: StringName) -> Vector3:
+	var c: PackedFloat32Array = _crowd_clip(is_woman(a.body), clip)
+	var size: float = _store.shape(a.body).vectors("joints")[PersonView.PELVIS].y / c[6] * a.stature
+	return Vector3(c[5], 0.0, c[4]) * size
+
+
+## Which level a person deserves at a distance, metres.
+func level_for(distance: float) -> int:
+	var levels: Dictionary = book["levels"]
+	for i: int in 3:
+		if distance <= str(levels[LEVEL_NAMES[i]]).to_float():
+			return i
+	return 3
+
+
+func motion_of(body: int) -> PeopleMotion:
+	var who: String = "woman" if is_woman(body) else "man"
+	if not _motions.has(who):
+		_motions[who] = PeopleMotion.new(_store.pack("library/motion_" + who))
+	return _motions[who]
+
+
+func is_woman(body: int) -> bool:
+	return _sexes[body] == "f"
+
+
+## The acted faces, or null when the library holds none.
+func acting() -> PeopleActing:
+	return _store.acting
+
+
+func parents() -> Array:
+	return _store.pack("library/core").head["parents"]
+
+
+func bone_names() -> PackedStringArray:
+	return _store.pack("library/core").names("bone_names")
+
+
+# ---- models, composed on worker threads
+## `close`: with expressions and strands, for close and near; otherwise the light one for medium and far.
+func acquire(appearance: PersonAppearance, close: bool) -> PersonModel:
+	var key: String = appearance.shape_key() + ("" if close else "|far")
+	if not _models.has(key):
+		var m: PersonModel = PersonModel.new()
+		m.appearance = appearance.duplicated()
+		m.key = key
+		m.close = close
+		_models[key] = m
+		_uses[key] = 0
+		_waiting.append(m)
+	_uses[key] += 1
+	_idle.erase(key)
+	return _models[key]
+
+
+func let_go(model: PersonModel) -> void:
+	if not _uses.has(model.key):
+		return
+	_uses[model.key] -= 1
+	if _uses[model.key] > 0:
+		return
+	_idle.append(model.key)
+	if not model.ready or _idle.size() > KEPT:  # the last few are kept for who comes back
+		var gone: String = _idle.pop_back() if not model.ready else _idle.pop_front()
+		_waiting.erase(_models[gone])
+		_uses.erase(gone)
+		_models.erase(gone)
+
+
+func busy() -> int:
+	return _waiting.size() + _working.size()
+
+
+func _compose(model: PersonModel) -> void:
+	PeopleComposer.new(_store, model).run()
+
+
+func _process(delta: float) -> void:
+	for id: int in _working.keys():
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			var m: PersonModel = _working[id]
+			_working.erase(id)
+			if not m.close:
+				for i: int in 2:
+					m.crowd_meshes[i] = _crowd_mesh(m.crowd_pieces[i], true, _half_closed(m.appearance.body, m.joints), m.laps)
+				m.crowd_pieces = [[], []]
+			m.ready = true
+			model_ready.emit(m)
+			break  # one a frame
+	while _working.size() < workers and not _waiting.is_empty():
+		var next: PersonModel = _waiting.pop_front()
+		_working[WorkerThreadPool.add_task(_compose.bind(next), false, "compose a person")] = next
+	_seconds += delta
+	_move_cloth(delta)
+	if not sims.is_empty():
+		var steps: int = clampi(roundi(delta * 60.0), 1, 3)
+		var orders: Array[Dictionary] = []
+		for s: PeopleHairSim in sims:
+			if delta > HITCH:
+				s.restart()
+			var o: Dictionary = s.order(steps, wind)
+			if not o.is_empty():
+				orders.append(o)
+		if not orders.is_empty():
+			RenderingServer.call_on_render_thread(PeopleHairSim.run.bind(orders, _shader_box, _field_box, fmod(_seconds, 3600.0)))
+
+
+func _move_cloth(delta: float) -> void:
+	if drapes.is_empty():
+		return
+	var steps: int = clampi(roundi(delta * 60.0), 1, 3)
+	var orders: Array[Dictionary] = []
+	for d: PeopleDrape in drapes:
+		if delta > HITCH:
+			d.restart()
+		var o: Dictionary = d.order(steps, wind, fmod(_seconds, 3600.0))
+		if not o.is_empty():
+			orders.append(o)
+	if not orders.is_empty():
+		RenderingServer.call_on_render_thread(PeopleDrape.run.bind(orders, _drape_box))
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
+	for id: int in _working:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_working.clear()
+	for s: PeopleHairSim in sims.duplicate():
+		s.release()
+	for d: PeopleDrape in drapes.duplicate():
+		d.release()
+	if is_instance_valid(crowd) and crowd.get_parent() == null:
+		crowd.free()
+	var boxes: Array[Array] = [_field_box, _shader_box, _drape_box, _solid_box]
+	RenderingServer.call_on_render_thread(PeopleHairSim.free_shared.bind(boxes))
+
+
+# ---- pictures and materials
+func picture(path: String) -> Texture2D:
+	return load(home().path_join(path))
+
+
+func shader(kind: String) -> Shader:
+	if _shaders.is_empty():
+		_ask_for_skin()
+	if not _shaders.has(kind):
+		_shaders[kind] = load(home().path_join("addons/people/shaders/people_%s.gdshader" % kind))
+	return _shaders[kind]
+
+
+static func _vec(c: Color, by: float = 1.0) -> Vector3:
+	return Vector3(c.r, c.g, c.b) * by
+
+
+## The material of one named surface for one person.
+func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	var p: Dictionary[String, Variant] = {}
+	match surface:
+		"skin_face", "skin_body":
+			m.shader = shader("skin")
+			var part: String = "face" if surface == "skin_face" else "body"
+			for age: String in ["young", "old"]:
+				p["pigment_" + age] = picture("skins/%s_%s_pigment.jpg" % [part, age])
+				p["relief_" + age] = picture("skins/%s_%s_relief.jpg" % [part, age])
+			if part == "face":
+				p["photo"] = picture("faces/%s_skin.jpg" % a.text("face.base"))
+			var hair: Color = a.colour("hair.color")
+			var style: String = a.text("hair.style")
+			var under: float = UNDER_BEARD.get(a.text("beard.style"), 0.0)
+			p.merge({"marks": picture("skins/%s_marks.png" % part), "is_face": part == "face", "tone": Vector2(a.number("skin.melanin"), a.number("skin.blood")), "freckles": a.number("skin.freckles"), "aged": a.number("skin.age"),
+				"pores": a.number("skin.pores"), "oil": a.number("skin.oil"), "stubble": maxf(a.number("beard.shadow"), under), "gloss": a.number("makeup.gloss"), "lipstick": a.number("makeup.lips"), "blush": a.number("makeup.blush"),
+				"eye_shadow": a.number("makeup.eyes"), "lip_colour": _vec(a.colour("makeup.lip_color")), "shadow_colour": _vec(a.colour("makeup.eye_color")), "beard_colour": _vec(hair, 0.8),
+				"hair_colour": _vec(hair.lerp(Color(0.33, 0.322, 0.308), a.number("hair.grey"))), "scalp": 0.0 if style == "none" or style == "" else 2.0 if style.begins_with("cur") and style != "curtains" or style == "afro" else 1.8 if style.begins_with("bun") or style.begins_with("ponytail") or style == "buzz" else 1.0})
+		"eye":
+			m.shader = shader("eye")
+			p.merge({"eye_map": picture("skins/eye_map.png"), "iris_dark": _vec(a.colour("eyes.dark")), "iris_light": _vec(a.colour("eyes.light")), "pupil": a.number("eyes.pupil"), "veins": a.number("eyes.veins"), "aged": a.number("skin.age")})
+		"tear":
+			m.shader = shader("tear")
+			m.render_priority = 1
+		"cornea":
+			m.shader = shader("cornea")
+			m.render_priority = 2  # its lights lie over the shade of the lids
+		"mouth", "teeth":
+			m.shader = shader("mouth")
+			p.merge({"is_teeth": surface == "teeth", "yellow": 0.12 + a.number("skin.age") * 0.5})
+		"lash", "brow":
+			m.shader = shader("lashes")
+			m.render_priority = 3  # over the lids' shade and the eye's lights
+			var brow: Vector3 = _vec(a.brow_colour())
+			var mascara: float = a.number("makeup.mascara")
+			p.merge({"colour": brow * (0.12 if mascara > 0.3 else 0.22), "dense": 1.0, "rooted": 0.3 + 0.6 * mascara, "opaque": 0.88 + 0.12 * mascara} if surface == "lash" else {"colour": brow, "dense": a.number("brows.density")})
+		_:
+			m.shader = shader("cloth")
+			var slots: Dictionary[String, String] = {"cloth_top": "top", "cloth_bottom": "bottom", "cloth_full": "full", "shoes": "shoes", "accessory": "accessory"}
+			var g: Dictionary = a.garment(slots[surface])
+			var file: String = g["name"]
+			var d: PeopleStore.Garment = _store.garment(file)
+			var look: Dictionary = d.look
+			var weave: String = str(g["weave"]) if g.get("weave") != null else str(look["weave"])
+			var worn: Variant = g.get("worn", look.get("worn", 0.0))
+			p.merge({"fold": picture("outfits/%s_fold.png" % file), "info": picture("outfits/%s_info.png" % file), "weave": picture("outfits/weaves/%s.png" % weave), "colour": _vec(PeoplePaint.tint(g, look, "colour")),
+				"colour_2": _vec(PeoplePaint.tint(g, look, "tint2")), "colour_3": _vec(PeoplePaint.tint(g, look, "tint3")), "scale": Vector2(d.metres / str(_weaves.get(weave, 0.015)).to_float(), d.metres),
+				"rough": PeopleTailor.number(g, "rough", PeoplePack.number_of(look.get("rough", 0.8))), "fuzz": PeopleTailor.number(g, "fuzz", PeoplePack.number_of(look.get("fuzz", 0.2))),
+				"colour_print": _vec(PeoplePaint.tint(g, look, "print_colour" if g.get("print_colour") != null else "tint2")), "print_size": maxf(0.2, PeopleTailor.number(g, "print_size", 1.0)), "worn": str(worn).to_float(), "stitched": weave == DENIM, "is_shoe": look.has("shoe"), "pattern": PeoplePaint.pattern_of(g, look)})
+	for key: String in p:
+		m.set_shader_parameter(key, p[key])
+	return m
+
+
+# ---- hair
+func can_drape() -> bool:
+	return simulate_cloth and RenderingServer.get_rendering_device() != null
+
+
+func can_simulate() -> bool:
+	return simulate_hair and RenderingServer.get_rendering_device() != null
+
+
+## What the hair's movement cost the graphics card in the last frame it finished.
+func hair_milliseconds() -> float:
+	var rd: RenderingDevice = RenderingServer.get_rendering_device()
+	if rd == null or sims.is_empty():
+		return 0.0
+	for i: int in rd.get_captured_timestamps_count() - 1:
+		if rd.get_captured_timestamp_name(i) == "PeopleHair":
+			return (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+	return 0.0
+
+
+## The strands of a cut on the graphics card. They lie in no order, so the first third is a third of the hair: who is not close needs no more.
+class Strands:
+	extends RefCounted
+	const NEAR: float = 0.36
+	var count: int = 0
+	var texels: int = 5  # points of the picture a strand takes
+	var picture: ImageTexture
+	var shape: ImageTexture  # measured cuts: what each strand has beside its guides
+	var points: int = 0  # of a measured strand
+	var columns: int = 1
+	var _d: PeoplePack
+	var _array: String
+	var _here: float = 0.0
+
+	## At least this part of them must be there. The pictures keep their names, so whoever wears the cut sees them grow.
+	func need(part: float) -> void:
+		if part <= _here:
+			return
+		_here = part
+		var wanted: int = ceili(count * part)
+		var rows: int = mini(ceili(wanted * texels / 1000.0), _d.count(_array) / 4000)
+		var from: int = _d.at(_array)
+		_put(picture, Image.create_from_data(1000, rows, false, Image.FORMAT_RGBAF, _d.bytes.slice(from, from + rows * 16000)))
+		if shape == null:
+			return
+		var wide: int = columns * points * 4
+		rows = ceili(wanted / float(columns))
+		from = _d.at("shape")
+		var raw: PackedByteArray = _d.bytes.slice(from, from + mini(rows * wide, _d.count("shape")))
+		raw.resize(rows * wide)
+		_put(shape, Image.create_from_data(columns * points, rows, false, Image.FORMAT_RGBA8, raw))
+
+	static func _put(into: ImageTexture, image: Image) -> void:
+		into.set_image(image)
+
+
+## "hair" and "beard" are combed; any other name is a measured cut with strands of its own.
+func strands(kind: String) -> Strands:
+	if _strands.has(kind):
+		var known: Strands = _strands[kind].get_ref()
+		if known != null:
+			return known
+	var s: Strands = Strands.new()
+	var combed: bool = kind == "hair" or kind == "beard"
+	var d: PeoplePack = _store.pack("library/strands") if combed else _store.haircut(kind)
+	s._d = d
+	s._array = kind if combed else "strands_game"
+	s.picture = ImageTexture.new()
+	if combed:
+		s.count = PeoplePack.count_of(PeoplePack.map(d.head["many"])[kind])
+	else:
+		s.count = int(d.number("strands"))
+		s.texels = 2
+		s.points = int(d.number("shape_points"))
+		s.columns = 4096 / s.points
+		s.shape = ImageTexture.new()
+	s.need(1.0 if combed else Strands.NEAR)
+	_strands[kind] = weakref(s)
+	return s
+
+
+## How much of each hair a beard keeps.
+func beard_fade(style: String) -> ImageTexture:
+	var d: PeoplePack = _store.pack("library/strands")
+	var array: String = "fade_" + style
+	return ImageTexture.create_from_image(Image.create_from_data(1000, d.count(array) / 1000, false, Image.FORMAT_R8, d.raw(array)))
+
+
+func grid_low() -> Vector3:
+	return _store.grid_low
+
+
+func grid_size() -> Vector3:
+	return Vector3(_store.grid_size)
+
+
+func grid_cell() -> float:
+	return _store.grid_cell
+
+
+## Render thread: pipeline and shader for the head's surface.
+func solid_box(rd: RenderingDevice) -> Array[RID]:
+	if _solid_box.is_empty():
+		_solid_box.append_array(_made(rd, "people_solid"))
+	return _solid_box
+
+
+## Render thread: pipeline, shader and scratch cells for what is round the chest.
+func field_box(rd: RenderingDevice) -> Array[RID]:
+	if _field_box.is_empty():
+		_field_box.append_array(_made(rd, "people_field"))
+		_field_box.append(rd.storage_buffer_create(PeopleWorn.BODY.x * PeopleWorn.BODY.y * PeopleWorn.BODY.z * 8))
+	return _field_box
+
+
+func _made(rd: RenderingDevice, name_: String) -> Array[RID]:
+	var file: RDShaderFile = load(home().path_join("addons/people/shaders/%s.glsl" % name_))
+	var shader_: RID = rd.shader_create_from_spirv(file.get_spirv())
+	return [rd.compute_pipeline_create(shader_), shader_]
+
+
+## Render thread.
+func drape_shader(rd: RenderingDevice) -> RID:
+	if _drape_box.is_empty():
+		var file: RDShaderFile = load(home().path_join("addons/people/shaders/people_drape.glsl"))
+		var made: RID = rd.shader_create_from_spirv(file.get_spirv())
+		_drape_box.append(rd.compute_pipeline_create(made))
+		_drape_box.append(made)
+	return _drape_box[1]
+
+
+## Render thread.
+func sim_shader(rd: RenderingDevice) -> RID:
+	if _shader_box.is_empty():
+		var file: RDShaderFile = load(home().path_join("addons/people/shaders/people_hair_sim.glsl"))
+		var made: RID = rd.shader_create_from_spirv(file.get_spirv())
+		_shader_box.append(rd.compute_pipeline_create(made))
+		_shader_box.append(made)
+	return _shader_box[1]
+
+
+# ---- the crowd
+## Everything a far person needs: the mesh of a level and its material. Empty until the person is composed, unless medium.glb already shows this very person.
+func crowd_look(a: PersonAppearance, model: PersonModel, level: int) -> Array:
+	var key: String = look_key(a) + str(level)
+	if _crowd_looks.has(key):
+		return _crowd_looks[key]
+	var body: String = _ready_body(a)
+	var mesh: ArrayMesh
+	var image: Texture2D
+	var joints: PackedVector3Array
+	var radii: PackedFloat32Array = PackedFloat32Array()
+	if body != "":
+		var folder: String = home().path_join("bodies").path_join(body)
+		var scene: PackedScene = load(folder.path_join(LEVEL_NAMES[level] + ".glb"))
+		var root: Node = scene.instantiate()
+		joints = _store.shape(a.body).vectors("joints")
+		var pieces: Array = _pieces_of(root)
+		var laps: Dictionary[String, float] = {}
+		if PeopleComposer.legs_matter(a):
+			radii = PeopleComposer.leg_radii(_store, _store.shape(a.body).vectors("points"), joints)
+			var trousers: PackedVector3Array = PackedVector3Array()
+			for piece: Dictionary in pieces:
+				if piece["name"] == "cloth_bottom":
+					trousers = piece["arrays"][Mesh.ARRAY_VERTEX]
+			laps = PeopleComposer.laps_of(a, trousers, joints, radii)
+		mesh = _crowd_mesh(pieces, false, _half_closed(a.body, joints), laps)
+		root.free()
+		image = load(folder.path_join("crowd_1024.png"))
+	elif model != null and model.ready:
+		mesh = model.crowd_meshes[level - 2]
+		image = ImageTexture.create_from_image(model.atlas_of(_store, a))
+		joints = model.joints
+		radii = model.leg_radii
+	else:
+		return []
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = shader("crowd")
+	m.set_shader_parameter("picture", image)
+	var fit: String = _fits[a.body]
+	var pictures: Array = _crowd_pictures(fit)
+	m.set_shader_parameter("turns", pictures[0])
+	m.set_shader_parameter("places", pictures[1])
+	var keep: Array = _crowd_motion.head["keep"]
+	var own: PackedVector3Array = PackedVector3Array()
+	for i: Variant in keep:
+		own.append(joints[int(str(i).to_float())])
+	m.set_shader_parameter("joints", own)
+	if not radii.is_empty():
+		m.set_shader_parameter("leg_radius", radii)
+	m.set_shader_parameter("tall", joints[27].y / _crowd_motion.vectors("joints_" + fit)[12].y)
+	_crowd_looks[key] = [mesh, m] if level == 3 else [mesh, m, crowd_look(a, model, 3)[0]]  # a medium person throws the shadow of a far one
+	return _crowd_looks[key]
+
+
+## People who share this share one draw at a distance.
+func look_key(a: PersonAppearance) -> String:
+	var d: Dictionary = a.data.duplicate()
+	d.erase("id")
+	d.erase("stature")
+	return JSON.stringify(d, "", true)
+
+
+func _ready_body(a: PersonAppearance) -> String:
+	for b: Dictionary in PeoplePack.list(book["bodies"]):
+		var i: int = int(str(b["reference_body"]).to_float())
+		if i == a.body and look_key(_cast[i]) == look_key(a):
+			return b["id"]
+	return ""
+
+
+## Nobody has this look any more.
+func forget_look(key: String) -> void:
+	_crowd_looks.erase(key)
+
+
+func has_ready_body(a: PersonAppearance) -> bool:
+	return _ready_body(a) != ""
+
+
+## The row of the crowd's pictures where a clip stands at a time. Women and men have their own movements, of different lengths.
+func crowd_row(body: int, clip: StringName, seconds: float) -> float:
+	var c: PackedFloat32Array = _crowd_clip(is_woman(body), clip)
+	var t: float = fposmod(seconds, c[2]) if c[3] > 0.5 else clampf(seconds, 0.0, c[2])
+	return c[0] + minf(t / c[2] * (c[1] - 1.0), c[1] - 1.001)
+
+
+var _crowd_clips: Dictionary[bool, Dictionary] = {}
+
+
+func _crowd_clip(female: bool, clip: StringName) -> PackedFloat32Array:
+	if _crowd_clips.is_empty():
+		for f: bool in [true, false]:
+			var clips: Dictionary[StringName, PackedFloat32Array] = {}
+			for c: Dictionary in PeoplePack.list(_crowd_motion.head["clips_f" if f else "clips"]):
+				clips[StringName(str(c["name"]))] = PackedFloat32Array([str(c["start"]).to_float(), str(c["frames"]).to_float(), str(c["seconds"]).to_float(), 1.0 if c["loops"] else 0.0, str(c["speed"]).to_float(), str(c["side"]).to_float(), str(c["height"]).to_float()])
+			_crowd_clips[f] = clips
+	var all: Dictionary[StringName, PackedFloat32Array] = _crowd_clips[female]
+	if not all.has(clip):
+		push_error("People: there is no movement called %s" % clip)
+		return all[&"idle"]
+	return all[clip]
+
+
+func _crowd_pictures(fit: String) -> Array:
+	var i: int = ["f", "m", "g", "b"].find(fit)
+	if not _crowd_picks.has(i):
+		var out: Array = []
+		for k: String in ["turn_", "place_"]:
+			out.append(ImageTexture.create_from_image(Image.create_from_data(1000, _crowd_motion.count(k + fit) / 4000, false, Image.FORMAT_RGBAH, _crowd_motion.raw(k + fit))))
+		_crowd_picks[i] = out
+	return _crowd_picks[i]
+
+
+static func _pieces_of(node: Node) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if node is MeshInstance3D:
+		var shown: MeshInstance3D = node
+		var mesh: ArrayMesh = shown.mesh
+		for i: int in mesh.get_surface_count():
+			var material_: Material = mesh.surface_get_material(i)
+			out.append({"name": material_.resource_name if material_ != null else mesh.surface_get_name(i), "arrays": mesh.surface_get_arrays(i)})
+	for child: Node in node.get_children():
+		out.append_array(_pieces_of(child))
+	return out
+
+
+# The crowd's movement ends at the hands. Their fingers hang half closed as in walking, not spread as the body was modelled: for each bone of a finger how it lies against its hand.
+func _half_closed(body: int, joints: PackedVector3Array) -> Dictionary[int, Transform3D]:
+	var turns: Array[Quaternion] = []
+	turns.resize(PeopleMotion.BONES)
+	motion_of(body).sample(&"walkN1", 0.0, turns)
+	var names: PackedStringArray = bone_names()
+	var above: Array = parents()
+	var lies: Dictionary[int, Transform3D] = {}
+	for b: int in names.size():  # a finger's bones come after those they hang on
+		if ["thumb", "index", "middle", "ring", "pinky"].has(names[b].get_slice("_", 0)):
+			var p: int = PeoplePack.count_of(above[b])
+			var from: Transform3D = lies[p] if lies.has(p) else Transform3D(Basis.IDENTITY, joints[p])
+			lies[b] = from * Transform3D(Basis(turns[b]), joints[b] - joints[p])
+	for b: int in lies:
+		lies[b] = lies[b].translated_local(-joints[b])
+	return lies
+
+
+# One surface for the whole person: two bones a point, told in CUSTOM0.
+func _crowd_mesh(pieces: Array, place_in_picture: bool, fingers: Dictionary[int, Transform3D], laps: Dictionary[String, float]) -> ArrayMesh:
+	var to: Array = _crowd_motion.head["home"]
+	var bone_home: PackedInt32Array = PackedInt32Array()
+	for v: Variant in to:
+		bone_home.append(int(str(v).to_float()))
+	var p: PackedVector3Array = PackedVector3Array()
+	var n: PackedVector3Array = PackedVector3Array()
+	var uv: PackedVector2Array = PackedVector2Array()
+	var custom: PackedFloat32Array = PackedFloat32Array()
+	var more: PackedFloat32Array = PackedFloat32Array()  # a skirt hangs between both thighs and both shins: two bones and their shares besides
+	var index: PackedInt32Array = PackedInt32Array()
+	for piece: Dictionary in pieces:
+		var surface: String = piece["name"]
+		var a: Array = piece["arrays"]
+		var from: int = p.size()
+		var q: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var light: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		if surface == "skin_body":
+			for i: int in q.size():
+				if not (fingers.has(bones[i * 4]) or fingers.has(bones[i * 4 + 1])):
+					continue
+				var place: Vector3 = Vector3.ZERO
+				var turned: Vector3 = Vector3.ZERO
+				for e: int in 4:
+					var t: Transform3D = fingers.get(bones[i * 4 + e], Transform3D.IDENTITY)
+					place += t * q[i] * weights[i * 4 + e]
+					turned += t.basis * light[i] * weights[i * 4 + e]
+				q[i] = place
+				light[i] = turned.normalized()
+		p.append_array(q)
+		n.append_array(light)
+		if place_in_picture:
+			var r: Rect2 = PeopleComposer.ATLAS[surface]
+			for i: int in u.size():
+				u[i] = (r.position + Vector2(6.0, 6.0) + u[i].clampf(0.0, 1.0) * (r.size - Vector2(12.0, 12.0))) / 1024.0
+		uv.append_array(u)
+		for i: int in PeoplePack.whole(a[Mesh.ARRAY_INDEX]):
+			index.append(from + i)
+		var kind: float = 1.0 if surface == "hair_cards" else 0.0
+		if laps.has(surface):
+			kind = 2.0 + laps[surface] + 0.007  # coarse faces cut corners: more room than close by
+		for i: int in q.size():
+			var sum: Dictionary[int, float] = {}
+			for e: int in 4:
+				var b: int = bone_home[bones[i * 4 + e]]
+				sum[b] = sum.get(b, 0.0) + weights[i * 4 + e]
+			var one: int = -1
+			var two: int = -1
+			for b: int in sum:
+				if one < 0 or sum[b] > sum[one]:
+					two = one
+					one = b
+				elif two < 0 or sum[b] > sum[two]:
+					two = b
+			if two < 0:
+				two = one
+			if not laps.is_empty():
+				var rest: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+				if kind > 1.5:
+					for b: int in sum:
+						if b != one and b != two:
+							var at: int = 0 if rest[2] == 0.0 else 1
+							rest[at] = b
+							rest[at + 2] = sum[b]
+				more.append_array(rest)
+			custom.append_array([one, two, sum[one] / maxf(sum[one] + sum[two], 1e-6) if two != one else 1.0, kind])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = p
+	arrays[Mesh.ARRAY_NORMAL] = n
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_CUSTOM0] = custom
+	arrays[Mesh.ARRAY_INDEX] = index
+	var form: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	if not laps.is_empty():
+		arrays[Mesh.ARRAY_CUSTOM1] = more
+		form |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, form)
+	return mesh

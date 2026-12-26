@@ -1,0 +1,212 @@
+# How to add a person, a garment, a haircut
+
+## What is where
+
+| Folder | What it is |
+| --- | --- |
+| `people/` | Everything the game needs. Copy its contents to the root of a Godot 4.7.2 project (`res://addons/people`, `res://people.json`, ...), or the whole folder as `res://people`. |
+| `people/addons/people/` | The addon: GDScript and shaders, nothing to compile. |
+| `people/licences/` | Licence texts that must travel with the game. |
+| `people/demo/` | `demo.tscn` (sixteen people and a street) and `measure.tscn` (what they cost on your machine). |
+| `studio/` | The browser page. Open it with `python studio/serve.py`. |
+| `studio/generator/` | The Python scripts that made the files in `people/`. The game and the page never need them. |
+
+## Use people in the game
+
+```gdscript
+var library: PeopleLibrary = PeopleLibrary.new()
+add_child(library)
+
+var view: PersonView = PersonView.new()
+add_child(view)
+view.setup(library, library.cast()[0])      # one of the sixteen
+view.setup(library, library.person(1234))   # or the person of a number: always the same one
+
+# every frame
+view.set_level(library.level_for(distance_to_camera))
+view.pose(root_transform, &"walkN1", seconds, &"idle", other_seconds, blend)
+view.face(weights)                          # 13 values, in the order of PeopleComposer.FACE
+
+view.release()
+```
+
+- `PeopleLibrary.clip_speed(appearance, clip)` says how fast to move a person so the feet do not slide.
+- `PeopleLibrary.wind` moves the hair. `PersonView.set_hair_share()` draws fewer strands on slow machines.
+- People are composed on worker threads: one light model for levels 2 and 3, one full model for levels 0 and 1, each only when it is asked for. Until the full one is finished, who was already seen from afar stays at level 2; the sixteen have level 2 ready at once. `PersonView.is_composed()` and the signal `shown` tell when it is done. Ask for level 1 a little before the person comes near.
+- Lights that reach people from behind should cast shadows. A light without shadows passes through the head and draws a bright line on the lower lip.
+- A `DirectionalLight3D` with a wide `light_angular_distance` (above about 1 degree) draws dotted, grainy shadows on arms and sleeves: that is how Godot samples such lights. Keep the sun near 0.5, or use 0 with a `shadow_blur` of 2 to 3.
+- Close meshes leave the graphics card when nobody shows them. The last eight people let go of are kept in memory for who comes back.
+- Levels 2 and 3 are drawn by `PeopleCrowd`: people with the same look share one draw. Reuse looks in a big crowd.
+- `close.glb` and `near.glb` hold the same people for other tools and for checking. The addon does not read them, because it dresses and shapes people while the game runs; it does read `medium.glb`, `far.glb` and `crowd_1024.png` of the sixteen.
+- To export the game, turn on the plugin *People* in Project Settings. It adds the `.people` and `.json` files. Or write `*.people, *.json` in the export preset's filter for non-resource files.
+
+## Add a person
+
+No script is needed.
+
+1. Open the studio, make the person, press **Copiar texto** (or **Salvar texto**).
+2. In the game: `PersonAppearance.from_text(text)`, then `view.setup(library, appearance)`.
+
+The text is plain JSON. What it does not mention keeps its default. `null` comes back from `from_text` when the text is not a person.
+
+To make it one of the ready bodies, with its four `.glb` and its `crowd_1024.png`:
+
+1. Add or change a line in `CAST` in `studio/generator/build_variety.py`. The position in the list is the body of `skeleton.json` it stands on.
+2. Run `python build_variety.py`, `python build_people.py <number>`, `python build_book.py`, `python build_imports.py`.
+3. Run `python check_delivery.py people`.
+
+`build_variety.py` also holds the lists a random person is drawn from: skin tones, colours, which clothes go with which style, and what children may wear. Children only ever get children's clothes from those lists, in the studio too.
+
+## Add a garment
+
+A garment is cut from flat patterns, sewn, and hung on a standing body by a simulation. The code reads like a sewing room:
+
+- `specs.py`: the finished measures, in centimetres, taken from makers' specification sheets of real garments. **Start here: nothing is cut without real measures.**
+- `patterns.py`: the flat pieces (front, back, sleeve with its cap, collar, waistband, trouser legs, skirts).
+- `drape.py`, `sewn.py`: the pieces are joined and fall on the body with the arms down; the folds go into the picture.
+- `wardrobe.py`: one small function a garment. `shoes.py`: the shoes. `tidy.py`: the last check of the cloth.
+
+```python
+# specs.py: men M (chest 97-102), women S (bust 86-90)
+tee=dict(chest=106, shoulder=46, length=69, armhole=23, bicep=38, opening=36, sleeve=22, bottom=104, neck=18.5),
+
+# wardrobe.py
+@garment("top")
+def tee(name):
+    return knit_top(name, "m", dict(name="Camiseta", colour="#d9d5cc", tint2="#d9d5cc", weave=KNIT, rough=.82, fuzz=.35))
+```
+
+1. Find the specification sheet of a real one (chest, shoulder from seam to seam, length from the high point of the shoulder, armhole, bicep, openings) and add a line to `REAL` in `specs.py`.
+2. Copy the closest function in `wardrobe.py` and change its name and `look`. `look["name"]` is what the studio shows; `weave` is one of `people/outfits/weaves/`; `pattern` is one of `none`, `stripes`, `pinstripe`, `plaid`, `dots`, `flowers`, `leaves`.
+3. Run `python wardrobe.py <name>` (about a minute). It hangs the garment on a woman, a man, a girl and a boy and writes `people/outfits/<name>.people`, `_fold.png` (folds and seams) and `_info.png` (shade, seams, colour zones, metal).
+4. Run `python build_levels.py <name>` for the lighter versions, `python build_crowd.py` for the small pictures, `python build_book.py` and `python build_imports.py`.
+5. Add the name to `WEAR` in `build_variety.py` if random people may wear it, and run that script.
+
+Colours are never painted in the pictures: every garment takes `colour`, `tint2` and `tint3` from the person. Names that begin with `skirt` or `dress` are kept outside the legs in every pose.
+
+6. Run `python studio/tools/check_through.py`: for every person and level it prints the square centimetres of skin that lie outside cloth they should lie under. Values up to about 10 come from open shoes and necklines; more means that skin comes through.
+
+`tidy.py` closes every garment of one layer: where a crease runs through itself the cloth is drawn smooth, just there. `python tidy.py` does it for garments that are written already.
+
+Legs that are too long for the person pile up on the shoe, and the cloth breaks in a sharp pleat beside the knee. Shorten the leg (`long=` in `wardrobe.py`) rather than smoothing the pleat.
+
+Look at a new garment in the studio in `walkN1`, `run`, `sitIdle`, `crouchIdle`, `phone`, `bikePedal`, `carDrive` and `dance` before keeping it.
+
+## Check a body against real people
+
+`python studio/tools/measure_people.py` measures the sixteen bodies as a tape would and says where each stands among real people of that height and weight. A line that begins with `!` lies outside the 2nd to 98th percentile. It needs `ansur_m.csv` and `ansur_f.csv` (ANSUR II, Penn State Open Design Lab) in the folder named by `REAL`. The corrections it led to are in `studio/generator/real.py`: change a factor there and run `python build_core.py bodies`, then the garments and the movements. Joints never move: the game owns them.
+
+## Add a face
+
+Faces are people who do not exist. `studio/generator/people.json` lists them: `photo` is the number of a drawn person, `sculpt` and `rest` are small corrections.
+
+1. `python synthetic.py <codes_folder> <weights.pt> <out_folder> <numbers>` draws a person from the front, the left and the right (needs the free sources below and PyTorch on the processor).
+2. `python fit_people.py <folder> <numbers>` measures the head from the three pictures. `python real_faces.py` carries it to the points of the game's faces.
+3. Add the number to `people.json`, then run `build_core.py`, `paint_skin.py face`, `scan_skin.py`, `photo_skin.py`, `build_faces.py`, `build_variety.py`.
+
+## Add a haircut
+
+Most haircuts are strands drawn after real haircuts, laid on these heads. They are listed in `SOURCES` in `studio/generator/build_scan_hair.py`:
+
+```python
+"bob": dict(name="Chanel", src="usc/340", kind="fall", m=20, firm=.10),
+"bob_side": dict(of="bob", src="usc/183", kind="fall", m=20, firm=.10),
+"bob_fringe": dict(of="bob", src="usc/392", trim=5.7, slope=.35, kind="fall", m=20, firm=.10),
+```
+
+- A cut may have two sisters: `_side`, the same cut parted at the side, and `_fringe`, the same cut with a fringe. `of` names the cut they belong to. The right parting is the left one seen in a mirror. `front` takes only the fringe from another cut.
+- `src` is a file of strands: `<PEOPLE_CACHE>/free/np/<src>.npz` with `p` (points) and `s` (where each strand starts). `read_strands.py` makes them from the downloads.
+- `kind` is `fall`, `round`, `short`, `tie` or `bun`. `short` also gets the short hair below the locks.
+- `clip=(edge, by centimetre)` shaves nape and sides; `top` says from which height the hair stays long and `cap` how long at most.
+- `trim` cuts what hangs over the eyes; `burn` keeps the hair before the ear short on cuts drawn back; `m` is the count of points a strand; `firm` says how much the cut resists its own weight.
+
+`ponytail`, `bun` and `buzz` are combed by rule, in `CUTS` in `build_hair.py`. Beards are in `build_beard.py`.
+
+The hairline is one curve for everybody: `line_height()` in `build_hair.py`, and the same in `hairline()` in `studio/src/skin_paint.glsl.js`. It was measured on pictures of eight of the faces. How thick hair stands behind it is `growth()`.
+
+Run `python build_hair.py ponytail bun buzz` (combed cuts only), `python build_scan_hair.py <name>`, then `python build_crowd.py`, `python build_people.py` and `python build_book.py`, and add the name to `HAIR` in `build_variety.py`.
+
+**Check it with `python studio/tools/check_hairline.py <name>`**: it dyes the hair green, takes four pictures and says where the hair begins and how much scalp is seen. Write `<name>:side` and `<name>:fringe` for the sisters.
+
+Seen from beyond nine metres, hair is one skin (`hair_hull.py`). `python hair_hull.py` goes over all cuts that are written: it closes small holes and keeps wide faces clear of the head.
+
+## The levels
+
+`build_levels.py` makes them: index lists over the very same points. Limits: `near` 25 000 faces, `medium` 6 000, `far` 1 500.
+
+- `near`: collars, lapels, cuffs and hems, where cloth lies on cloth, keep all their faces.
+- `medium`: points of mouth, eyes and brows stay, or the painted face would look sad. Cloth goes on three faces deep under a collar.
+- From `near` on, skin under cloth is drawn in (`UNDER` and `EDGE` in `compose.py`, the same in `people_composer.gd`), so that coarse cloth never shows it.
+- Fewer hairs are wider ones (`COVER` in `people_hair.gd`).
+
+After any change of a body, a garment, a haircut or a movement run, in this order: `build_variety.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`. The ready `medium.glb` and `far.glb` are imported files: open the project once in the editor, or run Godot with `--headless --import`, before you look.
+
+## Add or change a movement
+
+`build_motion.py` holds a list: for every clip the recording it comes from, its first and last frame and what is done to it. Run it, then `python build_crowd.py`. It writes `library/motion_man.people` and `motion_woman.people`. The 61 names, the skeleton and the length of the walks are the game's: do not change them.
+
+- `rocket.py` reads the full recordings of Microsoft Rocketbox (`read_fbx.py` turns the FBX files into arrays once), `retarget.py` lays any BVH file on the skeleton, `posture.py` takes the lasting stoop out.
+- `touch.py` measures how deep hands, forearms and elbows go into the body, the clothes and each other on dressed people of four sizes, and moves them out. `python touch.py <clip>` prints what is left.
+
+## Add or change acting
+
+A face never acts apart from its body. `build_acting.py` lists two kinds of cuts from the BEAT recordings:
+
+- `WHOLE`: movements taken whole, body, fingers, head, gaze, blinks and face of one actor at the same frames. They go to `<cache>/acted/`, from where `build_motion.py` takes them untouched.
+- `FACES`: faces alone, for the other movements. `WARM`, `JOY` and `TENSE` say which movement gets which; all others are calm.
+
+The face numbers are Apple's blend shape coefficients, 0 to 1, and are laid on as recorded; only what the actor's resting face reads is taken off (`performance.py`). Do not limit, smooth or add to them: that is what made faces look like masks. `library/acting.people` keeps them as a few modes, and how deep the skin folds at each moment.
+
+In the game `PersonView.pose()` plays the acting of the clip by itself. `PersonView.face()` adds the thirteen shapes on top and lets the acting fade while a feeling is asked for.
+
+## Put the studio on a web page
+
+`python studio/tools/build_web.py <folder>` writes a copy that runs from any place that serves files. It holds fewer hairs, so that it stays under 256 MB.
+
+## How hair and clothes move
+
+The page and the game work the same numbers; change both together.
+
+| What | Page | Game |
+| --- | --- | --- |
+| Cloth | `studio/src/drape.js` | `people_drape.gd`, `shaders/people_drape.glsl` |
+| What hair falls on | `studio/src/worn.js` | `people_worn.gd`, `shaders/people_field.glsl` (skin and cloth), `shaders/people_solid.glsl` (head) |
+| Hair | `studio/src/strand.js` | `people_hair_sim.gd`, `shaders/people_hair_sim.glsl` |
+| Tied hair | `studio/src/tie.js` | `people_tie.gd` |
+| Shorter, wider, other sleeves | `studio/src/tailor.js` | `people_tailor.gd` |
+
+- Cloth moves first. Then skin and cloth are drawn into a field of distances round the chest, anew in every frame. Then 640 threads fall on that field and on the head. At last every drawn hair is kept outside of it by itself.
+- A thread keeps its length, bends as a hair of 0.08 mm does (4 GPa: it holds up about five centimetres of itself), rubs with 0.30, and goes with the six threads beside it. Long hair is drawn to no shape made beforehand. Short and firm cuts (`firm` above 0.4) keep their form.
+- `PeopleLibrary.simulate_hair` and `simulate_cloth` turn it off for slow machines.
+- An appearance takes `hair.tie` (`{"high": 0..1, "side": -1..1}`), `hair.cuts` and `hair.grow` (how much of each thread is left, or how much longer it is), and for each garment `long`, `sleeve`, `wide`, `print_colour` and `print_size`.
+
+To check it: `node studio/tools/measure_physics.cjs 0,6 walkN1,run 1.5`. It counts the points of hair and cloth that are inside of skin or cloth, against the real surfaces and not against the simulation's own field. Keep hair under 0.5 % and cloth under 1.5 %.
+
+## Build everything again
+
+Needs Python 3.11 or newer with `numpy scipy opencv-python numba meshoptimizer pillow scikit-image` (and `torch` for the first two steps), and these free sources:
+
+- MPFB (MakeHuman data, CC0): <https://github.com/makehumancommunity/mpfb2>
+- ICT-FaceKit (MIT): <https://github.com/ICT-VGL/ICT-FaceKit>
+- FFHQ-UV (research, non-commercial), with its topology and the networks it names: <https://github.com/csbhr/FFHQ-UV>, into `free/ffhquv`
+- USC-HairSalon (research, non-commercial, not to be passed on), into `free/usc`
+- CT2Hair strands (CC BY-NC 4.0): <https://github.com/facebookresearch/CT2Hair>, into `free/ct2hair/x`
+- Blender hair styles demo (CC BY-SA): <https://download.blender.org/demo/geometry-nodes/hair_nodes-female_hair_styles.blend>, as `free/blendhair/f.blend`
+- Microsoft Rocketbox (MIT), its folder `Assets/Animations`, read into `free/rocket/npz`: <https://github.com/microsoft/Microsoft-Rocketbox>
+- BEAT (research, non-commercial), the takes named in `build_acting.py`, into `free/moves/beat`: <https://huggingface.co/datasets/haiyangliu0/BEAT>
+- Skins of the MakeHuman community (CC0), pack skins02: <https://static.makehumancommunity.org/assets/assetpacks/skins02.html>
+- Scanned cloth (CC0) from <https://polyhaven.com> and Fabric070 from <https://ambientcg.com>, into one folder that `SCANNED_CLOTH` names
+- Free head of 3D Scan Store (personal use only): <https://www.3dscanstore.com/blog/Free-3D-Head-Model>, into `free/scanstore/x`
+
+`studio/generator/paths.py` says where it looks for them; set `PEOPLE_SOURCES`, `PEOPLE_KIT` (the folder with `reference/`) and `PEOPLE_CACHE` for other places.
+
+Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+
+`comb.py` smooths each haircut once and marks its file; it leaves marked files alone. The faces' `_skin.jpg` were touched up after `photo_skin.py`: running it again undoes that.
+
+## Rules to keep
+
+- **Before the game is sold**, replace or license what `people.json` marks NOT FOR SALE: the sixteen faces, the acted faces and the six performances, most haircuts and the face skin's pores. For the experiment the owner allowed anything free for personal use.
+- Every source needs its line in `LICENCES` in `build_book.py`; it ends up in `people.json`.
+- No face of a real, known person.
+- A body is never exported or shown without clothes; `core.always_clothed` keeps those triangles out.

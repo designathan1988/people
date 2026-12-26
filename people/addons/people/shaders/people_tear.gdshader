@@ -1,0 +1,31 @@
+shader_type spatial;
+render_mode blend_premul_alpha, depth_draw_never, specular_schlick_ggx;
+// Two things of the eye's edge in one mesh. Right half of the picture: the soft shade the lids lay on the ball, most of it from the upper one.
+// Left half: the thread of water along the lower lid, which only adds its glance.
+
+varying float water;
+
+void fragment() {
+	float v = 1.0 - UV.y; // from the lower lid to the upper
+	if (UV.x > 0.5) {
+		float x = abs((UV.x - 0.5) * 2.0 - 0.5) * 2.0;
+		ALPHA = clamp(0.80 * pow(smoothstep(0.34, 1.0, v), 1.25) + 0.34 * smoothstep(0.45, 1.0, x) + 0.16 * (1.0 - smoothstep(0.0, 0.22, v)), 0.0, 0.86);
+		EMISSION = vec3(0.10, 0.028, 0.022) * ALPHA * 0.10; // skin glows into its own shade
+		SPECULAR = 0.0;
+		water = 0.0;
+	} else {
+		ALPHA = 0.0;
+		SPECULAR = 0.5;
+		water = 1.0;
+	}
+	ALBEDO = vec3(0.0);
+	ROUGHNESS = 0.18; // a thread: a sharper glance only flickers from point to point
+	PREMUL_ALPHA_FACTOR = 1.0;
+}
+
+void light() {
+	if (water > 0.5 && !LIGHT_IS_AREA) {
+		float h = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (pow(h, 60.0) * 0.10 + 0.023 * smoothstep(0.2, 0.9, h));
+	}
+}

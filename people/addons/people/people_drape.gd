@@ -1,0 +1,371 @@
+@warning_ignore_start("integer_division")
+class_name PeopleDrape
+extends RefCounted
+## One garment with weight on the graphics card: what the composer worked out for it, its buffers, and what changes every frame. The same as studio/src/drape.js.
+
+const SETTLE: int = 45  # runs at once for whoever appears
+const WIDE: int = 128  # corners in a row of the pictures the mesh reads
+const POINT: int = 40  # numbers a point takes
+const LIMBS: PackedInt32Array = [43, 3, 3, 7, 44, 4, 4, 8, 51, 18, 18, 9, 52, 19, 19, 10]
+const OWN: Dictionary[int, int] = {43: 0, 3: 1, 7: 1, 44: 2, 4: 3, 8: 3, 51: 4, 18: 5, 9: 5, 52: 6, 19: 7, 10: 7}
+const PELVIS: int = 27
+
+
+## Worked out once for a shape, on a worker thread.
+class Data:
+	var points: PackedByteArray
+	var which: PackedByteArray
+	var count: int
+	var corners: int
+	var skirt: bool
+	var top: bool
+	var lap: float
+	var fall: Vector4
+
+
+var place: Texture2DRD = Texture2DRD.new()
+var outward: Texture2DRD = Texture2DRD.new()
+
+var _library: PeopleLibrary
+var _data: Data
+var _constants: PackedFloat32Array = PackedFloat32Array()
+var _hip: Transform3D
+var _hip_before: Transform3D
+var _world: Transform3D
+var _world_before: Transform3D
+var _first: bool = true
+var _alive: bool = true
+var _due: bool = false
+# only touched on the render thread
+var _set: RID
+var _person: RID
+var _own: Array[RID] = []
+
+
+## How thick the limbs are at five places along each: two rows of numbers for eight limbs.
+static func girth(store: PeopleStore, p: PackedVector3Array, joints: PackedVector3Array) -> PackedFloat32Array:
+	var out: PackedFloat32Array = PackedFloat32Array()
+	for g: int in 8:
+		var a: Vector3 = joints[LIMBS[g * 2]]
+		var d: Vector3 = joints[LIMBS[g * 2 + 1]] - a
+		var bins: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+		for i: int in store.body_points:
+			var w: int = 0
+			for e: int in range(i * 4, i * 4 + 4):
+				if OWN.get(store.bones[e], -1) == g or store.bones[e] == LIMBS[g * 2]:
+					w += store.shares[e]
+			if w < 32768:
+				continue
+			var q: Vector3 = p[i] - a
+			var t: float = q.dot(d) / d.length_squared()
+			if t >= -0.05 and t <= 1.05:
+				bins[clampi(roundi(t * 4.0), 0, 4)].append(q.distance_to(d * t))
+		var row: PackedFloat32Array = PackedFloat32Array()
+		for i: int in 5:
+			var v: PackedFloat32Array = bins[i]
+			v.sort()
+			var knee: bool = g < 4 and (i < 2 if g % 2 == 1 else i > 2)
+			row.append(v[int((v.size() - 1) * (0.99 if knee else 0.85))] if not v.is_empty() else (row[i - 1] if i > 0 else 0.04))
+		if g < 4 and g % 2 == 0:
+			row[0] = minf(row[0], row[1] * 1.02)
+		out.append_array(row)
+	return out
+
+
+## `use`: which points of the garment the mesh's corners are; `hem`: the lowest place of the top worn over it, or 9.
+static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float) -> Data:
+	var g: PeopleStore.Garment = w["garment"]
+	var bones: PackedInt32Array = w["bones"]
+	var weights: PackedFloat32Array = w["weights"]
+	var o: Data = Data.new()
+	var of_same: Dictionary[int, int] = {}
+	var which: PackedInt32Array = PackedInt32Array()
+	var points: PackedInt32Array = PackedInt32Array()  # the corner that stands for each point
+	for i: int in use.size():
+		var s: int = g.same[use[i]]
+		if not of_same.has(s):
+			of_same[s] = points.size()
+			points.append(i)
+		which.append(of_same[s])
+	var n: int = points.size()
+	o.count = n
+	o.corners = use.size()
+	o.which = which.to_byte_array()
+	o.top = slot == "top"
+	o.skirt = name.begins_with("skirt") or name.begins_with("dress") or name == "coat"
+	o.lap = 0.022 if name == "coat" else 0.012 if o.top else 0.010
+	var up: float = joints[43].y
+	var size: float = up / 0.84
+	o.fall = Vector4(up + 0.015 * size, up - 0.10 * size, joints[PELVIS].z, up)
+	var near: Array[PackedInt32Array] = []
+	var faces: Array[PackedInt32Array] = []
+	near.resize(n)
+	faces.resize(n)
+	for i: int in range(0, index.size(), 3):
+		var t: PackedInt32Array = PackedInt32Array([which[index[i]], which[index[i + 1]], which[index[i + 2]]])
+		if (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]]).dot(out[index[i]]) < 0.0:
+			t = PackedInt32Array([t[0], t[2], t[1]])
+		if t[0] == t[1] or t[1] == t[2] or t[2] == t[0]:
+			continue
+		for e: int in 3:
+			var a: int = t[e]
+			var b: int = t[(e + 1) % 3]
+			var c: int = t[(e + 2) % 3]
+			faces[a].append(b | c << 16)
+			if not near[a].has(b):
+				near[a].append(b)
+			if not near[a].has(c):
+				near[a].append(c)
+	var free: PackedFloat32Array = PackedFloat32Array()
+	var gap: PackedFloat32Array = PackedFloat32Array()
+	var limb: PackedInt32Array = PackedInt32Array()
+	free.resize(n)
+	gap.resize(n)
+	limb.resize(n)
+	for i: int in n:
+		var v: int = use[points[i]]
+		var p: Vector3 = at[points[i]]
+		var s: float = 0.0
+		for k: int in 4:
+			var b: int = g.tie[v * 4 + k]
+			s += g.tie_share[v * 4 + k] * (p - skin_p[b]).dot(skin_n[b])
+		gap[i] = s
+		free[i] = smoothstep(0.006, 0.040, absf(s))
+		var most: int = v * 4
+		for k: int in range(v * 4 + 1, v * 4 + 4):
+			if weights[k] > weights[most]:
+				most = k
+		limb[i] = OWN.get(bones[most], -1)
+	for turn: int in 4:
+		var f: PackedFloat32Array = free.duplicate()
+		for i: int in n:
+			if near[i].is_empty():
+				continue
+			var s: float = 0.0
+			for k: int in near[i]:
+				s += f[k]
+			free[i] = f[i] * 0.5 + s / near[i].size() * 0.5
+	var neck: float = joints[42].y
+	var jacket: bool = name.begins_with("blazer") or name == "coat" or name.begins_with("denim")
+	var tight: bool = name == "leggings" or name == "jeans_slim"
+	var raw: PackedByteArray = PackedByteArray()
+	raw.resize(n * POINT * 4)
+	for i: int in n:
+		var v: int = use[points[i]]
+		var p: Vector3 = at[points[i]]
+		var f: float = free[i]
+		var below: float = 1.0
+		if slot == "bottom":
+			f *= smoothstep(0.0, 0.16, up + 0.02 - p.y) * (1.0 if name.begins_with("skirt") or p.y < up - 0.10 else 0.3)
+			if not name.begins_with("skirt"):  # a hem that rests on a shoe keeps its breaks
+				f *= 0.25 + 0.75 * smoothstep(0.07, 0.23, p.y)
+			if hem < 8.0:
+				f *= smoothstep(0.0, 0.06, hem + 0.01 - p.y)
+				below = smoothstep(0.0, 0.10, hem + 0.02 - p.y)
+		else:
+			f *= smoothstep(0.0, 0.10, neck + 0.01 - p.y)
+		if jacket:
+			f *= 0.4 if limb[i] >= 4 else smoothstep(0.0, 0.14, up + 0.02 - p.y)
+		if tight:
+			f *= 0.3
+		var skin: Vector3 = Vector3.ZERO
+		var way: Vector3 = Vector3.ZERO
+		var of_bone: Dictionary[int, float] = {}
+		for k: int in 4:
+			var b: int = g.tie[v * 4 + k]
+			var share: float = g.tie_share[v * 4 + k]
+			if share <= 0.0:
+				continue
+			skin += skin_p[b] * share
+			way += skin_n[b] * share
+			var from: int = b if b < store.count else store.hair_point[(b - store.count) * 4]
+			for e: int in range(from * 4, from * 4 + 4):
+				if store.shares[e] > 0:
+					of_bone[store.bones[e]] = of_bone.get(store.bones[e], 0.0) + share * store.shares[e] / 65535.0
+		way = way.normalized()
+		var room: float = (p - skin).dot(way)
+		var least: float = -9.0
+		if room > 0.0:
+			least = minf(room, maxf(0.003, room * 0.72) if o.top and p.y < up + 0.16 and limb[i] < 4 else maxf(0.0025, room * 0.28))
+		var a: int = i * POINT * 4
+		for k: int in 12:
+			raw.encode_float(a + k * 4, [p.x, p.y, p.z, f, skin.x, skin.y, skin.z, least, way.x, way.y, way.z, below][k])
+		var kept: Array[int] = of_bone.keys()
+		kept.sort_custom(func(x: int, y: int) -> bool: return of_bone[x] > of_bone[y])
+		var sum: float = 0.0
+		for k: int in mini(4, kept.size()):
+			sum += of_bone[kept[k]]
+		for k: int in 4:
+			raw[a + 48 + k] = bones[v * 4 + k]
+			raw.encode_u16(a + 52 + k * 2, roundi(clampf(weights[v * 4 + k], 0.0, 1.0) * 65535.0))
+			raw[a + 60 + k] = kept[k] if k < kept.size() else 0
+			raw.encode_u16(a + 64 + k * 2, roundi(of_bone[kept[k]] / sum * 65535.0) if k < kept.size() else 0)
+		raw.encode_u32(a + 72, limb[i] + 1)
+		raw.encode_u32(a + 76, mini(8, near[i].size()))
+		for k: int in 8:
+			var from: Vector3 = joints[LIMBS[k * 2]]
+			var d: Vector3 = joints[LIMBS[k * 2 + 1]] - from
+			raw.encode_half(a + 80 + k * 2, (p - from).distance_to(d * clampf((p - from).dot(d) / d.length_squared(), 0.0, 1.0)))
+			if k < near[i].size():
+				raw.encode_u16(a + 96 + k * 4, near[i][k])
+				raw.encode_half(a + 98 + k * 4, p.distance_to(at[points[near[i][k]]]))
+			raw.encode_u32(a + 128 + k * 4, faces[i][k] if k < faces[i].size() else 0xffffffff)
+	o.points = raw
+	return o
+
+
+func _init(library: PeopleLibrary, data: Data, girth_: PackedFloat32Array, leg_radii: PackedFloat32Array) -> void:
+	_library = library
+	_data = data
+	_constants.resize((159 + 16 + 10 + 6 + 3 + 4 + 3) * 4)
+	for i: int in 40:
+		_constants[(159 + 16) * 4 + i] = girth_[i]
+	for i: int in 9:
+		_constants[(159 + 16 + 10 + 6) * 4 + i] = leg_radii[i]
+	_vector(198, Vector3(data.fall.x, data.fall.y, data.fall.z), data.fall.w)
+	RenderingServer.call_on_render_thread(_create)
+	library.drapes.append(self)
+
+
+func _vector(at: int, v: Vector3, w: float) -> void:
+	_constants[at * 4] = v.x
+	_constants[at * 4 + 1] = v.y
+	_constants[at * 4 + 2] = v.z
+	_constants[at * 4 + 3] = w
+
+
+func corners() -> int:
+	return _data.corners
+
+
+func restart() -> void:
+	_first = true
+
+
+## `poses`: every bone's place now; `joints`: where they are on the standing person.
+func follow(poses: Array[Transform3D], joints: PackedVector3Array, world: Transform3D) -> void:
+	for b: int in 53:
+		var t: Transform3D = poses[b].translated_local(-joints[b])
+		var m: Basis = t.basis
+		_vector(b * 3, Vector3(m.x.x, m.y.x, m.z.x), t.origin.x)
+		_vector(b * 3 + 1, Vector3(m.x.y, m.y.y, m.z.y), t.origin.y)
+		_vector(b * 3 + 2, Vector3(m.x.z, m.y.z, m.z.z), t.origin.z)
+	for i: int in 16:
+		_vector(159 + i, poses[LIMBS[i]].origin, 0.0)
+	for i: int in 6:
+		_vector(185 + i, poses[PeopleComposer.LEGS[i]].origin, 0.0)
+	_hip = poses[PELVIS].translated_local(-joints[PELVIS])
+	_world = world
+	_due = true
+
+
+## Main thread, once a frame for those that moved.
+func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
+	if not _due:
+		return {}
+	_due = false
+	if _hip_before.origin.distance_squared_to(_hip.origin) > 0.0225 or _hip_before.basis.y.dot(_hip.basis.y) < 0.8 or _world_before.origin.distance_squared_to(_world.origin) > 1.0:
+		_first = true
+	if _first:
+		_hip_before = _hip
+		_world_before = _world
+	var before: Transform3D = _hip_before.interpolate_with(_hip, 1.0 - 1.0 / steps)
+	# a quarter of the person's own way through the world is left for the cloth to feel
+	var way: Vector3 = _world.basis.inverse() * (_world_before.origin - _world.origin) * (0.25 / steps)
+	var hop: Transform3D = Transform3D(Basis.IDENTITY, way.limit_length(0.02)) * _hip * before.affine_inverse()
+	for i: int in 4:
+		_vector(194 + i, hop.basis[i] if i < 3 else hop.origin, 0.0 if i < 3 else 1.0)
+	var local: Vector3 = _world.basis.inverse() * wind
+	_vector(199, Vector3(1.0 if _data.skirt else 0.0, 1.0 if _data.top else 0.0, _data.lap), local.length())
+	_vector(200, local.normalized(), seconds)
+	_hip_before = _hip
+	_world_before = _world
+	var o: Dictionary = {"drape": self, "constants": _constants.to_byte_array(), "first": _first, "steps": steps + (SETTLE if _first else 0)}
+	_first = false
+	return o
+
+
+func _create() -> void:
+	var rd: RenderingDevice = RenderingServer.get_rendering_device()
+	var state: PackedByteArray = PackedByteArray()
+	state.resize(_data.count * 16 * 5)
+	_own = [rd.storage_buffer_create(_data.points.size(), _data.points), rd.storage_buffer_create(state.size(), state), rd.storage_buffer_create(_data.which.size(), _data.which)]
+	_person = rd.uniform_buffer_create(_constants.size() * 4)
+	var uniforms: Array[RDUniform] = []
+	for i: int in 3:
+		uniforms.append(PeopleHairSim._uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, i, _own[i]))
+	uniforms.append(PeopleHairSim._uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 3, _person))
+	for k: int in 2:
+		var format: RDTextureFormat = RDTextureFormat.new()
+		format.width = WIDE
+		format.height = (_data.corners + WIDE - 1) / WIDE
+		format.format = RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT if k == 0 else RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+		format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+		var picture: RID = rd.texture_create(format, RDTextureView.new())
+		_own.append(picture)
+		uniforms.append(PeopleHairSim._uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 4 + k, picture))
+		(place if k == 0 else outward).texture_rd_rid = picture
+	_set = rd.uniform_set_create(uniforms, _library.drape_shader(rd), 0)
+
+
+## Render thread: all garments in one list.
+static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
+	var rd: RenderingDevice = RenderingServer.get_rendering_device()
+	var some: Array[Dictionary] = []
+	var most: int = 0
+	for o: Dictionary in orders:
+		var d: PeopleDrape = o["drape"]
+		if not d._alive or not d._set.is_valid():
+			continue
+		var constants: PackedByteArray = o["constants"]
+		rd.buffer_update(d._person, 0, constants.size(), constants)
+		some.append(o)
+		most = maxi(most, PeoplePack.count_of(o["steps"]))
+	if some.is_empty():
+		return
+	rd.capture_timestamp("PeopleDrape")
+	var list: int = rd.compute_list_begin()
+	rd.compute_list_bind_compute_pipeline(list, shared[0])
+	# what is done in a step: how, from which stretch, to which
+	var work: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(2, 2, 3), Vector3i(2, 3, 2), Vector3i(2, 2, 3), Vector3i(3, 3, 0)]
+	for step: int in most:
+		for q: Vector3i in work:
+			for o: Dictionary in some:
+				if step < PeoplePack.count_of(o["steps"]):
+					var d: PeopleDrape = o["drape"]
+					d._dispatch(rd, list, q, step == 0 and o["first"], d._data.count)
+			rd.compute_list_add_barrier(list)
+	for o: Dictionary in some:
+		var d: PeopleDrape = o["drape"]
+		d._dispatch(rd, list, Vector3i(4, 0, 0), false, d._data.corners)
+	rd.compute_list_end()
+	rd.capture_timestamp("PeopleDrapeEnd")
+
+
+func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: bool, size: int) -> void:
+	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners, 0, 0]).to_byte_array()
+	rd.compute_list_bind_uniform_set(list, _set, 0)
+	rd.compute_list_set_push_constant(list, push, push.size())
+	rd.compute_list_dispatch(list, (size + 63) / 64, 1, 1)
+
+
+func release() -> void:
+	if not _library.drapes.has(self):
+		return
+	_library.drapes.erase(self)
+	place.texture_rd_rid = RID()
+	outward.texture_rd_rid = RID()
+	RenderingServer.call_on_render_thread(_free.bind(self))
+
+
+# Bound to itself, so it lives until the render thread has been here.
+static func _free(d: PeopleDrape) -> void:
+	var rd: RenderingDevice = RenderingServer.get_rendering_device()
+	d._alive = false
+	if d._set.is_valid() and rd.uniform_set_is_valid(d._set):
+		rd.free_rid(d._set)
+	d._set = RID()
+	for r: RID in d._own + [d._person]:
+		if r.is_valid():
+			rd.free_rid(r)
+	d._own.clear()

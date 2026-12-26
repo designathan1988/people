@@ -1,0 +1,13 @@
+// Hair tied back: every lock long enough runs over the head to the knot and falls from there; what is too short to reach it stays loose. The same is in people_tie.gd.
+// tie: { high: 0 at the nape to 1 on the crown, side: -1 to 1 }
+export function tied(h, tie, K) {
+  const R = h.rest, G = R.length / 3 / K, cm = h.cm, [H] = h.fits, at = v => v.map((x, e) => x * H[e][0] + H[e][1]), a = (-.75 + 1.75 * (tie.high ?? .55)), s = (tie.side ?? 0) * 1.1, c = at([0, 4, -1]), out = [Math.sin(s) * Math.cos(a), Math.sin(a), -Math.cos(s) * Math.cos(a)]; let r = .06; for (let n = 0; n < 60 && h.near(c[0] + out[0] * r, c[1] + out[1] * r, c[2] + out[2] * r, 0) < .012; n++) r += .004; const knot = c.map((x, e) => x + out[e] * r), M = 24, path = new Float32Array((M + 1 + 40) * 3);
+  for (let g = 0; g < G; g++) {
+    const o = g * K * 3; let len = 0; for (let k = 1; k < K; k++) len += h.seg[g * K + k]; const len_ = len * h.cut[g], turn = g * 2.39996, wide = .013 * Math.sqrt(((g * 7) % G) / G), q = [knot[0] + Math.cos(turn) * wide, knot[1] + Math.sin(turn) * wide, knot[2]]; let way = 0;
+    for (let m = 0; m <= M; m++) { const t = m / M, p = [0, 1, 2].map(e => R[o + e] + (q[e] - R[o + e]) * t); for (let n = 0; n < 4; n++) { const e = .0035 + .0035 * t - h.near(p[0], p[1], p[2], 0); if (e > 0) for (let i = 0; i < 3; i++) p[i] += h.dir[i] * e; } for (let e = 0; e < 3; e++) path[m * 3 + e] = p[e]; if (m) way += Math.hypot(p[0] - path[m * 3 - 3], p[1] - path[m * 3 - 2], p[2] - path[m * 3 - 1]); }
+    if (len_ < way * .55) continue; // too short to be caught: it stays loose
+    let count = M + 1; const rest = Math.max(.002, len - way), step = rest / 40, d = [...out]; let x = [...q]; for (let m = 1; m <= 40; m++) { const k = 1 - Math.exp(-m * step / .045), v = [out[0] * (1 - k) + Math.cos(turn) * wide * 3 * k, out[1] * (1 - k) - k, out[2] * (1 - k) + Math.sin(turn) * wide * 3 * k], l = step / Math.hypot(...v); x = x.map((y, e) => y + v[e] * l); for (let e = 0; e < 3; e++) path[count * 3 + e] = x[e]; count++; } void d;
+    let i = 0, done = 0; for (let k = 1, want = 0; k < K; k++) { want += h.seg[g * K + k]; while (i < count - 2) { const l = Math.hypot(path[i * 3 + 3] - path[i * 3], path[i * 3 + 4] - path[i * 3 + 1], path[i * 3 + 5] - path[i * 3 + 2]); if (done + l >= want) break; done += l; i++; } const l = Math.hypot(path[i * 3 + 3] - path[i * 3], path[i * 3 + 4] - path[i * 3 + 1], path[i * 3 + 5] - path[i * 3 + 2]) || 1, f = Math.min(1, (want - done) / l); for (let e = 0; e < 3; e++) R[o + k * 3 + e] = path[i * 3 + e] + (path[i * 3 + 3 + e] - path[i * 3 + e]) * f; }
+    h.knot[g] = Math.min(1, way / len);
+  }
+}

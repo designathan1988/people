@@ -1,0 +1,75 @@
+fb93868  2026-12-25 18:07  Ready people and levels with the last necklines
+67c1598  2026-12-25 08:03  Necklines end on skin; sleeveless dresses cut like real ones
+920df07  2026-12-25 07:44  Album of the sixteen on the final version
+73f464b  2026-12-25 07:44  Full rebuild with the finished cuffs and hems
+3084029  2026-12-25 07:39  Cuffs end at the wrist, hems stay folded
+96a9de6  2026-12-25 07:28  The game no longer stands still when people are first seen without a shader cache
+5234f4b  2026-12-25 07:26  Full rebuild with the last masks of tops, trousers and shorts
+613f3a2  2026-12-25 07:22  Skin deep inside trousers and shorts never comes through
+d0e752c  2026-12-25 07:17  Skin deep inside a sleeve never comes through; the tank's armhole as high as a real one
+0e6c199  2026-12-25 07:08  Full rebuild: all levels, the crowd and the sixteen ready people from the final bodies, clothes, hair and movements
+476a923  2026-12-25 07:07  Dressing one person no longer changes the garment for the next
+c980b85  2026-12-25 07:05  Shirts, polo and jackets with the finished collars
+2d452e8  2026-12-25 07:01  Levels of the mended tank and long dress, and the person who wears the tank
+a54f36e  2026-12-25 07:00  Fourteen of the sixteen ready people, all levels, the crowd's movements and 36 garments built from the real measures
+cd5991a  2026-12-25 07:00  Jacket collars lie 3 mm on the shirt's collar with an even edge; the shirt ends at the shoulder line; cloth without sleeves does not follow the arm
+c2fda6c  2026-12-25 06:45  A long coat stays outside of the trousers beneath it, near and far
+c2c9d40  2026-12-25 06:34  How garments are cut and how bodies are checked against real people
+70702e8  2026-12-25 06:34  No torn or dark places where cloth folds over itself; points that follow the wrong bone learn from their neighbours
+f048dd2  2026-12-25 06:22  Picture of the sixteen on real measures
+6606b12  2026-12-25 06:21  Bodies on real measures (ANSUR II, Snyder), tops cut to the finished measures of real garments, arms that hang beside the body
+73828d4  2026-12-25 06:21  Jackets with cut and pressed lapels, a separate collar and a notch; coat, skirts and dresses cut to real finished measures
+914c8ba  2026-12-25 06:07  In the game too legs stay inside skirts, near and far; lashes and cloth take the light as on the page; warmer brows; no standstill when many are dressed at once
+827fbbd  2026-12-25 05:51  All trousers and shorts cut to real finished measures, with their sources
+013a02f  2026-12-25 05:47  Trousers drawn to the finished measures of real pairs: rises, hip, thigh, knee, opening; jeans and slim jeans rebuilt
+b326b1e  2026-12-25 05:37  Trouser hems hang over shoes, leggings go into boots: what lies beneath is drawn in and moves with the shin
+2404dfc  2026-12-25 05:35  Hairlines with irregular roots and fine hairs, ends that thin out, soft fringes, brows with a dark core; hair that keeps to this person's own neck
+9169d35  2026-12-25 05:33  Clothes cut from flat patterns, sewn and hung by a simulation: all 32 garments in every size
+27ba876  2026-12-25 05:28  Shoulders at the level of a person at rest; sitting down and getting up with free hands
+4d42d4b  2026-12-25 05:15  Legs stay inside skirts and dresses in every pose
+09ae5e8  2026-12-25 04:57  The game's eyes live too: shade of the lids, a crisp catchlight, wet edges, uneven faces; far people have resting hands and readable eyes
+f5ca09c  2026-12-25 04:42  One file a garment on the web page
+fc47a84  2026-12-25 04:38  Eyes with the shade of the upper lid, a wet edge and a live catchlight; blood under fair skin; nobody is symmetric
+4800f87  2026-12-25 04:25  Skin shines as sharply in the game as on the page
+b369c59  2026-12-25 04:08  Less video memory: a third of the strands for who is not close, pictures no larger than they are seen
+5c49701  2026-12-25 04:06  Thin beard hairs in the game too
+6ad924f  2026-12-25 04:03  The performances without leaps
+a5ed222  2026-12-25 04:01  Movements: hands folded in the lap, a friendly wave, rings without a jolt, legs that pass each other; the crowd reads the new ones
+60384ab  2026-12-25 04:00  Hair: gelled hair lies flat, combed-back hair goes behind the ear, no strand over an eye, tidy napes; beard pictures for the game
+dc1baec  2026-12-25 03:54  The page test knows the acting buttons
+239ab51  2026-12-25 03:40  Silent people keep their lips together
+ead24d6  2026-12-25 03:37  Licences and guide: performances, full recordings, the web page
+9d1d00b  2026-12-25 03:37  Godot plays the actors' faces: modes as blend shapes, folds of the skin, eyes and light as on the page; a measurement that ends without a graphics card
+d5288d4  2026-12-25 03:35  The studio as a page that lives anywhere; gaze straight ahead; the floor is drawn again; saving and pasting without the browser's own boxes
+9f1b0f8  2026-12-25 03:34  Movements from full recordings: arms hang at the body, feet under the hips, hands on thighs and wheels, limbs keep out of clothes and of each other
+46723ce  2026-12-25 03:22  Hair: smooth strands without stray wires, real box braids, finer beards, softer brows, light in the shade; a quarter of the triangles
+a64ae0b  2026-12-25 03:12  Whole performances: face, gaze, blinks, head, hands and body of one actor at the same moments (BEAT), laid on as recorded
+5b97416  2026-12-25 02:47  Faces act: thirteen tracks of real actors' faces, read after FACS, with blinks and skin folds
+fb80f81  2026-12-25 02:38  Faces upright and as open-eyed as their pictures, feelings after FACS, portrait lens; sleeves hang as arms do; full Rocketbox recordings readable
+7005b9b  2026-12-25 02:09  Living faces: true resting face, lids that never shut by themselves, skin folds that follow the expression; tools to carry real acting over
+ca25bf6  2026-12-25 01:39  Medium level: one skin of hair, hands with fingers, softer faces; clothes even on the trunk
+a4df1d3  2026-12-25 00:28  Partings and fringes without scalp, cloth that hangs evenly, mended movements, fewer strands from afar
+8db15cc  2026-12-24 23:11  Upright people: posture of all movements, heads above the shoulders; hairline measured on pictures; denser beards; smooth cloth
+560d12c  2026-12-24 22:13  One rounded hairline from forehead to sideburn, soft at its edge; the game reads each person's own skin and brows
+ed76a57  2026-12-24 22:02  Hairlines where they belong
+5c962d1  2026-12-24 21:50  Haircuts drawn after 343 real ones: true partings, fringes, soft hairlines; softer studio light
+99e2633  2026-12-24 21:32  Faces of sixteen made-up people: measured shape, their own skin and brows
+368cd5a  2026-12-24 20:52  Sixteen faces of their own, children with children's faces, photographed iris, livelier fair skin
+502637f  2026-12-24 20:15  True fades, fuller short hair, calmer loose hair, clean fringes; licences, guide and album renewed
+13e8e0b  2026-12-24 19:13  Real scanned hair, photographed skin and a new beard, on the page and in the game
+dbb1412  2026-12-24 13:43  Shorts cut as shorts, calmer glance on back-lit hair, script ids, album of the sixteen people
+7698f65  2026-12-24 12:55  Cleaner people from afar: seams stay on their own cloth, painted beards, closed necks; collars and tie
+bf85ad3  2026-12-24 12:20  Full beards from sideburn to chin, clean colour edges on cloth
+553a2fa  2026-12-24 12:04  Cloth that no longer folds over itself, a closed hood, softer shadows on cloth in the studio
+7485ab1  2026-12-24 11:40  Lips that close at rest, a softer hairline, calmer eyes; body and clothes change together in the studio
+495b758  2026-12-24 11:05  Skirts that fall over the knees, clean hems, light models for people far off
+f6bcd08  2026-12-24 10:25  All sixteen bodies
+1b67f87  2026-12-24 10:21  Coarse cloth without holes, tucked trousers far off, lashes that face the camera, guide for adding things
+ec9122b  2026-12-24 09:54  Cloth that walks together, tailored collars, women's own clip lengths, demo and measurement
+6fa628d  2026-12-24 09:17  Soften the hairline, keep strands over the skin, add the game engine addon
+ea58f3a  2026-12-24 08:48  Export the four levels, the crowd picture and people.json
+dd3e5b0  2026-12-24 08:35  Refit every garment, add beards, the studio page, the cast and seeded people
+82f862c  2026-12-24 08:16  Add the tailor, the wardrobe, shoes and the outfit loader
+8232a31  2026-12-24 07:37  Add hair: 14 cuts, guides with physics, strands on the graphics card
+961d77b  2026-12-24 07:25  Add skin, eyes, faces, motions and the browser renderer
+6c7d7a8  2026-12-24 07:09  Seat the scanned face on the parametric body with one continuous neck

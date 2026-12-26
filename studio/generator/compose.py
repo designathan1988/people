@@ -1,0 +1,255 @@
+"""One person's meshes from the library, worked out exactly as studio/src/person.js and outfit.js do and as the game's people_composer.gd does."""
+import copy
+import functools
+import json
+import os
+
+import numpy as np
+
+import pack
+import paths
+
+LIB = os.path.join(paths.PEOPLE, "library")
+SLOTS = ["bottom", "top", "full", "shoes", "accessory"]
+read = functools.lru_cache(None)(lambda name: pack.read(os.path.join(paths.PEOPLE, name + ".people")))
+variety = functools.lru_cache(None)(lambda: json.load(open(os.path.join(LIB, "variety.json"))))
+cast = functools.lru_cache(None)(lambda: json.load(open(os.path.join(LIB, "cast.json")))["cast"])
+BLANK = dict(id="person", seed=1, body=0, stature=1, shape=dict(weight=0, muscle=0, age=0, origin=dict(african=0, asian=0, caucasian=0)), face=dict(base="face_00", traits={}),
+             skin=dict(melanin=.55, blood=.85, freckles=0, age=.1, pores=.8, oil=.35), makeup=dict(lips=0, lip_color="#8a2f35", gloss=0, blush=0, eyes=0, eye_color="#4a332c", mascara=0),
+             eyes=dict(dark="#1c0e07", light="#5a3a22", pupil=.36, veins=.5), brows=dict(density=.8), beard=dict(style="none", length=1, shadow=0),
+             hair=dict(style="none", color="#1a110c", tip_color="", grey=0, length=1, volume=1, wave=0, curl=0, fringe=0, part="", shine=1, streaks=0, streak_color="#a5763f"),
+             outfit=dict(top=None, bottom=None, full=None, shoes=None, accessory=None))
+
+
+def merged(a, b):
+    a = copy.deepcopy(a)
+    for k, v in b.items():
+        a[k] = merged(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else copy.deepcopy(v)
+    return a
+
+
+def linear(h):
+    v = np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+    return np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
+def gather(p, t, n, same=None):
+    """Smooth normals; `same` sends a point to the one whose place it shares."""
+    q = p[t]; f = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); i = (same[t] if same is not None else t).reshape(-1)
+    out = np.stack([np.bincount(i, np.repeat(f[:, e], 3), n) for e in range(3)], 1)
+    return unit(out[same] if same is not None else out)
+
+
+class Body:
+    def __init__(self, a):
+        self.a = a = merged(BLANK, a)
+        self.ch, self.c = read("library/core"); self.sh, s = read("library/shapes/shape_%02d" % a["body"]); fh, F = read("faces/faces")
+        c = self.c; self.count = len(c["bones"]); self.b = b = self.ch["body_points"]; self.joints = s["joints"].astype(float)
+        w = {}; two = lambda v, lo, hi: w.update({lo: -v} if v < 0 else {hi: v} if v > 0 else {})
+        two(a["shape"]["weight"], "thin", "heavy"); two(a["shape"]["muscle"], "soft", "strong"); two(a["shape"]["age"], "younger", "older")
+        o = a["shape"]["origin"]; total = max(1, sum(o.values())); w.update({k: v / total for k, v in o.items()})
+        p = s["points"].astype(float).copy()
+        for k, v in w.items():
+            if v:
+                p += s["moves"][self.sh["move_names"].index(k)] * (v * self.sh["moves_step"])
+        self.scale = k = self.ch["scan_scale"] * self.sh["head_scale"]; give = 1 - c["give"][b:, None]
+        p[b:] += F["faces"][fh["face_names"].index(a["face"]["base"])] * (fh["face_step"] * k) * give
+        for n, v in a["face"]["traits"].items():
+            if v:
+                p[b:] += F["traits"][fh["trait_names"].index(n)] * (fh["trait_step"] * k * v) * give
+        self.p = self.uneven(p, a["seed"]); f = np.sin(a["seed"] * 12.9898 + np.arange(8) * 78.233) * 43758.5453; self.habit = (f - np.floor(f)) * 2 - 1
+        self.base = self.p; self.p = self.express({}); self.n = self.normals(self.p)
+
+    def uneven(self, p, seed):
+        o = self.c["own"][self.b:].astype(float); x, y = o[:, 0], o[:, 1]; k = (1 - self.c["give"][self.b:]) * .0013 * np.minimum(1, np.abs(x) / 3)
+        s = np.sin(y * .31 + seed * 1.7) * np.sign(x) * k; e = np.exp(-(((np.abs(x) - 3.1) / 2.6) ** 2 + ((y - 3.6) / 2.4) ** 2))
+        p[self.b:, 1] += s * (1 - e); p[self.b:, 0] += np.cos(y * .27 + seed * 2.3) * k * .8 * (1 - e)
+        return p
+
+    def express(self, w):
+        """The points with an expression; the upper lids rest a little closed and a blink closes what is left (Person.relaxed in person.js)."""
+        c = self.c; wide = max([w.get(k, 0) for k in ("surprise", "eyeWideLeft", "eyeWideRight")] + [0]); r = .06 * (1 - min(1, wide)); w = dict(w); blink = w.pop("blink", 0)
+        for s in ("Left", "Right"):
+            q = min(1, blink + w.get("eyeBlink" + s, 0)); w["eyeBlink" + s] = r + (1 - r) * q
+            w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .15 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
+        # nobody is even: lids, brows and mouth differ from one side to the other, always the same for the same person
+        h = self.habit; up = lambda x: max(0.0, float(x)); own = {"eyeBlinkLeft": up(h[0]) * .10, "eyeBlinkRight": up(-h[0]) * .10, "eyeSquintLeft": .05 + h[1] * .05, "eyeSquintRight": .05 - h[1] * .05, "browOuterUpLeft": up(h[2]) * .22, "browOuterUpRight": up(-h[2]) * .22, "browDownLeft": up(-h[2]) * .10, "browDownRight": up(h[2]) * .10,
+            "mouthSmileLeft": .03 + up(h[3]) * .09, "mouthSmileRight": .03 + up(-h[3]) * .09, "mouthPressLeft": up(h[4]) * .12, "mouthPressRight": up(-h[4]) * .12, "mouthLeft" if h[5] > 0 else "mouthRight": abs(h[5]) * .06}
+        for k, v in own.items():
+            w[k] = w.get(k, 0) + v
+        p = self.base.copy(); step = self.ch["expression_step"] * self.sh["head_scale"]
+        for n, v in w.items():
+            i = self.ch["expressions"].index(n); f, t = c["expression_at"][i], c["expression_at"][i + 1]
+            p[c["expression_point"][f:t] + self.b] += c["expression_move"][f:t] * (v * step)
+        return np.concatenate([p, self.hairs(p)])
+
+    def hairs(self, p):
+        c = self.c
+        return (p[c["hair_point"]] * c["hair_share"][..., None]).sum(1) + c["hair_offset"] * self.scale
+
+    def normals(self, p):
+        c = self.c; n = gather(p, c["skin_triangles"].astype(int), len(p)); point = c["point"].astype(int); index = c["index"].reshape(-1)
+        t = np.concatenate([point[index[q["start"]:q["start"] + q["count"]]] for q in self.ch["pieces"] if q["name"] not in ("skin_face", "skin_body", "brow", "lash")]).reshape(-1, 3)
+        inner = np.unique(t); inner = inner[(inner < self.b) | (c["scan_skin"][np.clip(inner - self.b, 0, None)] == 0)]
+        n[inner] = gather(p, t, len(p))[inner]; n[self.count:] = n[c["hair_point"][:, 0]]
+        return n
+
+
+def garment_points(d, h, fit, p):
+    F = d.get("fit_" + fit); F = d["fit_" + {"g": "f", "b": "m", "f": "m", "m": "f"}[fit]] if F is None else F
+    return F * h["step"] + (p[d["tie"]] * (d["tie_share"] / 65535)[..., None]).sum(1)
+
+
+def twins(d, fit_any):
+    _, i, r = np.unique(np.concatenate([fit_any, d["tie"][:, :1].astype(int)], 1), axis=0, return_index=True, return_inverse=True)
+    return i[r.reshape(-1)]
+
+
+def drum(P, joints, tri):
+    """The top as a drum round the hips, measured along the edges of its faces too (see outfit.js)."""
+    e = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1), axis=0); P = np.concatenate([P] + [P[e[:, 0]] + (P[e[:, 1]] - P[e[:, 0]]) * t for t in (.25, .5, .75)])
+    H, A = 48, 96; y0, y1 = joints[27, 1] - .75, joints[27, 1] + .16; x0, z0 = joints[27, 0], joints[27, 2] + .01
+    d = P[:, [0, 2]] - [x0, z0]; r = np.linalg.norm(d, axis=1); ok = (P[:, 1] <= y1) & (P[:, 1] >= y0) & (r <= .45)
+    a = np.floor((np.arctan2(d[ok, 0], d[ok, 1]) / np.pi + 1) * A / 2).astype(int) % A; y = P[ok, 1]; h = np.minimum(H - 1, np.floor((y - y0) / (y1 - y0) * H).astype(int))
+    R = np.full((H, A), 9.0); np.minimum.at(R, (h, a), r[ok]); R[R > 1] = 0; hem = np.full(A, 9.0)
+    for k in range(-3, 4):  # wider than the gaps between the points of a hem
+        np.minimum.at(hem, (a + k) % A, y)
+    for _ in range(40):
+        Q = R.copy(); has = Q > 0; up = lambda m, s: np.pad(m, ((1, 1), (0, 0)))[1 + s:1 + s + H]
+        s = up(Q, -1) + up(Q, 1) + np.roll(Q, -1, 1) + np.roll(Q, 1, 1); k = up(has * 1, -1) + up(has * 1, 1) + np.roll(has, -1, 1) * 1 + np.roll(has, 1, 1) * 1
+        m = ~has & (k > 0); R[m] = s[m] / k[m]
+        if not (~has & (k == 0)).any():
+            break
+    return R, hem, H, A, y0, y1, x0, z0
+
+
+def beneath(P, c, room):
+    """Pushes a bottom under the top that covers it; returns the points and which of them nobody can see."""
+    R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz)
+    f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); low = hem[a] * (1 - k) + hem[b] * k
+    gone = y > low + .035; way = .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
+    h = np.clip((np.maximum(y, low) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
+    m = (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - room
+    on = (e > 0) & (y <= y1) & (r > m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1)
+    P[:, 0] = x0 + dx * q; P[:, 2] = z0 + dz * q
+    return P, gone, low
+
+
+def tucked(P, c, low):
+    """For the coarse levels: what lies under the hem is folded down to it, well inside, so big flat faces cannot cut through the top."""
+    R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz); f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; k = f - np.floor(f)
+    h = np.clip((low - y0) / (y1 - y0) * H, 0, H - 1).astype(int); m = R[h, a] * (1 - k) + R[h, (a + 1) % A] * k - .030; e = np.clip((P[:, 1] - low + .05) / .05, 0, 1); q = np.where(r > m, 1 + (m / np.maximum(r, 1e-9) - 1) * e, 1)
+    P[:, 0] = x0 + dx * q; P[:, 2] = z0 + dz * q; P[:, 1] = np.minimum(P[:, 1], low + .04); return P
+
+
+def step(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def with_hem(P, low, bones, shares, joints):
+    """Under a hem trousers go with both thighs exactly as the top does (sewing.hips), so a rising leg cannot push through; below it they are their own again."""
+    y0, S = joints[43, 1], joints[43, 1] / .84; k = step(low - .13, low - .02, P[:, 1]) * step(y0 + .075 * S, y0 - .060 * S, P[:, 1]); s = step(-.135 * S, .135 * S, P[:, 0]); n = np.arange(len(P)); W = np.zeros((len(P), 53))
+    for e in range(4):
+        W[n, bones[:, e]] += shares[:, e] * (1 - k)
+    keep = (.42 + .38 * step(joints[43, 2] + .035 * S, joints[43, 2] - .045 * S, P[:, 2])) * step(y0 - .19 * S, y0 - .13 * S, low); W[:, 27] += k * keep; k = k * (1 - keep)
+    W[:, 43] += k * s; W[:, 44] += k * (1 - s); b = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, b, 1); w /= w.sum(1, keepdims=True); b[w == 0] = 0
+    return b.astype("u1"), w
+
+
+def cuffs(out, joints):
+    """Where trousers and shoes meet: a wide hem hangs over the shaft, a tight one goes into it (see outfit.js)."""
+    find = lambda slot: next((g for g in out if g["slot"] == slot), None); shoe, leg = find("shoes"), find("bottom")
+    if shoe is None or leg is None:
+        return
+    H, A = 24, 48
+    for knee, foot, sign in ((3, 7, 1), (4, 8, -1)):
+        F, K = joints[foot], joints[knee]; y0, y1 = F[1] - .07, F[1] + .22; axis = lambda y, e: F[e] + (K[e] - F[e]) * np.maximum(0, (y - F[1]) / (K[1] - F[1]))
+        def polar(q):
+            dx, dz = q[:, 0] - axis(q[:, 1], 0), q[:, 2] - axis(q[:, 1], 2); return np.hypot(dx, dz), (np.arctan2(dx, dz) / np.pi + 1) * A / 2
+        def lines(g):
+            P, t = g["P"], g["levels"][0]; a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]]); m = P[a, 0] * sign > 0; a, b = a[m], b[m]; q = np.concatenate([P[a] + (P[b] - P[a]) * k for k in (0, .25, .5, .75)]); q = q[(q[:, 1] >= y0) & (q[:, 1] <= y1)]; r, f = polar(q)
+            return q[:, 1], r, np.floor(f).astype(int) % A, np.minimum(H - 1, np.floor((q[:, 1] - y0) / (y1 - y0) * H).astype(int))
+        near = np.full((H, A), 9.0); far = np.zeros((H, A)); inner = np.full((H, A), 9.0); hem = np.full(A, 9.0); top = np.full(A, -9.0); y, r, a, h = lines(leg); ok = r <= .2; y, r, a, h = y[ok], r[ok], a[ok], h[ok]; np.minimum.at(near, (h, a), r)
+        for k in range(-2, 3):
+            np.minimum.at(hem, (a + k) % A, y)
+        low = y < hem[a] + .03
+        if low.any() and r[low].mean() > .079 * joints[27][1]:
+            continue  # so wide a hem falls free round the shoe, which stays in sight
+        y, r, a, h = lines(shoe); np.maximum.at(far, (h, a), r); np.minimum.at(inner, (h, a), r)
+        for k in range(-1, 2):
+            np.maximum.at(top, (a + k) % A, y)
+        wide = []
+        for a in np.flatnonzero((hem < 8) & (top > hem + .004)):
+            h = min(H - 1, int((min(y1, hem[a] + .008) - y0) / (y1 - y0) * H))
+            if near[h, a] < 8 and far[h, a] > 0:
+                wide.append(near[h, a] - far[h, a])
+        if not wide:
+            continue
+        over = sorted(wide)[len(wide) // 2] > -.004; R = near if over else inner; R[R > 8] = 0
+        for _ in range(24):
+            Q = R.copy(); has = Q > 0; up = lambda m, d: np.pad(m, ((1, 1), (0, 0)))[1 + d:1 + d + H]; u = up(Q, -1) + up(Q, 1) + np.roll(Q, -1, 1) + np.roll(Q, 1, 1); k = up(has * 1, -1) + up(has * 1, 1) + np.roll(has, -1, 1) * 1 + np.roll(has, 1, 1) * 1; m = ~has & (k > 0); R[m] = u[m] / k[m]
+            if not (~has & (k == 0)).any():
+                break
+        g = shoe if over else leg; old = g["P"]; P = g["P"] = old.copy(); line = hem if over else top; r, f = polar(P); f = f - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); y = P[:, 1].copy()
+        ok = (P[:, 0] * sign > 0) & (y <= y1 + .02) & (y >= y0) & (np.abs(line[a]) < 8) & (np.abs(line[b]) < 8); l = line[a] * (1 - k) + line[b] * k; deep = np.where(ok, y - l if over else l - y, -1); gone = deep > .022; e = step(-.012, .001, deep)
+        h = np.clip(((np.maximum(y, l + .004) if over else np.minimum(y, l - .004)) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
+        m = np.maximum(.012, (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - (.005 if over else .002)); q = np.where((e > 0) & (r > m), 1 + (m / np.maximum(r, 1e-9) - 1) * e, 1)
+        for c in (0, 2):
+            x = axis(y, c); P[:, c] = x + (P[:, c] - x) * q
+        if over:
+            n = np.arange(len(P)); W = np.zeros((len(P), 53)); W[:, knee] = e
+            for c in range(4):
+                W[n, g["bones"][:, c]] += g["shares"][:, c] * (1 - e)
+            b = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, b, 1); w /= w.sum(1, keepdims=True); b[w == 0] = 0; g["bones"], g["shares"] = b.astype("u1"), w
+        g["far"] = g["far"] + P - old; g["levels"] = [t[~gone[t].all(1)] for t in g["levels"]]; g["N"] = gather(P, g["index"], len(P), g["same"])
+
+
+def outfit(body):
+    """The garments worn: points, normals, faces for each level, and the body faces they hide."""
+    fit = variety()["bodies"][body.a["body"]]["fit"]; hidden = np.zeros(20000, bool); out, cover = [], None
+    for slot in reversed(SLOTS):
+        g = body.a["outfit"].get(slot)
+        if not g:
+            continue
+        h, d = read("outfits/" + g["name"]); P = garment_points(d, h, fit, body.p); gone = np.zeros(len(P), bool); far = None
+        if slot == "top":
+            cover = drum(P, body.joints, d["index"].astype(int).reshape(-1, 3))
+        bones, shares = d["bones"], d["shares"] / 255
+        if slot == "bottom" and cover is not None:
+            P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low)  # the fronts of a coat go with their own leg, as trousers do
+        any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit)
+        n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
+        levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]
+        out.append(dict(slot=slot, name=g["name"], g=g, look=h["look"], metres=h["metres"], P=P, far=P if far is None else far, N=n, uv=d["uv"] / 65535, bones=bones, shares=shares, same=same, index=d["index"].astype(int), levels=[t[~gone[t].all(1)] for t in levels]))
+    cuffs(out, body.joints); return out, hidden
+
+
+UNDER = (0, .022, .036, .042)  # how far skin under cloth is drawn in at each level
+EDGE = .4  # the share of it where the bare skin begins, still well under the cloth
+
+
+def shown_body(hidden, tri, level):
+    """The body's faces that no cloth hides. Coarse faces go when every corner lies in hidden cloth only."""
+    h, c = read("library/core"); q = next(x for x in h["pieces"] if x["name"] == "skin_body"); f = c["face_of"]; index = c["index"][q["start"] // 3:(q["start"] + q["count"]) // 3]
+    keep = (f < 0) | ~hidden[np.maximum(f, 0)]
+    if level == 0:
+        return tri[keep]
+    return tri[_seen(index[keep], c["point"])[tri].sum(1) >= (1 if level == 1 else 2)]  # from afar a collar has gaps: rather its own inside there than skin
+
+
+def _seen(faces, point):
+    """The corners that some bare face uses, and their twins at the seams of the picture."""
+    seen = np.zeros(point.max() + 1, bool); seen[point[faces.reshape(-1)]] = True
+    return seen[point]
+
+
+def covered(hidden):
+    """How much each of the core's corners lies under cloth (EDGE where bare skin begins): from three metres on they are drawn in a little, so coarse cloth never shows skin; at close they stay."""
+    h, c = read("library/core"); q = next(x for x in h["pieces"] if x["name"] == "skin_body"); f = c["face_of"]; index = c["index"][q["start"] // 3:(q["start"] + q["count"]) // 3]
+    keep = (f < 0) | ~hidden[np.maximum(f, 0)]; seen = _seen(index[keep], c["point"]); dark = _seen(index[~keep], c["point"])
+    return dark * np.where(seen, EDGE, 1.0)

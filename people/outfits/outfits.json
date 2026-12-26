@@ -1,0 +1,614 @@
+{
+ "blazer": {
+  "slot": "top",
+  "name": "Paletó com gravata",
+  "colour": "#23283a",
+  "tint2": "#eef0f2",
+  "tint3": "#6b1f2a",
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "blazer_fitted": {
+  "slot": "top",
+  "name": "Blazer feminino",
+  "colour": "#39353a",
+  "tint2": "#f1ece4",
+  "tint3": "#f1ece4",
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "blouse": {
+  "slot": "top",
+  "name": "Blusa",
+  "colour": "#c9a7a0",
+  "tint2": "#c9a7a0",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "satin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "boot": {
+  "slot": "shoes",
+  "name": "Bota",
+  "colour": "#7a5230",
+  "tint2": "#2a211b",
+  "tint3": "#c9a35c",
+  "pattern": "none",
+  "weave": "leather",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "coat": {
+  "slot": "top",
+  "name": "Casaco longo",
+  "colour": "#a98d6a",
+  "tint2": "#2b2a2c",
+  "tint3": "#2b2a2c",
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "denim_jacket": {
+  "slot": "top",
+  "name": "Jaqueta jeans",
+  "colour": "#4a6486",
+  "tint2": "#9a7a4a",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "denim",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "dress_long": {
+  "slot": "full",
+  "name": "Vestido longo",
+  "colour": "#7a2f3f",
+  "tint2": "#7a2f3f",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "satin",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "dress_office": {
+  "slot": "full",
+  "name": "Vestido tubinho",
+  "colour": "#26354f",
+  "tint2": "#26354f",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "dress_summer": {
+  "slot": "full",
+  "name": "Vestido de verão",
+  "colour": "#d9a441",
+  "tint2": "#fff3d6",
+  "tint3": null,
+  "pattern": "flowers",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "flats": {
+  "slot": "shoes",
+  "name": "Sapatilha",
+  "colour": "#8d2f3c",
+  "tint2": "#221a17",
+  "tint3": "#d9bfa3",
+  "pattern": "none",
+  "weave": "leather",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "hightop": {
+  "slot": "shoes",
+  "name": "Tênis cano alto",
+  "colour": "#1f2126",
+  "tint2": "#efece4",
+  "tint3": "#f3f1ea",
+  "pattern": "none",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "hoodie": {
+  "slot": "top",
+  "name": "Moletom com capuz",
+  "colour": "#5c6470",
+  "tint2": "#cfd2d6",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "fleece",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "jeans": {
+  "slot": "bottom",
+  "name": "Jeans reto",
+  "colour": "#41597c",
+  "tint2": "#9a7440",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "denim",
+  "worn": 1,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "jeans_slim": {
+  "slot": "bottom",
+  "name": "Jeans justo",
+  "colour": "#2c3a55",
+  "tint2": "#8a6a3c",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "denim",
+  "worn": 0.7,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "jersey": {
+  "slot": "top",
+  "name": "Camisa esportiva",
+  "colour": "#1f6b45",
+  "tint2": "#e8c53a",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "mesh",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "joggers": {
+  "slot": "bottom",
+  "name": "Calça de moletom",
+  "colour": "#474c55",
+  "tint2": "#d5d7da",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "fleece",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "leggings": {
+  "slot": "bottom",
+  "name": "Legging",
+  "colour": "#1b1c22",
+  "tint2": "#1b1c22",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "mesh",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "loafer": {
+  "slot": "shoes",
+  "name": "Mocassim",
+  "colour": "#6b3f24",
+  "tint2": "#2a1b12",
+  "tint3": "#c9a47a",
+  "pattern": "none",
+  "weave": "leather",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "oxford": {
+  "slot": "shoes",
+  "name": "Sapato social",
+  "colour": "#2a1a12",
+  "tint2": "#17100c",
+  "tint3": "#1b120d",
+  "pattern": "none",
+  "weave": "leather",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "polo": {
+  "slot": "top",
+  "name": "Polo",
+  "colour": "#8c2f39",
+  "tint2": "#e6e0d6",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "pique",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "runner": {
+  "slot": "shoes",
+  "name": "Tênis de corrida",
+  "colour": "#2b4a7e",
+  "tint2": "#f1f0ec",
+  "tint3": "#e7692f",
+  "pattern": "none",
+  "weave": "mesh",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "shirt": {
+  "slot": "top",
+  "name": "Camisa social",
+  "colour": "#dfe5ee",
+  "tint2": "#f4f2ec",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "shirt_fitted": {
+  "slot": "top",
+  "name": "Camisa feminina",
+  "colour": "#eceae6",
+  "tint2": "#f4f2ec",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "shirt_short": {
+  "slot": "top",
+  "name": "Camisa estampada",
+  "colour": "#26706b",
+  "tint2": "#efe3c4",
+  "tint3": null,
+  "pattern": "leaves",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "shorts": {
+  "slot": "bottom",
+  "name": "Bermuda",
+  "colour": "#8a7a5e",
+  "tint2": "#8a7a5e",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "shorts_sport": {
+  "slot": "bottom",
+  "name": "Calção esportivo",
+  "colour": "#1c2433",
+  "tint2": "#e9e9e6",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "mesh",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "skirt_flared": {
+  "slot": "bottom",
+  "name": "Saia rodada",
+  "colour": "#c27a3e",
+  "tint2": "#f0dfc0",
+  "tint3": null,
+  "pattern": "flowers",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "skirt_midi": {
+  "slot": "bottom",
+  "name": "Saia midi plissada",
+  "colour": "#4f6b5a",
+  "tint2": "#4f6b5a",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "satin",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "skirt_pencil": {
+  "slot": "bottom",
+  "name": "Saia lápis",
+  "colour": "#2b2d36",
+  "tint2": "#2b2d36",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "g"
+  ]
+ },
+ "sneaker": {
+  "slot": "shoes",
+  "name": "Tênis casual",
+  "colour": "#e9e7e1",
+  "tint2": "#f3f1ea",
+  "tint3": "#f6f5f0",
+  "pattern": "none",
+  "weave": "leather",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "sweater": {
+  "slot": "top",
+  "name": "Suéter",
+  "colour": "#a8793e",
+  "tint2": "#a8793e",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "knit",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "tank": {
+  "slot": "top",
+  "name": "Regata",
+  "colour": "#e6e0d6",
+  "tint2": "#e6e0d6",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "knit",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "tee": {
+  "slot": "top",
+  "name": "Camiseta",
+  "colour": "#d9d5cc",
+  "tint2": "#d9d5cc",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "jersey",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "tee_fitted": {
+  "slot": "top",
+  "name": "Baby look",
+  "colour": "#b04a4f",
+  "tint2": "#b04a4f",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "jersey",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "tee_long": {
+  "slot": "top",
+  "name": "Camiseta manga longa",
+  "colour": "#3d4a5c",
+  "tint2": "#3d4a5c",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "jersey",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "tee_wide": {
+  "slot": "top",
+  "name": "Camiseta larga",
+  "colour": "#22242a",
+  "tint2": "#22242a",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "jersey",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "track_jacket": {
+  "slot": "top",
+  "name": "Jaqueta esportiva",
+  "colour": "#1d2b4a",
+  "tint2": "#e9e9e6",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "mesh",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "trousers": {
+  "slot": "bottom",
+  "name": "Calça social",
+  "colour": "#2a2f3d",
+  "tint2": "#2a2f3d",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "wool",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ },
+ "trousers_wide": {
+  "slot": "bottom",
+  "name": "Pantalona",
+  "colour": "#7c6a58",
+  "tint2": "#7c6a58",
+  "tint3": null,
+  "pattern": "none",
+  "weave": "poplin",
+  "worn": null,
+  "fits": [
+   "f",
+   "m",
+   "g",
+   "b"
+  ]
+ }
+}

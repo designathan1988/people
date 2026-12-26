@@ -1,0 +1,615 @@
+{
+ "skin": [
+  0.25,
+  0.45,
+  0.6,
+  0.8,
+  1.0,
+  1.3,
+  1.6,
+  1.9,
+  2.3,
+  2.7,
+  3.1
+ ],
+ "cloth": [
+  "#d9d5cc",
+  "#22242a",
+  "#3d4a5c",
+  "#8c2f39",
+  "#1f6b45",
+  "#c27a3e",
+  "#a8793e",
+  "#4f6b5a",
+  "#7a5a78",
+  "#2b4a7e",
+  "#c9a7a0",
+  "#d9a441",
+  "#5c6470",
+  "#93a7b8",
+  "#e8e4da",
+  "#6b3f3a"
+ ],
+ "dark": [
+  "#2a2f3d",
+  "#1b1c22",
+  "#3b3630",
+  "#474c55",
+  "#39353a",
+  "#23283a",
+  "#5a5146"
+ ],
+ "denim": [
+  "#41597c",
+  "#2c3a55",
+  "#6d87a8",
+  "#25282f"
+ ],
+ "shoe": [
+  "#e9e7e1",
+  "#1f2126",
+  "#2b4a7e",
+  "#8c2f39",
+  "#5d6470",
+  "#c9b79a"
+ ],
+ "leather": [
+  "#2a1a12",
+  "#6b3f24",
+  "#17130f",
+  "#7a5230"
+ ],
+ "wear": {
+  "f": {
+   "casual": {
+    "top": [
+     "tee_fitted",
+     "tee_long",
+     "blouse",
+     "tank",
+     "denim_jacket",
+     "sweater"
+    ],
+    "bottom": [
+     "jeans_slim",
+     "skirt_flared",
+     "trousers_wide",
+     "jeans_slim"
+    ],
+    "full": [
+     "dress_summer",
+     "dress_long"
+    ],
+    "shoes": [
+     "sneaker",
+     "flats",
+     "hightop",
+     "boot"
+    ]
+   },
+   "sport": {
+    "top": [
+     "tank",
+     "tee_fitted",
+     "track_jacket"
+    ],
+    "bottom": [
+     "leggings",
+     "leggings",
+     "joggers"
+    ],
+    "full": [],
+    "shoes": [
+     "runner"
+    ]
+   },
+   "smart": {
+    "top": [
+     "blouse",
+     "shirt_fitted",
+     "sweater"
+    ],
+    "bottom": [
+     "skirt_midi",
+     "trousers_wide",
+     "skirt_pencil"
+    ],
+    "full": [
+     "dress_office"
+    ],
+    "shoes": [
+     "flats",
+     "loafer",
+     "boot"
+    ]
+   },
+   "business": {
+    "top": [
+     "blazer_fitted"
+    ],
+    "bottom": [
+     "trousers_wide",
+     "skirt_pencil"
+    ],
+    "full": [],
+    "shoes": [
+     "flats",
+     "loafer"
+    ]
+   }
+  },
+  "m": {
+   "casual": {
+    "top": [
+     "tee",
+     "tee_wide",
+     "hoodie",
+     "shirt_short",
+     "tee_long",
+     "denim_jacket",
+     "polo"
+    ],
+    "bottom": [
+     "jeans",
+     "shorts",
+     "joggers",
+     "jeans"
+    ],
+    "full": [],
+    "shoes": [
+     "sneaker",
+     "hightop",
+     "boot"
+    ]
+   },
+   "sport": {
+    "top": [
+     "jersey",
+     "tee_wide",
+     "track_jacket"
+    ],
+    "bottom": [
+     "shorts_sport",
+     "joggers"
+    ],
+    "full": [],
+    "shoes": [
+     "runner"
+    ]
+   },
+   "smart": {
+    "top": [
+     "shirt",
+     "polo",
+     "sweater"
+    ],
+    "bottom": [
+     "trousers"
+    ],
+    "full": [],
+    "shoes": [
+     "loafer",
+     "oxford"
+    ]
+   },
+   "business": {
+    "top": [
+     "blazer"
+    ],
+    "bottom": [
+     "trousers"
+    ],
+    "full": [],
+    "shoes": [
+     "oxford"
+    ]
+   }
+  },
+  "g": {
+   "casual": {
+    "top": [
+     "tee",
+     "hoodie",
+     "tee_long",
+     "sweater"
+    ],
+    "bottom": [
+     "jeans",
+     "joggers",
+     "shorts"
+    ],
+    "full": [
+     "dress_summer"
+    ],
+    "shoes": [
+     "sneaker",
+     "hightop"
+    ]
+   },
+   "sport": {
+    "top": [
+     "jersey",
+     "track_jacket"
+    ],
+    "bottom": [
+     "joggers"
+    ],
+    "full": [],
+    "shoes": [
+     "runner"
+    ]
+   }
+  },
+  "b": {
+   "casual": {
+    "top": [
+     "tee",
+     "hoodie",
+     "polo",
+     "tee_long"
+    ],
+    "bottom": [
+     "jeans",
+     "shorts",
+     "joggers"
+    ],
+    "full": [],
+    "shoes": [
+     "sneaker",
+     "hightop"
+    ]
+   },
+   "sport": {
+    "top": [
+     "jersey",
+     "track_jacket"
+    ],
+    "bottom": [
+     "shorts_sport",
+     "joggers"
+    ],
+    "full": [],
+    "shoes": [
+     "runner"
+    ]
+   }
+  }
+ },
+ "hair": {
+  "f": [
+   "long_straight",
+   "long_wavy",
+   "curly",
+   "bob",
+   "shoulder",
+   "blowout",
+   "swept",
+   "bangs",
+   "curls",
+   "braids",
+   "ponytail",
+   "bun",
+   "pixie",
+   "afro"
+  ],
+  "m": [
+   "side_part",
+   "slick_back",
+   "fade",
+   "curly_top",
+   "buzz",
+   "fade",
+   "side_part",
+   "quiff",
+   "curtains",
+   "mop"
+  ],
+  "g": [
+   "long_straight",
+   "long_wavy",
+   "curly",
+   "shoulder",
+   "ponytail",
+   "bob",
+   "bangs",
+   "curls",
+   "braids",
+   "afro"
+  ],
+  "b": [
+   "side_part",
+   "fade",
+   "curly_top",
+   "buzz",
+   "mop",
+   "curtains"
+  ]
+ },
+ "curly": [
+  "curly",
+  "curls",
+  "afro",
+  "braids",
+  "curly_top",
+  "bun",
+  "ponytail",
+  "fade",
+  "buzz"
+ ],
+ "hair_colour": [
+  "#0d0908",
+  "#1a110c",
+  "#2a1a10",
+  "#3a2416",
+  "#5a3a20",
+  "#7d5a34",
+  "#a5783f"
+ ],
+ "eyes": [
+  [
+   "#1c0e07",
+   "#5a3a22"
+  ],
+  [
+   "#0c0604",
+   "#2c1a10"
+  ],
+  [
+   "#241609",
+   "#553c22"
+  ],
+  [
+   "#1e2416",
+   "#525a40"
+  ],
+  [
+   "#222f3a",
+   "#6a7d88"
+  ]
+ ],
+ "dark_bottoms": [
+  "trousers",
+  "trousers_wide",
+  "skirt_pencil",
+  "joggers",
+  "leggings",
+  "shorts_sport"
+ ],
+ "denims": [
+  "jeans",
+  "jeans_slim",
+  "denim_jacket"
+ ],
+ "leathers": [
+  "oxford",
+  "loafer",
+  "boot",
+  "flats"
+ ],
+ "patterned": [
+  "tee",
+  "shirt_short",
+  "dress_summer",
+  "skirt_flared",
+  "tee_long"
+ ],
+ "children": {
+  "g": [
+   "tee",
+   "tee_long",
+   "tee_wide",
+   "jersey",
+   "sweater",
+   "hoodie",
+   "track_jacket",
+   "denim_jacket",
+   "shirt_short",
+   "polo",
+   "coat",
+   "jeans",
+   "joggers",
+   "trousers",
+   "shorts",
+   "shorts_sport",
+   "dress_summer",
+   "sneaker",
+   "runner",
+   "hightop",
+   "loafer"
+  ],
+  "b": [
+   "tee",
+   "tee_long",
+   "tee_wide",
+   "jersey",
+   "sweater",
+   "hoodie",
+   "track_jacket",
+   "denim_jacket",
+   "shirt",
+   "shirt_short",
+   "polo",
+   "coat",
+   "jeans",
+   "joggers",
+   "trousers",
+   "shorts",
+   "shorts_sport",
+   "sneaker",
+   "runner",
+   "hightop",
+   "loafer"
+  ]
+ },
+ "shoes": [
+  "sneaker",
+  "runner",
+  "hightop"
+ ],
+ "traits": [
+  "nose_width",
+  "nose_length",
+  "nose_tip",
+  "mouth_width",
+  "upper_lip",
+  "lower_lip",
+  "face_width",
+  "jaw_width",
+  "chin_height",
+  "chin_forward",
+  "cheeks",
+  "eye_opening",
+  "eye_width",
+  "eye_distance",
+  "eye_tilt",
+  "brow_height",
+  "forehead",
+  "ear_size",
+  "face_length"
+ ],
+ "crowd_bodies": [
+  0,
+  0,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  6,
+  7,
+  8,
+  8,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  14,
+  15
+ ],
+ "keeps": [
+  "blazer",
+  "blazer_fitted",
+  "coat"
+ ],
+ "bodies": [
+  {
+   "body": 0,
+   "sex": "f",
+   "age": "adult",
+   "wear": "casual",
+   "fit": "f"
+  },
+  {
+   "body": 1,
+   "sex": "f",
+   "age": "adult",
+   "wear": "sport",
+   "fit": "f"
+  },
+  {
+   "body": 2,
+   "sex": "f",
+   "age": "adult",
+   "wear": "smart",
+   "fit": "f"
+  },
+  {
+   "body": 3,
+   "sex": "f",
+   "age": "adult",
+   "wear": "business",
+   "fit": "f"
+  },
+  {
+   "body": 4,
+   "sex": "f",
+   "age": "young",
+   "wear": "casual",
+   "fit": "f"
+  },
+  {
+   "body": 5,
+   "sex": "f",
+   "age": "elder",
+   "wear": "casual",
+   "fit": "f"
+  },
+  {
+   "body": 6,
+   "sex": "f",
+   "age": "child",
+   "wear": "casual",
+   "fit": "g"
+  },
+  {
+   "body": 7,
+   "sex": "f",
+   "age": "child",
+   "wear": "sport",
+   "fit": "g"
+  },
+  {
+   "body": 8,
+   "sex": "m",
+   "age": "adult",
+   "wear": "casual",
+   "fit": "m"
+  },
+  {
+   "body": 9,
+   "sex": "m",
+   "age": "adult",
+   "wear": "sport",
+   "fit": "m"
+  },
+  {
+   "body": 10,
+   "sex": "m",
+   "age": "adult",
+   "wear": "smart",
+   "fit": "m"
+  },
+  {
+   "body": 11,
+   "sex": "m",
+   "age": "adult",
+   "wear": "business",
+   "fit": "m"
+  },
+  {
+   "body": 12,
+   "sex": "m",
+   "age": "young",
+   "wear": "casual",
+   "fit": "m"
+  },
+  {
+   "body": 13,
+   "sex": "m",
+   "age": "elder",
+   "wear": "casual",
+   "fit": "m"
+  },
+  {
+   "body": 14,
+   "sex": "m",
+   "age": "child",
+   "wear": "casual",
+   "fit": "b"
+  },
+  {
+   "body": 15,
+   "sex": "m",
+   "age": "child",
+   "wear": "sport",
+   "fit": "b"
+  }
+ ]
+}

@@ -1,0 +1,809 @@
+{
+ "cast": [
+  {
+   "name": "",
+   "sex": "f",
+   "age": "adult",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_00",
+    "seed": 100,
+    "body": 0,
+    "skin": {
+     "melanin": 0.85,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_00",
+     "traits": {
+      "jaw_width": -0.7,
+      "face_width": -0.25
+     }
+    },
+    "hair": {
+     "style": "long_wavy",
+     "color": "#2a1a10",
+     "tip_color": "#6b4526"
+    },
+    "outfit": {
+     "top": {
+      "name": "tee_fitted"
+     },
+     "bottom": {
+      "name": "jeans_slim"
+     },
+     "full": null,
+     "shoes": {
+      "name": "sneaker"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.75
+    },
+    "eyes": {
+     "dark": "#241609",
+     "light": "#553c22"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "adult",
+   "wear": "sport",
+   "appearance": {
+    "id": "person_01",
+    "seed": 107,
+    "body": 1,
+    "skin": {
+     "melanin": 2.3,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_01",
+     "traits": {}
+    },
+    "hair": {
+     "style": "ponytail",
+     "color": "#0d0908"
+    },
+    "outfit": {
+     "top": {
+      "name": "tank",
+      "colour": "#c2473f"
+     },
+     "bottom": {
+      "name": "leggings"
+     },
+     "full": null,
+     "shoes": {
+      "name": "runner",
+      "colour": "#3a3f4a",
+      "tint3": "#c2473f"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.7
+    },
+    "eyes": {
+     "dark": "#0c0604",
+     "light": "#2c1a10"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "adult",
+   "wear": "smart",
+   "appearance": {
+    "id": "person_02",
+    "seed": 114,
+    "body": 2,
+    "skin": {
+     "melanin": 0.42,
+     "age": 0.15,
+     "freckles": 0.5,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_02",
+     "traits": {}
+    },
+    "hair": {
+     "style": "bob",
+     "color": "#6e3b1f"
+    },
+    "outfit": {
+     "top": {
+      "name": "blouse"
+     },
+     "bottom": {
+      "name": "skirt_midi"
+     },
+     "full": null,
+     "shoes": {
+      "name": "flats",
+      "colour": "#5a2a2a"
+     },
+     "accessory": null
+    },
+    "eyes": {
+     "dark": "#1e2416",
+     "light": "#525a40"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "adult",
+   "wear": "business",
+   "appearance": {
+    "id": "person_03",
+    "seed": 121,
+    "body": 3,
+    "skin": {
+     "melanin": 0.75,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_03",
+     "traits": {}
+    },
+    "hair": {
+     "style": "bun",
+     "color": "#120c0a"
+    },
+    "outfit": {
+     "top": {
+      "name": "blazer_fitted"
+     },
+     "bottom": {
+      "name": "trousers_wide",
+      "colour": "#2b2a30"
+     },
+     "full": null,
+     "shoes": {
+      "name": "flats",
+      "colour": "#1c1a1a"
+     },
+     "accessory": null
+    },
+    "makeup": {
+     "lips": 0.55,
+     "lip_color": "#8a2f35",
+     "eyes": 0.3
+    },
+    "brows": {
+     "density": 0.5
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "young",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_04",
+    "seed": 128,
+    "body": 4,
+    "skin": {
+     "melanin": 1.7,
+     "age": 0.03,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_04",
+     "traits": {}
+    },
+    "hair": {
+     "style": "curls",
+     "color": "#1f120b"
+    },
+    "outfit": {
+     "top": null,
+     "bottom": null,
+     "full": {
+      "name": "dress_summer",
+      "colour": "#3f7a72",
+      "tint2": "#f2e6c8"
+     },
+     "shoes": {
+      "name": "hightop",
+      "colour": "#e9e5da"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.9
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "elder",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_05",
+    "seed": 135,
+    "body": 5,
+    "skin": {
+     "melanin": 0.55,
+     "age": 0.85,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_05",
+     "traits": {}
+    },
+    "hair": {
+     "style": "bob",
+     "color": "#4a3a30",
+     "grey": 0.92
+    },
+    "outfit": {
+     "top": {
+      "name": "sweater",
+      "colour": "#6d7f95"
+     },
+     "bottom": {
+      "name": "trousers_wide",
+      "colour": "#4a443d"
+     },
+     "full": null,
+     "shoes": {
+      "name": "loafer",
+      "colour": "#4a3226"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.4
+    },
+    "makeup": {
+     "lips": 0.35,
+     "lip_color": "#9a4a4a",
+     "blush": 0.35
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "child",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_06",
+    "seed": 142,
+    "body": 6,
+    "skin": {
+     "melanin": 1.0,
+     "age": 0,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.4,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_06",
+     "traits": {}
+    },
+    "hair": {
+     "style": "long_straight",
+     "color": "#1f130c",
+     "fringe": 1,
+     "length": 0.66
+    },
+    "outfit": {
+     "top": {
+      "name": "tee",
+      "colour": "#e4c65a",
+      "tint2": "#ffffff",
+      "pattern": "stripes"
+     },
+     "bottom": {
+      "name": "jeans"
+     },
+     "full": null,
+     "shoes": {
+      "name": "hightop",
+      "colour": "#b8434e"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.5
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "f",
+   "age": "child",
+   "wear": "sport",
+   "appearance": {
+    "id": "person_07",
+    "seed": 149,
+    "body": 7,
+    "skin": {
+     "melanin": 2.4,
+     "age": 0,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.4,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_07",
+     "traits": {}
+    },
+    "hair": {
+     "style": "braids",
+     "color": "#0f0a08"
+    },
+    "outfit": {
+     "top": {
+      "name": "jersey",
+      "colour": "#5b3f8c",
+      "tint2": "#f0ead8"
+     },
+     "bottom": {
+      "name": "joggers"
+     },
+     "full": null,
+     "shoes": {
+      "name": "runner",
+      "colour": "#ece8df",
+      "tint3": "#5b3f8c"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.6
+    },
+    "eyes": {
+     "dark": "#0c0604",
+     "light": "#2c1a10"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "adult",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_08",
+    "seed": 156,
+    "body": 8,
+    "skin": {
+     "melanin": 0.65,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_08",
+     "traits": {}
+    },
+    "hair": {
+     "style": "side_part",
+     "color": "#23160e"
+    },
+    "outfit": {
+     "top": {
+      "name": "tee"
+     },
+     "bottom": {
+      "name": "jeans"
+     },
+     "full": null,
+     "shoes": {
+      "name": "sneaker"
+     },
+     "accessory": null
+    },
+    "beard": {
+     "style": "short",
+     "length": 0.8,
+     "shadow": 0.5
+    },
+    "brows": {
+     "density": 1
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "adult",
+   "wear": "sport",
+   "appearance": {
+    "id": "person_09",
+    "seed": 163,
+    "body": 9,
+    "skin": {
+     "melanin": 1.9,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_09",
+     "traits": {}
+    },
+    "hair": {
+     "style": "fade",
+     "color": "#0c0806"
+    },
+    "outfit": {
+     "top": {
+      "name": "tee_wide",
+      "colour": "#2f3a46"
+     },
+     "bottom": {
+      "name": "shorts_sport",
+      "colour": "#20242c",
+      "tint2": "#d9a441"
+     },
+     "full": null,
+     "shoes": {
+      "name": "runner",
+      "colour": "#1f2126",
+      "tint3": "#d9a441"
+     },
+     "accessory": null
+    },
+    "beard": {
+     "style": "goatee",
+     "length": 0.7,
+     "shadow": 0.4
+    },
+    "brows": {
+     "density": 0.8
+    },
+    "eyes": {
+     "dark": "#0c0604",
+     "light": "#2c1a10"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "adult",
+   "wear": "smart",
+   "appearance": {
+    "id": "person_10",
+    "seed": 170,
+    "body": 10,
+    "skin": {
+     "melanin": 2.8,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_10",
+     "traits": {}
+    },
+    "hair": {
+     "style": "curly_top",
+     "color": "#0b0706"
+    },
+    "outfit": {
+     "top": {
+      "name": "shirt",
+      "colour": "#9db4c9"
+     },
+     "bottom": {
+      "name": "trousers",
+      "colour": "#3a3630"
+     },
+     "full": null,
+     "shoes": {
+      "name": "loafer"
+     },
+     "accessory": null
+    },
+    "beard": {
+     "style": "short",
+     "length": 0.7,
+     "shadow": 0.5
+    },
+    "brows": {
+     "density": 1
+    },
+    "eyes": {
+     "dark": "#0c0604",
+     "light": "#2c1a10"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "adult",
+   "wear": "business",
+   "appearance": {
+    "id": "person_11",
+    "seed": 177,
+    "body": 11,
+    "skin": {
+     "melanin": 0.7,
+     "age": 0.15,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_11",
+     "traits": {}
+    },
+    "hair": {
+     "style": "slick_back",
+     "color": "#17100c",
+     "grey": 0.12
+    },
+    "outfit": {
+     "top": {
+      "name": "blazer"
+     },
+     "bottom": {
+      "name": "trousers",
+      "colour": "#23283a"
+     },
+     "full": null,
+     "shoes": {
+      "name": "oxford"
+     },
+     "accessory": null
+    },
+    "beard": {
+     "style": "none",
+     "length": 1,
+     "shadow": 0.45
+    },
+    "brows": {
+     "density": 1
+    },
+    "eyes": {
+     "dark": "#2b3237",
+     "light": "#8c989c"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "young",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_12",
+    "seed": 184,
+    "body": 12,
+    "skin": {
+     "melanin": 1.3,
+     "age": 0.03,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_12",
+     "traits": {}
+    },
+    "hair": {
+     "style": "curly_top",
+     "color": "#2a1a10"
+    },
+    "outfit": {
+     "top": {
+      "name": "hoodie",
+      "colour": "#8c4a34"
+     },
+     "bottom": {
+      "name": "jeans",
+      "colour": "#2c3a55"
+     },
+     "full": null,
+     "shoes": {
+      "name": "hightop"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.65
+    },
+    "eyes": {
+     "dark": "#241609",
+     "light": "#553c22"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "elder",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_13",
+    "seed": 191,
+    "body": 13,
+    "skin": {
+     "melanin": 1.1,
+     "age": 0.85,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.8,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_13",
+     "traits": {}
+    },
+    "hair": {
+     "style": "side_part",
+     "color": "#3a2e28",
+     "grey": 0.88
+    },
+    "outfit": {
+     "top": {
+      "name": "shirt_short"
+     },
+     "bottom": {
+      "name": "trousers",
+      "colour": "#6b6152"
+     },
+     "full": null,
+     "shoes": {
+      "name": "loafer",
+      "colour": "#3a261a"
+     },
+     "accessory": null
+    },
+    "beard": {
+     "style": "moustache",
+     "length": 1,
+     "shadow": 0.2
+    },
+    "brows": {
+     "density": 0.9
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "child",
+   "wear": "casual",
+   "appearance": {
+    "id": "person_14",
+    "seed": 198,
+    "body": 14,
+    "skin": {
+     "melanin": 0.5,
+     "age": 0,
+     "freckles": 0.4,
+     "oil": 0.35,
+     "pores": 0.4,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_14",
+     "traits": {}
+    },
+    "hair": {
+     "style": "mop",
+     "color": "#6a4526"
+    },
+    "outfit": {
+     "top": {
+      "name": "tee",
+      "colour": "#3f6f93",
+      "tint2": "#f2efe6",
+      "pattern": "stripes"
+     },
+     "bottom": {
+      "name": "shorts"
+     },
+     "full": null,
+     "shoes": {
+      "name": "sneaker",
+      "colour": "#3a4a5e"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.45
+    },
+    "eyes": {
+     "dark": "#222f3a",
+     "light": "#6a7d88"
+    }
+   }
+  },
+  {
+   "name": "",
+   "sex": "m",
+   "age": "child",
+   "wear": "sport",
+   "appearance": {
+    "id": "person_15",
+    "seed": 205,
+    "body": 15,
+    "skin": {
+     "melanin": 2.7,
+     "age": 0,
+     "freckles": 0,
+     "oil": 0.35,
+     "pores": 0.4,
+     "blood": 0.85
+    },
+    "face": {
+     "base": "face_15",
+     "traits": {}
+    },
+    "hair": {
+     "style": "buzz",
+     "color": "#0c0806"
+    },
+    "outfit": {
+     "top": {
+      "name": "jersey"
+     },
+     "bottom": {
+      "name": "shorts_sport"
+     },
+     "full": null,
+     "shoes": {
+      "name": "runner",
+      "colour": "#e9e7e1",
+      "tint3": "#1f6b45"
+     },
+     "accessory": null
+    },
+    "brows": {
+     "density": 0.6
+    },
+    "eyes": {
+     "dark": "#0c0604",
+     "light": "#2c1a10"
+    }
+   }
+  }
+ ]
+}
