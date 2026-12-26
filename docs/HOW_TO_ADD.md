@@ -214,7 +214,7 @@ Needs Python 3.11 or newer with `numpy scipy opencv-python numba meshoptimizer p
 
 `studio/generator/paths.py` says where it looks for them; set `PEOPLE_SOURCES`, `PEOPLE_KIT` (the folder with `reference/`) and `PEOPLE_CACHE` for other places.
 
-Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `pony.py` (it ties the ponytail: hair on the head as far as a small knot, then the tail), `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
 
 `comb.py`, `sleek.py`, `calm.py` and `eyes.py` work on each file once and mark it; they leave marked files alone. So do `unlined.py`, which takes the turned-in strip out of every hem (its long stiff faces came through the cloth as tears), `tie.py`, which gives the suit its tie back from afar, `leaves.py`, which turns the bands of collars the right way out, lays jacket collars on the shoulders and puts single points of a jacket's hem in line and takes the crumpled tongue out of high shoes, and `vee.py`, which clears stains of old creases from the blouse's neck and the jackets' hems. Run them in that order. After `comb.py` or `sleek.py` always run `build_crowd.py`: it brings the game's copy of every strand up to date (`python3 studio/tools/check_strands.py` tells whether it is). The faces' `_skin.jpg` were touched up after `photo_skin.py`: running it again undoes that.
 
@@ -224,3 +224,13 @@ Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.
 - Every source needs its line in `LICENCES` in `build_book.py`; it ends up in `people.json`.
 - No face of a real, known person.
 - A body is never exported or shown without clothes; `core.always_clothed` keeps those triangles out.
+
+## Working fast
+
+Making the models is quick: all 16 people are built again in about a minute (`studio/tools/rebuild.sh`). What takes long is looking and checking on a machine without a graphics card. So:
+
+1. `python3 studio/tools/check.py` after a change. Every check remembers the files it depends on and is left out when they are the same. `check.py clean` once, before a delivery: an empty project, no caches.
+2. Look on the page first (`shots.cjs`, some seconds a picture), only at who changed, and always from the side as well as from the front and the back.
+3. Pictures out of Godot (`studio/tools/godot`): while hair comes to rest nothing is drawn (`RenderingServer.render_loop_enabled = false`), only the last three frames are. The picture is the same to the pixel, and settling takes one second in place of twenty-two. Put many people in one run: starting costs more than a picture.
+4. A test measures what a person would see, not that a button was pressed (`try_moves.cjs`: how far the body goes).
+5. With a real graphics card set `GODOT` and `PEOPLE_WORK` and run the same commands there.

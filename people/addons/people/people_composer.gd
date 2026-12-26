@@ -1171,6 +1171,7 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 	# the hair as one skin (studio/generator/hair_hull.py), bent onto this head
 	var longest: float = clampf(_a.number("hair.length"), 0.05, 1.0)
 	var neck: float = _model.joints[26].y
+	var shut: float = 0.69 if ["tie", "bun"].has(str((cut.head["style"] as Dictionary).get("kind", ""))) else 0.85  # a tail is thin: from afar it stays whole
 	for level: int in 2:
 		var name: String = "_%d" % (level + 2)
 		var p: PackedVector3Array = _warp(cut, _trimmed(cut.vectors("hull" + name), longest), "hull_tie" + name, "hull_share" + name)
@@ -1199,7 +1200,7 @@ func _cards(cut: PeoplePack, flip: float) -> void:
 		for i: int in p.size():
 			n[i] = n[i].normalized()
 			p[i] += n[i] * 0.016 * smoothstep(neck + 0.01, neck - 0.07, p[i].y)  # it lies on the clothes, not in them
-			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, lerpf(0.988, 0.66, smoothstep(neck, _model.joints[11].y + 0.02, p[i].y)))))  # tips are open below the ears only: a hole in the crown would be a dark ring
+			uv.append(Vector2(u[i * 2], minf(u[i * 2 + 1] / longest, lerpf(shut, 0.66, smoothstep(neck, _model.joints[11].y + 0.02, p[i].y)))))  # tips are open below the ears only: a hole in the crown would be a dark ring, and the last thin ends would close to rings
 			var low: float = smoothstep(neck + 0.02, neck - 0.10, p[i].y) * 0.65
 			bones.append_array([11, 42, 0, 0])
 			weights.append_array([1.0 - low, low, 0.0, 0.0])
