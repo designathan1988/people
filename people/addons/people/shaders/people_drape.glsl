@@ -32,7 +32,7 @@ layout(set = 0, binding = 4, rgba32f) uniform restrict writeonly image2D place;
 layout(set = 0, binding = 5, rgba16f) uniform restrict writeonly image2D outward;
 layout(push_constant, std430) uniform Run {
 	int mode; int count; int from; int to; // stretches of `state`
-	int first; int corners; float more_a; float more_b;
+	int first; int corners; float knee; float spare;
 };
 
 vec3 carried(int b, vec3 v) { return vec3(dot(bones[b * 3], vec4(v, 1.0)), dot(bones[b * 3 + 1], vec4(v, 1.0)), dot(bones[b * 3 + 2], vec4(v, 1.0))); }
@@ -58,12 +58,17 @@ float past(vec3 p, vec3 e, float lap) {
 	return s;
 }
 
+// How far the thighs are raised as on a seat; what of a garment then lies on them (its front, below the hips), and how loosely: nothing holds its middle up in the air.
+float raised() { return 1.0 - smoothstep(0.35, 0.85, (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5); }
+float grip(int i) { return float((points[i].more.z >> 8) & 255u) / 255.0; }
+float loose(int i) { return mix(points[i].rest.w, 1.0, 0.9 * raised() * grip(i)); }
+
 // Outside of legs and arms, and always outside the skin beneath.
 vec3 outside(int i, vec3 x, out bool hit) {
-	Point p = points[i]; int own = int(p.more.z) - 1; hit = false; bool skirt = kind.x > 0.5, top = kind.y > 0.5;
+	Point p = points[i]; int own = int(p.more.z & 255u) - 1; hit = false; bool skirt = kind.x > 0.5, top = kind.y > 0.5;
 	vec4 near0 = vec4(unpackHalf2x16(p.apart.x), unpackHalf2x16(p.apart.y)), near1 = vec4(unpackHalf2x16(p.apart.z), unpackHalf2x16(p.apart.w));
 	for (int g = 0; g < 8; g++) {
-		if ((own == g && !top && !skirt) || (g >= 4 && (own >= 4 || p.rest.w < 0.05)) || (g < 4 && (p.way.w < 0.5 || (!top && !skirt) || own >= 4 || fall.w < p.rest.y))) continue;
+		if ((own == g && !top && !skirt) || (g >= 4 && (own >= 4 || loose(i) < 0.05)) || (g < 4 && (p.way.w < 0.5 || (!top && !skirt) || own >= 4 || fall.w < p.rest.y))) continue;
 		vec3 a = limbs[g * 2].xyz, b = limbs[g * 2 + 1].xyz - a, w = x - a; float t = clamp(dot(w, b) / dot(b, b), 0.0, 1.0); int n = min(3, int(t * 4.0)), o = g * 5 + n;
 		float r = mix(girth[o / 4][o % 4], girth[(o + 1) / 4][(o + 1) % 4], t * 4.0 - float(n)) + (g < 4 ? kind.z : 0.004); r = min(r, g < 4 ? near0[g] : near1[g - 4]);
 		vec3 d = w - b * t; float l = length(d) + 1e-6;
@@ -87,27 +92,29 @@ void main() {
 		ivec2 at = ivec2(i % 128, i / 128); imageStore(place, at, vec4(x, 1.0)); imageStore(outward, at, vec4(normalize(n + 1e-12), 0.0)); return;
 	}
 	if (i >= count) return;
-	Point p = points[i]; float free = p.rest.w;
+	Point p = points[i]; float free = loose(i);
 	if (mode == 0) {
 		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, sat = 1.0 - smoothstep(0.35, 0.85, down), lies = sat * (kind.x > 0.5 ? smoothstep(-0.18, 0.12, down) : 1.0); // where thighs rise a skirt is held on them, or it would slide to the hips; on a lap cloth lies by its weight, not as the thigh would carry it
 		vec4 s = shares(p.worn.y, p.worn.z); uint side = p.more.w >> 8;
 		if (side > 0u && sat > 0.0) { float left = float(side - 1u) / 254.0, both = 0.0; for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (b == 43 || b == 44) both += s[k]; } for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (s[k] > 0.0 && (b == 43 || b == 44)) s[k] = both * mix(0.5, b == 43 ? left : 1.0 - left, sat); } } // a hem hangs between the thighs at a walk and lies on each of them on a lap
+		float held = grip(i) * sat; if (held > 0.0) { float legs = 0.0, all = 0.0; for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); all += s[k]; if (b == 43 || b == 44 || b == 3 || b == 4) legs += s[k]; } if (legs > 0.02) for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); s[k] *= b == 43 || b == 44 || b == 3 || b == 4 ? (legs + (all - legs) * held) / legs : 1.0 - held; } } // on a lap the front goes with the thighs alone: half with the hips it would be too short there, and crumple
 		vec3 aim = vec3(0.0), up = vec3(0.0), e = vec3(0.0);
-		for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); aim += s[k] * carried(b, p.rest.xyz); up += s[k] * vec3(bones[b * 3].y, bones[b * 3 + 1].y, bones[b * 3 + 2].y); e += s[k] * turned(b, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); }
+		float fold = kind.y < 0.5 && kind.x > 0.5 ? sat * smoothstep(0.0, 1.0, (knee + 0.05 - p.rest.y) / 0.11) * (1.0 - smoothstep(0.0, 1.0, (p.rest.z - fall.z + 0.02) / 0.10)) : 0.0; // what reaches below the knees behind the legs bends there with them
+		for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (fold > 0.0 && (b == 43 || b == 44)) { float w = s[k] * fold; int shin = b - 40; aim += w * carried(shin, p.rest.xyz); up += w * vec3(bones[shin * 3].y, bones[shin * 3 + 1].y, bones[shin * 3 + 2].y); e += w * turned(shin, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); s[k] -= w; } aim += s[k] * carried(b, p.rest.xyz); up += s[k] * vec3(bones[b * 3].y, bones[b * 3 + 1].y, bones[b * 3 + 2].y); e += s[k] * turned(b, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); }
 		if (kind.x > 0.5) { float on = smoothstep(fall.x, fall.y, p.rest.y) * p.way.w; if (on > 0.0) { e = normalize(e + 1e-9); float v = past(aim, e, kind.z); aim += e * on * 0.5 * (v + sqrt(v * v + 0.00012)); } }
 		state[count * 4 + i] = vec4(aim, 0.0);
 		if (first == 1) { state[i] = state[count + i] = state[count * 2 + i] = vec4(aim, 0.0); return; }
 		vec3 now = state[i].xyz, old = state[count + i].xyz; now = mix(now, (hop * vec4(now, 1.0)).xyz, 0.8); old = mix(old, (hop * vec4(old, 1.0)).xyz, 0.8);
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
-		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * lies : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * lies)) * free;
+		float lean = 9.8 / 3600.0 * free * (kind.x > 0.5 ? 0.45 + 0.55 * sat : 1.0), pull = 1.0 - (1.0 - (kind.x > 0.5 ? 0.09 : 0.055) * (1.0 - 0.8 * lies)) * free;
 		vec3 gust = air.xyz * kind.w * free * (0.5 + 0.5 * sin(air.w * 2.1 + p.rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + p.rest.y * 13.0)) / 3600.0;
-		vec3 x = now + v + (up - vec3(0.0, 1.0, 0.0)) * lean + gust; x += (aim - x) * pull * pull;
+		vec3 x = now + v + (up * (1.0 - sat) - vec3(0.0, 1.0, 0.0)) * lean + gust; x += (aim - x) * pull * pull * (1.0 - 0.9 * held); x -= up * dot(x - aim, up) * 0.35 * held; // it falls on a thigh but does not slide along it
 		state[count + i] = vec4(now, 0.0); state[count * 2 + i] = vec4(x, 0.0); return;
 	}
 	vec3 x = state[from * count + i].xyz; int n = int(p.more.w & 255u); bool hit;
 	if (mode == 1) { // threads
 		vec3 sum = vec3(0.0); float fa = free + 0.02;
-		for (int k = 0; k < n; k++) { uint t = p.threads[k / 4][k % 4]; int o = int(t & 0xffffu); vec3 d = state[from * count + o].xyz - x; float l = length(d) + 1e-6, s = (l - unpackHalf2x16(t >> 16).x) / l; sum += d * s * (s < 0.0 ? 0.45 : 0.9) * fa / (fa + points[o].rest.w + 0.02); }
+		for (int k = 0; k < n; k++) { uint t = p.threads[k / 4][k % 4]; int o = int(t & 0xffffu); vec3 d = state[from * count + o].xyz - x; float l = length(d) + 1e-6, s = (l - unpackHalf2x16(t >> 16).x) / l; sum += d * s * (s < 0.0 ? 0.45 : 0.9) * fa / (fa + loose(o) + 0.02); }
 		x = outside(i, x + sum / max(float(n), 1.0) * 1.7, hit); state[to * count + i] = vec4(x, 0.0);
 	} else if (mode == 2) { // what it is away from where it is carried changes smoothly: folds, no crumples
 		vec3 own = x - state[count * 4 + i].xyz, sum = vec3(0.0), all = vec3(0.0);

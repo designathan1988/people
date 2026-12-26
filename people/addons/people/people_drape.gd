@@ -21,6 +21,7 @@ class Data:
 	var top: bool
 	var lap: float
 	var fall: Vector4
+	var knee: float = 0.0
 
 
 var place: Texture2DRD = Texture2DRD.new()
@@ -126,6 +127,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 	o.lap = 0.022 if name == "coat" else 0.012 if o.top else 0.010
 	var up: float = joints[43].y
 	var size: float = up / 0.84
+	o.knee = joints[3].y
 	o.fall = Vector4(up + 0.015 * size, up - 0.10 * size, joints[PELVIS].z, up)
 	var near: Array[PackedInt32Array] = []
 	var faces: Array[PackedInt32Array] = []
@@ -233,7 +235,10 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			raw.encode_u16(a + 52 + k * 2, roundi(clampf(held[k], 0.0, 1.0) * 65535.0))
 			raw[a + 60 + k] = kept[k] if k < kept.size() else 0
 			raw.encode_u16(a + 64 + k * 2, roundi(of_bone[kept[k]] / sum * 65535.0) if k < kept.size() else 0)
-		raw.encode_u32(a + 72, limb[i] + 1)
+		var gripped: float = 0.0  # what lies on the thighs of who sits: the front, below the hips; canvas holds a jacket in form
+		if (o.top or name.begins_with("skirt") or name.begins_with("dress")) and not jacket:
+			gripped = smoothstep(0.0, 1.0, (up + 0.03 - p.y) / (0.10 if o.top else 0.18)) * smoothstep(0.0, 1.0, (p.z - joints[PELVIS].z + 0.07) / 0.17)
+		raw.encode_u32(a + 72, (limb[i] + 1) | roundi(gripped * 255.0) << 8)
 		raw.encode_u32(a + 76, mini(8, near[i].size()) | left << 8)
 		for k: int in 8:
 			var from: Vector3 = joints[LIMBS[k * 2]]
@@ -376,7 +381,8 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 
 
 func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: bool, size: int) -> void:
-	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners, 0, 0]).to_byte_array()
+	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners]).to_byte_array()
+	push.append_array(PackedFloat32Array([_data.knee, 0.0]).to_byte_array())
 	rd.compute_list_bind_uniform_set(list, _set, 0)
 	rd.compute_list_set_push_constant(list, push, push.size())
 	rd.compute_list_dispatch(list, (size + 63) / 64, 1, 1)
