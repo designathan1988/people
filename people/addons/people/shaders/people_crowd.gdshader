@@ -104,6 +104,7 @@ void fragment() {
 		}
 		NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0));
 	}
+	LIGHT_VERTEX = VERTEX + normalize(NORMAL) * 0.022; // a simpler body throws the shadow: where it stands out of this one it would stain it
 	ALBEDO = c.rgb;
 	ROUGHNESS = is_hair > 0.5 ? 0.82 : 0.75;
 	SPECULAR = is_hair > 0.5 ? 0.06 : 0.35;
