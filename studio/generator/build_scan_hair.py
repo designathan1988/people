@@ -31,26 +31,29 @@ SOURCES = {
     "long_straight_fringe": dict(of="long_straight", src="usc/420", trim=5.7, slope=.35, kind="fall", m=20, firm=.06),
     "long_wavy": dict(name="Longo ondulado", src="usc/501", kind="fall", m=26, firm=.06),
     "long_wavy_side": dict(of="long_wavy", src="usc/219", kind="fall", m=26, firm=.06),
-    "long_wavy_fringe": dict(of="long_wavy", src="usc/91", trim=5.7, slope=.35, kind="fall", m=26, firm=.06),
+    "long_wavy_fringe": dict(of="long_wavy", src="usc/501", front="usc/420", trim=5.7, slope=.35, kind="fall", m=26, firm=.06),
     "blowout": dict(name="Ondas soltas", src="usc/188", kind="fall", m=28, firm=.07),
     "blowout_side": dict(of="blowout", src="usc/148", kind="fall", m=28, firm=.07),
-    "blowout_fringe": dict(of="blowout", src="usc/188", front="usc/91", trim=5.7, slope=.35, kind="fall", m=28, firm=.07),
+    "blowout_fringe": dict(of="blowout", src="usc/188", front="usc/420", trim=5.7, slope=.35, kind="fall", m=28, firm=.07),
     "curly": dict(name="Cacheado longo", src="usc/500", kind="fall", m=34, firm=.10),
     "curly_side": dict(of="curly", src="usc/53", kind="fall", m=34, firm=.10),
-    "curly_fringe": dict(of="curly", src="usc/500", front="usc/91", trim=5.7, slope=.35, kind="fall", m=34, firm=.10),
+    "curly_fringe": dict(of="curly", src="usc/500", front="usc/420", trim=5.7, slope=.35, kind="fall", m=34, firm=.10),
     "shoulder": dict(name="Médio ondulado", tidy=True, src="usc/501", hem=-12.5, kind="fall", m=24, firm=0.18),
-    "shoulder_side": dict(of="shoulder", src="usc/187", kind="fall", m=24, firm=0.18),
-    "shoulder_fringe": dict(of="shoulder", src="usc/175", trim=5.5, slope=.35, kind="fall", m=24, firm=0.18),
+    "shoulder_side": dict(of="shoulder", tidy=True, src="usc/219", hem=-12.5, kind="fall", m=24, firm=0.18),
+    "shoulder_fringe": dict(of="shoulder", tidy=True, src="usc/501", front="usc/420", hem=-12.5, trim=5.7, slope=.35, kind="fall", m=24, firm=0.18),
     "bob": dict(name="Chanel", tidy=True, src="usc/340", kind="fall", m=20, firm=0.27),
-    "bob_side": dict(of="bob", tidy=True, src="usc/183", kind="fall", m=20, firm=0.27),
+    "bob_middle": dict(of="bob", tidy=True, src="usc/501", hem=-6.5, kind="fall", m=20, firm=0.27),
+    "bob_side": dict(of="bob", tidy=True, src="usc/259", hem=-6.5, kind="fall", m=20, firm=0.27),
     "bob_fringe": dict(of="bob", tidy=True, src="usc/392", trim=5.7, slope=.35, kind="fall", m=20, firm=0.27),
     "swept": dict(name="Solto para trás", src="usc/46", kind="fall", m=20, firm=.08, burn=True),
+    "swept_fringe": dict(of="swept", src="usc/46", front="usc/420", trim=5.7, slope=.35, kind="fall", m=20, firm=.08, burn=True),
     "bangs": dict(name="Médio com franja reta", src="usc/429", trim=5.7, slope=.35, kind="fall", m=20, firm=0.20),
     "ponytail": dict(name="Rabo de cavalo", src="own/ponytail", kind="tie", m=26, clump=.25, mess=.6, frizz=.6, ragged=.16, firm=.05, burn=True),
     "ponytail_fringe": dict(of="ponytail", src="own/ponytail", front="usc/420", trim=5.7, slope=.35, kind="tie", m=26, clump=.25, mess=.6, frizz=.6, ragged=.16, firm=.05, burn=True),
     "bun": dict(name="Coque", src="own/bun", kind="bun", m=34, clump=.2, mess=.4, frizz=.7, ragged=.03, firm=.95, burn=True),
     "bun_fringe": dict(of="bun", src="own/bun", front="usc/420", trim=5.7, slope=.35, kind="bun", m=34, clump=.2, mess=.4, frizz=.7, ragged=.03, firm=.95, burn=True),
     "braids": dict(name="Tranças", src="usc/296", plait=dict(apart=1.60, pitch=2.3, round_=.25, hairs=13), hem=-13.0, kind="fall", m=84, bends=46, firm=.10, width=3.3),
+    "braids_fringe": dict(of="braids", src="usc/420", trim=6.4, slope=.35, plait=dict(apart=1.60, pitch=2.3, round_=.25, hairs=13), hem=-13.0, kind="fall", m=84, bends=46, firm=.10, width=3.3),
     "pixie": dict(calm=True, name="Curtinho repicado", src="usc/64", kind="short", m=14, count=46000, under=20000, firm=.35),
     "quiff": dict(name="Topete", src="usc/389", kind="short", m=14, count=46000, under=22000, clip=(.35, .50), top=(8.0, 11.2), nape=-4.6, clump=.5, firm=.45, burn=True),
     "side_part": dict(name="Social de lado", src="usc/357", kind="short", m=14, count=46000, under=20000, clip=(.35, .45), top=(8.0, 11.2), cap=9.0, nape=-4.2, firm=.45),
@@ -405,7 +408,10 @@ def plaited(c, head, D, r):
         if bare[k] < s_["round_"] * 3.8:
             break
         i = int(cKDTree(C[:, 0]).query(q[k])[1]); C = np.concatenate([C, (q[k] + (C[i] - C[i, 0]))[None]]); q0 = np.concatenate([q0, q[k][None]])
-    C = above(C, C[..., 1] < c["hem"] + r.normal(size=(len(C), 1)) * .8, 48); C = clear(D, LOW, CELL, C, wide * .55, 20)
+    low = C[..., 1] < c["hem"] + r.normal(size=(len(C), 1)) * .8
+    if "trim" in c:  # those over the forehead end above the brows
+        low |= (C[..., 1] < c["trim"] + r.normal(size=(len(C), 1)) * .25) & (C[..., 2] > 5.5) & (np.abs(C[..., 0]) < 6.4)
+    C = above(C, low, 48); C = clear(D, LOW, CELL, C, wide * .55, 20)
     for _ in range(40):  # none lies in another
         P = C[:, 3:].reshape(-1, 3); who = np.repeat(np.arange(len(C)), 45); pair = cKDTree(P).query_pairs(wide, output_type="ndarray"); pair = pair[who[pair[:, 0]] != who[pair[:, 1]]]
         if not len(pair):
@@ -523,12 +529,12 @@ def salon_cut(c, head, r):
         X = short_front(X, q, n, r)
     if c["kind"] in ("fall", "tie"):
         X = ends(X, r, c)
+    if c.get("burn"):  # before a fringe is cut, which adds hairs
+        X[burnt] = short_; X, tri, share, q, n = (v[~gone] for v in (X, tri, share, q, n))
     if "trim" in c:
         X, tri, share, q, n = fringed(X, tri, share, q, n, c, r)
     if c.get("coil"):
         X = coiled(X, r, *c["coil"])
-    if c.get("burn"):
-        X[burnt] = short_; X, tri, share, q, n = (v[~gone] for v in (X, tri, share, q, n))
     if c["clip"]:
         limit = shorn(head, q, c)[0] * (.9 + .2 * r.random(len(q))); size = np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1); ok = limit > min(1.1, .5 * c.get("cap", 9)); y = np.linspace(0, 1, m)[None] * np.minimum(limit / size, 1)[:, None] * (m - 1); i = np.minimum(y.astype(int), m - 2); f = (y - i)[..., None]; row = np.arange(len(X))[:, None]; X = (X[row, i] * (1 - f) + X[row, i + 1] * f)[ok]; tri, share, n = tri[ok], share[ok], n[ok]
     if c["kind"] == "short":
@@ -634,12 +640,20 @@ def let_down(head, D, Q):
     return out
 
 
+def parted(name):
+    """Where hair above the forehead goes to either side, in centimetres; above zero is the right of who looks on."""
+    h, a = pack.read(os.path.join(bh.OUT, name + ".people")); G = a["guides"][0].astype(float) * h["step"]; r = G[:, 0]; way = (G[:, 5] - r)[:, 0]; top = (r[:, 1] > np.percentile(r[:, 1], 55)) & (r[:, 2] > 0); c = np.linspace(-6, 6, 49)
+    return float(c[np.argmin([((way[top] > 0) != (r[top, 0] > x)).mean() for x in c])])
+
+
 def book():
     """Tells page and game which cuts there are, what can be changed on each, and which file holds it parted at the side or with a fringe."""
     out = {}
     for k, c in SOURCES.items():
         if "of" not in c:
-            out[k] = dict(name=c["name"], volume=True, partings=c["kind"] not in ("tie", "bun"), **{v: k + "_" + v for v in ("side", "fringe") if k + "_" + v in SOURCES})
+            out[k] = dict(name=c["name"], volume=True, partings=c["kind"] not in ("tie", "bun"), **{v: k + "_" + v for v in ("side", "middle", "fringe") if k + "_" + v in SOURCES})
+            if "side" in out[k] and parted(out[k]["side"]) > 0:
+                out[k]["turned"] = True  # measured on a head parted on the right of the picture: it is the left one that is mirrored
     json.dump(out, open(os.path.join(bh.OUT, "hair.json"), "w"), ensure_ascii=False, indent=1)
 
 

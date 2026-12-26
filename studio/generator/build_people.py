@@ -146,9 +146,14 @@ def warp(b, d, q, tie="tie", share="tie_share"):
     return q * b.scale + terms(q) @ k + (left[d[tie].astype(int)] * (d[share] / 255)[..., None]).sum(1)
 
 
+def turned(k):
+    """Whether this cut is worn as in a mirror: some were measured parted on the other side."""
+    c = json.load(open(os.path.join(paths.PEOPLE, "hair", "hair.json"))).get(k["style"], {}); return k["part"] in ("left", "right") and (k["part"] == "right") != c.get("turned", False)
+
+
 def hair_file(k):
     """The file that holds this cut parted this way, or with a fringe."""
-    c = json.load(open(os.path.join(paths.PEOPLE, "hair", "hair.json"))).get(k["style"], {}); return c["fringe"] if k["fringe"] >= .5 and "fringe" in c else c["side"] if k["part"] in ("left", "right") and "side" in c else k["style"]
+    c = json.load(open(os.path.join(paths.PEOPLE, "hair", "hair.json"))).get(k["style"], {}); return c["fringe"] if k["fringe"] >= .5 and "fringe" in c else c["side"] if k["part"] in ("left", "right") and "side" in c else c["middle"] if k["part"] == "middle" and "middle" in c else k["style"]
 
 
 # ---- hair: guides as hair.js rests them, then flat locks along some of them
@@ -161,7 +166,7 @@ def guides(b):
     for j in range(1, 20):
         out[:, j] = out[:, j - 1] + unit(R[:, j] - R[:, j - 1]) * seg[:, j - 1, None]
     n = b.n[tied["guide_point"][:, 0]]
-    if "shape" in d and k["part"] == "right":  # a measured cut turns its other side
+    if "shape" in d and turned(k):  # a measured cut turns its other side
         out, n = out * [-1, 1, 1], n * [-1, 1, 1]
     return out, n, seg.sum(1), min(1, k["length"])
 
@@ -174,7 +179,7 @@ def cards(b, level):
     d = read("hair/" + hair_file(k))[1]; P = warp(b, d, d["hull_%d" % level].astype(float), "hull_tie_%d" % level, "hull_share_%d" % level); t = d["hull_index_%d" % level].astype(int); uv = d["hull_uv_%d" % level].astype(float); uv = np.stack([uv[:, 0], 1 - np.minimum(uv[:, 1] / min(1, k["length"]), .999)], 1)
     t = t[(uv[:, 1][t] > .03).any(1)] if k["length"] < .97 else t; uv[:, 1] = np.maximum(uv[:, 1], .012)  # what is cut off is not there
     neck, ears = b.joints[26, 1], b.joints[11, 1] + .02; h = np.clip((P[:, 1] - neck) / (ears - neck), 0, 1); uv[:, 1] = np.maximum(uv[:, 1], .012 + .328 * h * h * (3 - 2 * h))  # tips are open below the ears only: a hole in the crown would be a dark ring
-    if k["part"] == "right":
+    if turned(k):
         P, t = P * [-1, 1, 1], t[:, [0, 2, 1]]
     N = compose.gather(P, t, len(P)); P = P + N * (.016 * step(b.joints[26, 1] + .01, b.joints[26, 1] - .07, P[:, 1]))[:, None]  # it lies on the clothes, not in them
     low = step(b.joints[26, 1] + .02, b.joints[26, 1] - .10, P[:, 1]) * .65; bones = np.zeros((len(P), 4), "u1"); bones[:, 0] = 11; bones[:, 1] = 42; W = np.stack([1 - low, low, low * 0, low * 0], 1); bones[W == 0] = 0

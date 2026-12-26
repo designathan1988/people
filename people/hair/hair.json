@@ -18,7 +18,8 @@
   "volume": true,
   "partings": true,
   "side": "blowout_side",
-  "fringe": "blowout_fringe"
+  "fringe": "blowout_fringe",
+  "turned": true
  },
  "curly": {
   "name": "Cacheado longo",
@@ -39,12 +40,14 @@
   "volume": true,
   "partings": true,
   "side": "bob_side",
+  "middle": "bob_middle",
   "fringe": "bob_fringe"
  },
  "swept": {
   "name": "Solto para trás",
   "volume": true,
-  "partings": true
+  "partings": true,
+  "fringe": "swept_fringe"
  },
  "bangs": {
   "name": "Médio com franja reta",
@@ -66,7 +69,8 @@
  "braids": {
   "name": "Tranças",
   "volume": true,
-  "partings": true
+  "partings": true,
+  "fringe": "braids_fringe"
  },
  "pixie": {
   "name": "Curtinho repicado",

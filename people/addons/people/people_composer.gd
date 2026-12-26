@@ -881,7 +881,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 	h.fits = _fits()
 	if cut.has("shape"):
 		h.cut = style
-		h.flip = -1.0 if part == "right" else 1.0
+		h.flip = -1.0 if _store.is_turned(_a.text("hair.style"), part) else 1.0
 	var tags: PackedByteArray = PackedByteArray()
 	tags.resize(640 * 2)
 	var seg: PackedFloat32Array = PackedFloat32Array()

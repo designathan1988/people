@@ -154,7 +154,18 @@ func hair_file(style: String, part: String, fringe: float) -> String:
 		return str(cut["fringe"])
 	if (part == "left" or part == "right") and cut.has("side"):
 		return str(cut["side"])
+	if part == "middle" and cut.has("middle"):
+		return str(cut["middle"])
 	return style
+
+
+## Whether a cut is worn as in a mirror: some were measured parted on the other side.
+func is_turned(style: String, part: String) -> bool:
+	if part != "left" and part != "right":
+		return false
+	hair_file(style, part, 0.0)  # reads the book
+	var other: bool = _book.has(style) and PeoplePack.map(_book[style]).has("turned")
+	return (part == "right") != other
 
 
 func haircut(style: String) -> PeoplePack:
