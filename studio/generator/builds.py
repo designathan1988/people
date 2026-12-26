@@ -2,13 +2,16 @@
 
 The builds are made of the shapes that anatomists and artists drew for the body we use (MPFB, folder targets): belly, back, thigh, calf, upper arm, forearm, neck. How much of each was found so that a tape round
 chest, waist, hips, limbs and neck gives what ANSUR II says of people of that height and weight, with the figure each is meant to have. Joints never move; points keep their order.
-The women's builds are in women.py; hands() and calves() serve every body, theirs too. Run it after women.py, once a file."""
+The women's builds are in women.py; hands(), fingers() and calves() serve every body, theirs too. Run it after women.py, once a file."""
 import functools
 import os
 import sys
 
 import numpy as np
 from scipy import sparse
+from scipy.interpolate import PchipInterpolator
+from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.spatial import cKDTree
 
 import pack
 import paths
@@ -82,6 +85,63 @@ def hands(P, J):
     return P
 
 
+def cut(P, tri, o, u):
+    """Where the plane through o, across u, cuts the faces."""
+    d = (P - o) @ u; m = (d[tri] > 0).sum(1); t = tri[(m > 0) & (m < 3)]; e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = e[(d[e[:, 0]] > 0) != (d[e[:, 1]] > 0)]; return P[e[:, 0]] + (P[e[:, 1]] - P[e[:, 0]]) * (d[e[:, 0]] / (d[e[:, 0]] - d[e[:, 1]]))[:, None] - o
+
+
+@functools.lru_cache(None)
+def opened():
+    """The points of the body on the model's open hand, where no finger is folded."""
+    return pack.read(os.path.join(paths.PEOPLE, "library", "core.people"))[1]["own"].astype(float)
+
+
+def slices(P, J, f, c):
+    """A finger along a smooth axis through its joints, millimetre by millimetre: its points and their places (along, across, towards the pads), the axis, and how far each slice reaches."""
+    I, _, _, tri, skin, _ = core_(); j = [J[I[f"{f}_0{k}{c}"]] for k in (1, 2, 3)]; own = share(f + "_01" + c, f + "_02" + c, f + "_03" + c); k = np.flatnonzero((own > .4) & skin); u = (j[2] - j[1]) / np.linalg.norm(j[2] - j[1]); end = share(f + "_03" + c)[k] > .5; j.append(j[2] + u * ((P[k][end] - j[2]) @ u).max())
+    L = np.r_[0, np.cumsum([np.linalg.norm(b - a) for a, b in zip(j, j[1:])])]; at = np.arange(0, L[3], .0005); axis = np.stack([np.interp(at, L, np.array(j)[:, e]) for e in range(3)], 1); ends = np.concatenate([2 * axis[0] - axis[24:0:-1], axis, 2 * axis[-1] - axis[-2:-26:-1]]); axis = np.stack([gaussian_filter1d(ends[:, e], 8)[24:-24] for e in range(3)], 1); go = np.gradient(axis, axis=0); go /= np.linalg.norm(go, axis=1, keepdims=True)
+    faces = tri[(own > .4)[tri].all(1)]; rows = np.arange(0, len(at) - 2, 2); cuts = [cut(P, faces, axis[i], go[i]) for i in rows]; ok = np.array([len(x) > 7 for x in cuts])
+    # the joints lie under the back of a finger: the pads are on the other side
+    pad = sum((x.max(0) + x.min(0)) / 2 for i, x in zip(rows, cuts) if len(x) > 7 and L[1] + .004 < at[i] < L[3] - .010); up = pad - go * (go @ pad)[:, None]; up /= np.linalg.norm(up, axis=1, keepdims=True); side = np.cross(go, up)
+    box = np.array([[(x @ side[i]).min(), (x @ side[i]).max(), (x @ up[i]).min(), (x @ up[i]).max()] if len(x) > 7 else [np.nan] * 4 for i, x in zip(rows, cuts)]); s = at[rows]; box = np.stack([median_filter(np.interp(s, s[ok], b[ok]), 5, mode="nearest") for b in box.T], 1)
+    near = cKDTree(axis).query(P[k])[1]; along = at[near] + ((P[k] - axis[near]) * go[near]).sum(1); near = np.clip(np.round(along / .0005).astype(int), 0, len(at) - 1); q = P[k] - axis[near]; place = np.stack([along, (q * side[near]).sum(1), (q * up[near]).sum(1)], 1)
+
+    def put(place):
+        i = np.clip(np.round(place[:, 0] / .0005).astype(int), 0, len(at) - 1); return axis[i] + go[i] * (place[:, 0] - at[i])[:, None] + side[i] * place[:, 1:2] + up[i] * place[:, 2:]
+    return k, L, s, box, place, put
+
+
+def fingers(P, J, knuckles):
+    """A finger is no string of beads: it grows evenly thinner, its pads bulge on the side of the palm, the knuckles keep the share `knuckles` of what they stood out, the tip is round.
+
+    The body's own knuckles lie a centimetre beyond the joints of the skeleton: it bent where it was thin and bulged where it did not, and at the first joint the net lay folded over itself. So the rings of
+    the net are first laid one after the other as on the open hand; then every slice is made as wide, as high on the back and as deep on the pads as it should be. Nails go along."""
+    I = core_()[0]; P = P.copy(); blur = lambda v, w: gaussian_filter1d(v, w, mode="nearest"); S = np.linalg.norm(J[I["middle_01_l"]] - J[I["hand_l"]]) / .113
+    for c in ("_l", "_r"):
+        for f in FINGERS:
+            thumb = f == "thumb"
+
+            def leaves(L, s, box):
+                """Where it leaves the hand: from there on it is no wider than its own taper says."""
+                wide, thick = box[:, 1] - box[:, 0], box[:, 3] - box[:, 2]; body = (s > L[1] + (.024 if thumb else .006) * S) & (s < L[3] - .013 * S); line = lambda v: np.polyval(np.polyfit(s[body], v[body], 1), s); return s[(s < (L[2] - .006 if thumb else L[1] + .006 * S)) & ((wide > 1.12 * line(wide)) | (thick > 1.28 * line(thick)))].max(initial=.004)
+            k, L, s, box, place, put = slices(P, J, f, c); root = min(leaves(L, s, box), L[1]) if not thumb else leaves(L, s, box); o = opened()[k]; far = share(f + "_03" + c)[k] > .8; d = np.linalg.svd(o - o.mean(0), full_matrices=False)[2][0]; o = (o - o.mean(0)) @ (d * np.sign(d @ (o[far].mean(0) - o.mean(0)))); near = np.exp(-((o[:, None] - o[None]) / .42) ** 2); even_ = (near @ place[:, 0]) / near.sum(1); order = np.argsort(o)
+            # skin that belongs to two bones alike lies over their joint, or it stands out like a sleeve when the finger bends
+            part = [share(f"{f}_0{i}{c}")[k] for i in (1, 2, 3)]; half = lambda a, b: np.median(o[np.argsort(np.abs(part[a] - .5) + np.abs(part[b] - .5))[:14]]); start = np.interp(min(root, L[1] - .006) if not thumb else root, np.maximum.accumulate(even_[order]), o[order]); pins = ([] if thumb else [half(0, 1)]) + [half(1, 2), o.max()]; pins = [min(start, pins[0] - .4)] + pins; even_ = np.where(o > pins[0], PchipInterpolator(pins, [np.interp(pins[0], o[order], even_[order])] + list(L[2:4] if thumb else L[1:4]))(np.clip(o, pins[0], pins[-1])), even_)
+            to = place.copy(); to[:, 0] = even_ + np.clip(.35 * (place[:, 0] - even_), -.0012, .0012); low = root if thumb else min(root, L[1] - .004); on = step(low - .005, low + .002, place[:, 0]) * step(L[3] - .010 * S, L[3] - .020 * S, place[:, 0]); to = place + (to - place) * on[:, None]; P[k] += put(to) - put(place)
+            k, L, s, box, place, put = slices(P, J, f, c); root = leaves(L, s, box); wide, thick = box[:, 1] - box[:, 0], box[:, 3] - box[:, 2]; body = (s > root + .002) & (s < L[3] - .013 * S); line = lambda v: np.polyval(np.polyfit(s[body], v[body], 1), s)
+            lw, lb, lp = line(wide), line(box[:, 2]), line(box[:, 3]); less = lambda v, l: l + np.where(v > l, knuckles, .15) * (v - l); half, back = less(wide, lw * 1.012) / 2, -less(-box[:, 2], -lb); joints = [max(root, .004)] + ([] if thumb else [L[1]]) + [L[2], L[3] - .004 * S]; swell = np.zeros(len(s))
+            for n, (a, b) in enumerate(zip(joints, joints[1:])):
+                if b - a > .008:
+                    swell += np.where((s > a) & (s < b), np.sin(np.pi * np.clip((s - a) / (b - a), 0, 1)) ** 1.5, 0) * (.0011 if n == len(joints) - 2 else .0007) * S
+            half, back, palm = (blur(v, 2.0) for v in (half, back, lp + .2 * np.clip(box[:, 3] - lp, -.002, .002) + swell)); a = np.interp(L[3] - .009 * S, s, half) * 1.15; t = np.clip((s - L[3] + a) / a, 0, 1); last = s < L[3] - a; half, back, palm = (np.where(last, v, v[last][-1]) for v in (half, back, palm)); round_ = np.sqrt(1 - t ** 2)
+            old = (box[:, 0] + box[:, 1]) / 2, wide / 2, (box[:, 2] + box[:, 3]) / 2, thick / 2; new = blur(old[0], 6), half * round_, (back + palm) / 2, (palm - back) / 2 * round_; O, N = ([np.interp(place[:, 0], s, v) for v in m] for m in (old, new)); grow = lambda n, o: np.clip(n / np.maximum(o, 1e-5), .6, 1.7)
+            to = np.stack([place[:, 0], N[0] + (place[:, 1] - O[0]) * grow(N[1], O[1]), N[2] + (place[:, 2] - O[2]) * grow(N[3], O[3])], 1); to = place + (to - place) * step(root, root + .007 * S, place[:, 0])[:, None]
+            # the last ring lies on the round of the tip, or the finger ends as if cut off; under the nail only from side to side
+            w_, t_, m_, x_ = half[-1], (palm[-1] - back[-1]) / 2, (palm[-1] + back[-1]) / 2, new[0][-1]; rim = L[3] - a * (1 - np.sqrt(np.clip(1 - ((to[:, 1] - x_) / w_) ** 2 - (np.maximum(to[:, 2] - m_, 0) / t_) ** 2, 0, 1))); to[:, 0] += .9 * np.clip(rim - to[:, 0], -.003 * S, .003 * S) * step(L[3] - .0055 * S, L[3] - .0025 * S, place[:, 0]); P[k] += put(to) - put(place)
+            on = np.zeros(len(P)); on[k] = step(root, root + .006 * S, place[:, 0]) * step(L[3] - .013 * S, L[3] - .021 * S, place[:, 0]); P = even(P, on * .7, 3)
+    return P
+
+
 def calves(P, J, much=.011):
     """A straight leg: the calf swells inwards as much as outwards."""
     I = core_()[0]; tall = J[I["head"], 1] / 1.476; P = P.copy()
@@ -113,18 +173,20 @@ def calm(D, P, J, rounds=30):
 
 def shape(ref):
     f = os.path.join(SHAPES, "shape_%02d.people" % ref); h, a = pack.read(f)
-    if h.get("limbs"):
+    if h.get("fingers"):
         return
-    a = {k: np.array(v) for k, v in a.items()}; P = a["points"].astype(float); J = a["joints"].astype(float); was = P.copy(); child = h["age"] == "child"
+    a = {k: np.array(v) for k, v in a.items()}; P = a["points"].astype(float); J = a["joints"].astype(float); was = P.copy(); child, man = h["age"] == "child", h["sex"] == "m"
     if ref in BUILD and not h.get("build"):
         import build_core
         wish = tuple((n.replace("/l-", "/%s-" % s), w) for n, w in BUILD[ref].items() for s in ("lr" if "/l-" in n else "l")); P = P + calm(build_core.points_of(ref, extra=wish)[0] - build_core.points_of(ref)[0], P, J)
         if child:
-            P = shoulders(P, J, .15 if h["sex"] == "m" else .09)
-    P = calves(hands(P, J), J, .005 if child else .010)
-    if not child and h["sex"] == "m":
-        P = apple(P, J, {12: .0030, 13: .0055}.get(ref, .0045))
-    a["points"] = P.astype("f4"); h.pop("arrays"); h["build"] = h["limbs"] = True; pack.write(f, a, **h); print("shape %02d" % ref, h["sex"], h["age"], "moved up to %.1f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000))
+            P = shoulders(P, J, .15 if man else .09)
+    if not h.get("limbs"):
+        P = calves(hands(P, J), J, .005 if child else .010)
+        if man and not child:
+            P = apple(P, J, {12: .0030, 13: .0055}.get(ref, .0045))
+    P = fingers(P, J, .20 if child else {5: .45, 13: .60}.get(ref, .45 if man else .25))  # age shows in the knuckles
+    a["points"] = P.astype("f4"); h.pop("arrays"); h["build"] = h["limbs"] = h["fingers"] = True; pack.write(f, a, **h); print("shape %02d" % ref, h["sex"], h["age"], "moved up to %.1f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000))
 
 
 if __name__ == "__main__":

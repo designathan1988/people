@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode sss_mode_skin, diffuse_burley, specular_schlick_ggx;
 #include "people_common.gdshaderinc"
 
+uniform sampler2D beard_map : filter_linear_mipmap, repeat_disable, hint_default_black; // how much of the skin the beard covers
+uniform vec3 beard_seen = vec3(0.02);
 uniform sampler2D pigment_young : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D pigment_old : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief_young : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -172,6 +174,10 @@ void fragment() {
 	float lip = is_face ? b.r : 0.0;
 	float dark = min(-deep * 3.6, 0.24);
 	ALBEDO = skin_colour(a, b, u, r.z, soft_lid * 0.9, ear) * smoothstep(-0.05, 0.5, r.z) * (deep < 0.0 ? 1.0 - dark * vec3(0.7, 1.0, 1.0) : vec3(1.0));
+	float point = abs(2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)) * (PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : -VERTEX.z); // metres in one point of the screen
+	if (is_face) { // from some metres off the hairs of a beard are finer than a point: the skin shows them
+		ALBEDO = mix(ALBEDO, beard_seen, texture(beard_map, UV).r * smoothstep(0.0010, 0.0035, point));
+	}
 	float wet = is_face ? smoothstep(0.35, 0.75, COLOR.r) : 0.0; // the edge of the lids: COLOR.r is 1 at 1.4 cm from the middle of the eye, 0 at 1.8
 	ALBEDO = mix(ALBEDO, mix(ALBEDO * vec3(0.62, 0.36, 0.34), vec3(0.25, 0.075, 0.065) * mix(1.0, 0.5, smoothstep(1.0, 2.8, tone.x)), 0.72), wet * mix(0.88, 0.62, smoothstep(3.45, 3.75, place.y)));
 	ALBEDO = mix(ALBEDO, vec3(0.48, 0.135, 0.115) * mix(1.0, 0.50, smoothstep(0.8, 2.8, tone.x)), flesh * 0.85);
@@ -190,6 +196,5 @@ void fragment() {
 		float thin = smoothstep(7.4, 8.6, abs(place.x)) * (1.0 - smoothstep(4.8, 6.2, place.y)) * smoothstep(-3.2, -1.6, place.y);
 		BACKLIGHT = vec3(0.09, 0.024, 0.014) * thin * mix(1.0, 0.35, smoothstep(0.8, 2.6, tone.x));
 	}
-	float point = abs(2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)) * (PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : -VERTEX.z); // metres in one point of the screen
 	SSS_STRENGTH = (is_face ? 0.40 : 0.30) * smoothstep(0.1, 0.55, r.z) * (1.0 - smoothstep(0.0011, 0.0021, point)); // from some metres off light creeps less than a point, and the engine draws stripes instead
 }

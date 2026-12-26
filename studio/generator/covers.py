@@ -1,4 +1,4 @@
-"""covers.py [garment ...] : which faces of the body a top or a dress hides, found by looking: from each face outwards, forty ways, on everybody who wears that cut, with the arms as they are measured and hanging.
+"""covers.py [garment ...] : which faces of the body a top or a dress hides, found by looking: from each face outwards, forty ways, on people of every build who wear that cut, with the arms as they are measured and hanging.
 What can be seen past a hem, an armhole or a neck stays. May run again at any time, and has to after a body or a garment has changed."""
 import os
 import sys
@@ -11,7 +11,7 @@ import compose
 import pack
 import paths
 
-WEARERS = dict(f=range(0, 6), g=(6, 7), m=range(8, 14), b=(14, 15)); k_ = np.arange(40) + .5; z_ = .22 + .78 * k_ / 40; WAYS = np.stack([np.cos(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), np.sin(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), z_], 1)
+WEARERS = dict(f=(0, 1, 2, 3, 5), g=(6,), m=(8, 9, 10, 11, 13), b=(14,)); k_ = np.arange(40) + .5; z_ = .22 + .78 * k_ / 40; WAYS = np.stack([np.cos(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), np.sin(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), z_], 1)
 
 
 @nb.njit(cache=True)

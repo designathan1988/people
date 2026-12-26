@@ -88,6 +88,9 @@ def take_in(name, folder=None):
         m = np.flatnonzero(used & (comp == z))
         if len(m) < 90 and np.ptp(places[k0][m], axis=0).max() < .05 and arm[m].max() < .35:
             i = main[beneath.query(places[k0][m].mean(0))[1]]; tie[m] = tie[i]; share[m] = share[i]
+    on = np.flatnonzero(used & (comp == comp[main[0]]) & (arm > .8)); m = np.flatnonzero(used & (comp != comp[main[0]]) & (arm > .8))
+    if len(on) and len(m):  # what is sewn to a sleeve is tied to the arm as the sleeve is, not to the hip it hung beside
+        i = on[cKDTree(places[k0][on]).query(places[k0][m])[1]]; tie[m] = tie[i]; share[m] = share[i]
     first = np.unique(one, return_index=True)[1][one]; near = np.abs(places[k0][first] - places[k0]).max(1) < 2e-5; first = np.where(near, first, np.arange(len(one))); tie, share = tie[first], share[first]  # points that share a place share all of it
     share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
     off = {k: places[k] - (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) for k, b in bodies.items()}; h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
@@ -169,6 +172,9 @@ def falls(name, folder=None):
             ring = P[:, [0, 2]] - line(P[:, 1]); t = np.arctan2(ring[:, 0], ring[:, 1]); r = np.hypot(*ring.T); near, i = cKDTree(P[leg]).query(P[leg], k=12); inner = np.where(near < .009, r[leg][i], 0).max(1) - r[leg]; layer = np.where(P[leg, 1] < low + .06 * S, np.clip(inner, 0, .0035), 0)
             q = np.stack([np.sin(t) * .10, np.cos(t) * .10, y_new], 1); outer = leg[layer < .0010]; near, i = cKDTree(q[outer]).query(q[leg], k=min(260, len(outer))); wt = np.exp(-(near / .042) ** 2) + 1e-9; even = (wt * r[outer][i]).sum(1) / wt.sum(1)
             up = (y_new[leg] - goal) / S; front = np.cos(t[leg]); soft = np.maximum(front, 0) ** 1.5 if name != "joggers" else .6 + .4 * front; even = even + deep * S * soft * (np.exp(-((up - .050) / .020) ** 2) - .7 * np.exp(-((up - .092) / .022) ** 2)); on = step(y1 + .01 * S, y1 - .09 * S, P[leg, 1]); new_r = even - layer; y_ = y_new[leg] + (.006 * front * step(.10, .0, up) if name != "joggers" else 0) * S; c = line(y_); X = np.stack([c[:, 0] + np.sin(t[leg]) * new_r, y_, c[:, 1] + np.cos(t[leg]) * new_r], 1); P[leg] += (X - P[leg]) * on[:, None]; laid.append(leg[on > .5])
+            if name == "jeans_slim":  # tight cloth: the creases behind the thigh stay in the picture, its outline is even
+                hip = b.joints[knee + 40]; k1 = b.joints[knee]; m = np.flatnonzero(used & (P[:, 0] * s > 0) & (P[:, 1] < hip[1] + .02 * S) & (P[:, 1] > k1[1] - .14 * S)); e = np.clip((P[m, 1] - k1[1]) / (hip[1] - k1[1]), -.4, 1)[:, None]; c = (k1 + (hip - k1) * e)[:, [0, 2]]; ring = P[m][:, [0, 2]] - c; t = np.arctan2(ring[:, 0], ring[:, 1]); r = np.hypot(*ring.T); q = np.stack([np.sin(t) * .08, np.cos(t) * .08, P[m, 1]], 1); near, i = cKDTree(q).query(q, k=90); wt = np.exp(-(near / .024) ** 2); even = (wt * r[i]).sum(1) / wt.sum(1); wt = wt * (np.abs(r[i] - even[:, None]) < .010) + 1e-9; even = (wt * r[i]).sum(1) / wt.sum(1)
+                move = np.clip(even - r, -.008, .008) * step(hip[1] - .01 * S, hip[1] - .07 * S, P[m, 1]) * step(k1[1] - .14 * S, k1[1] - .09 * S, P[m, 1]); P[m, 0] += np.sin(t) * move; P[m, 2] += np.cos(t) * move
         rims(P, T, 12, lambda X: X[:, 1] < X[:, 1].min() + .10 * S)
         first = np.unique(one, return_index=True)[1][one]; P = np.where(np.isfinite(P[first]).all(1)[:, None], P[first], P); a["fit_" + k] = a["fit_" + k] * h["step"] + P - was; print(name, k, "laid even below the knee, up to %.0f mm" % (np.linalg.norm(P - was, axis=1).max() * 1000), flush=True)
     fits = [k for k in REF if "fit_" + k in a]; h["step"] = float(max(np.abs(a["fit_" + k]).max() for k in fits) / 32700)

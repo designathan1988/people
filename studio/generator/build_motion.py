@@ -196,10 +196,12 @@ def hung(R, hip, who, walks=False):
         a0, n0, _ = palm(J, c); tip = r.unit(P[:, I["middle_03_" + c]] - P[:, I["middle_02_" + c]]); H = R[:, I["hand_" + c]]
         if np.degrees(np.median(np.arctan2((tip * (H @ n0)).sum(1), (tip * (H @ a0)).sum(1))[k > .29])) > 90:  # it carries something
             continue
+        side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); held = [I["hand_" + c]] + fingers_of(c)
+        R[:, held] = around(front, np.maximum(b - np.radians(9) - side(H @ a0), 0) * k * sg)[:, None] @ R[:, held]; P = r.places(R, J, hip)  # a wrist that hangs is hardly bent
         x = touch.posed(R, P, J, *arms["hand_" + c]); gap = np.full(len(R), 9.0)
         for name in ("thigh_" + c, "pelvis"):
             V, N, tree = skins[name]; b = I[name]; y = np.einsum("tij,tpi->tpj", R[:, b], x - P[:, b][:, None]) + J[b]; d, i = tree.query(y.reshape(-1, 3)); d = d * np.sign(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1)); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
-        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .026, 0, .12), 9, mode="nearest"), 4); side = lambda v: np.arctan2((v * left).sum(1) * sg, -v[:, 1]); a, b = side(u), side(f); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
+        spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .026, 0, .12), 9, mode="nearest"), 4); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
         for _ in range(4):
             a2 -= (A * np.sin(a2) + B * np.sin(a2 + lean) - want) / (A * np.cos(a2) + B * np.cos(a2 + lean))
         a2 = np.maximum(a2, np.minimum(a, np.radians(3))); k = r.smooth(k, 2); R[:, I["upperarm_" + c]] = around(front, (a2 - a) * k * sg) @ R[:, I["upperarm_" + c]]; low = [I["forearm_" + c], I["hand_" + c]] + fingers_of(c); R[:, low] = around(front, (a2 + lean - b) * k * sg)[:, None] @ R[:, low]
@@ -292,7 +294,7 @@ def make(who, clip):
     if clip in touch.VEHICLES + ("chairSit",):
         R, p, time = vehicle(who, clip)
         if clip not in GRASP:
-            R = hands.able(free_on(R, p, who, True, 1), J)
+            n = len(R) - 1; ring = np.arange(-45, n + 46) % n; R = hands.able(free_on(R[ring], p[ring], who, True, 1), J)[45:46 + n]
         return finished(R, p, time, loops, J)
     q, p, time, spec = source(who, clip, loops); walks = clip.startswith(("walk", "run")) and clip != "walkRest"; trunk, arms, longer, near = PACE[sex].get(clip, (1, 1, 1, 0)); runs = clip.startswith("run")
     if spec.get("idle"):  # an arm that only got in the way hangs as when idle
