@@ -1,3 +1,9 @@
+a92ca41  2026-12-26 11:34  The street with fifty people, final version
+ea1390a  2026-12-26 11:20  Pictures with the final version; what was measured on all 61 movements
+56aff07  2026-12-26 10:49  The blouse's neck is clean; notes on shadows
+e2a8bdf  2026-12-26 10:34  Skirts and hems lie on the thighs of who sits, on the page and in the game
+3a5cabc  2026-12-26 10:12  Hair leaves the body on one side: none of it stays inside a bent chest
+3309484  2026-12-26 10:04  List of commits brought up to date
 9d7c252  2026-12-26 10:04  All sixteen faces, page beside game, final version
 5a4cad3  2026-12-26 09:28  Street with the final version; the page fits its size limit; notes
 5071572  2026-12-26 09:03  Pictures of all people and garments with the final clothes
