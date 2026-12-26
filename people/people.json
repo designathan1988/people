@@ -355,13 +355,13 @@
      "pieces": 12
     },
     "medium": {
-     "triangles": 5453,
-     "points": 3729,
+     "triangles": 5477,
+     "points": 3753,
      "pieces": 7
     },
     "far": {
-     "triangles": 1275,
-     "points": 1018,
+     "triangles": 1283,
+     "points": 1028,
      "pieces": 7
     }
    }

@@ -1150,13 +1150,23 @@ func _fits() -> PackedVector3Array:
 
 
 # Flat locks along some of the guides, for the distance.
+# A shorter cut has a shorter fringe: over the forehead the skin of hair is drawn up to where the strands now end. Centimetres, as the hull was made.
+static func _trimmed(p: PackedVector3Array, longest: float) -> PackedVector3Array:
+	if longest < 0.97:
+		for i: int in p.size():
+			var on: float = smoothstep(4.0, 7.0, p[i].z) * smoothstep(2.0, 4.0, p[i].y) * (1.0 - longest)
+			var up: float = maxf(11.0 - p[i].y, 0.0) * on
+			p[i] += Vector3(0.0, up, -0.22 * up)
+	return p
+
+
 func _cards(cut: PeoplePack, flip: float) -> void:
 	# the hair as one skin (studio/generator/hair_hull.py), bent onto this head
 	var longest: float = clampf(_a.number("hair.length"), 0.05, 1.0)
 	var neck: float = _model.joints[26].y
 	for level: int in 2:
 		var name: String = "_%d" % (level + 2)
-		var p: PackedVector3Array = _warp(cut, cut.vectors("hull" + name), "hull_tie" + name, "hull_share" + name)
+		var p: PackedVector3Array = _warp(cut, _trimmed(cut.vectors("hull" + name), longest), "hull_tie" + name, "hull_share" + name)
 		var u: PackedFloat32Array = cut.floats("hull_uv" + name)
 		var index: PackedInt32Array = PackedInt32Array()
 		var all: PackedInt32Array = cut.ints("hull_index" + name)

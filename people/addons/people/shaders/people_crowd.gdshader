@@ -90,7 +90,7 @@ void vertex() {
 		}
 	}
 	VERTEX = v;
-	NORMAL = normalize(n);
+	NORMAL = normalize(n + (UV.x < 0.75 && UV.y < 0.4375 && CUSTOM0.w != 1.0 ? vec3(0.0, 0.22, 0.0) : vec3(0.0))); // light goes round in skin: no hard shade below a chin
 	is_hair = CUSTOM0.w == 1.0 ? 1.0 : 0.0;
 }
 

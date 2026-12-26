@@ -134,7 +134,7 @@ def hair_picture(a, w, h, seed=4):
             a0, a1 = int(max(0, x[q] - t / 2)), int(min(w, x[q] + t / 2 + 1)); al[q, a0:a1] = 1; br[q, a0:a1] = b
     al[: int(h * .70)] = 1  # closed down to where the ends begin
     # brighter than one strand: light goes from strand to strand, and white hairs catch more of it than the others
-    c = linear(k["color"]) * 1.25 + .004; tip = linear(k["tip_color"]) * .75 if k["tip_color"] else c * 1.35 + .003; g = step(.15, .95, np.arange(h) / h)[:, None, None]; c = c * (1 - g) + tip * g; grey = r.random((1, w, 1)) < k["grey"] * 2; c = np.where(grey, np.array([.33, .322, .308]), c) * np.where(br > 0, br, .8)[..., None]; return np.clip(c, 0, 1), cv2.GaussianBlur(al, (3, 3), 0)
+    c = linear(k["color"]) * 1.25 + .004; tip = linear(k["tip_color"]) * 1.15 if k["tip_color"] else c * 1.35 + .003; g = step(.10, .72, np.arange(h) / h)[:, None, None]; c = c * (1 - g) + tip * g; grey = r.random((1, w, 1)) < k["grey"] * 2; c = np.where(grey, np.array([.33, .322, .308]), c) * np.where(br > 0, br, .8)[..., None]; return np.clip(c, 0, 1), cv2.GaussianBlur(al, (3, 3), 0)
 
 
 def warp(b, d, q, tie="tie", share="tie_share"):
@@ -176,7 +176,10 @@ def cards(b, level):
     k = b.a["hair"]
     if k["style"] == "none":
         return None
-    d = read("hair/" + hair_file(k))[1]; P = warp(b, d, d["hull_%d" % level].astype(float), "hull_tie_%d" % level, "hull_share_%d" % level); t = d["hull_index_%d" % level].astype(int); uv = d["hull_uv_%d" % level].astype(float); uv = np.stack([uv[:, 0], 1 - np.minimum(uv[:, 1] / min(1, k["length"]), .999)], 1)
+    d = read("hair/" + hair_file(k))[1]; P = d["hull_%d" % level].astype(float)
+    if k["length"] < .97:  # a shorter cut has a shorter fringe (people_composer.gd, _trimmed)
+        up = np.maximum(11 - P[:, 1], 0) * step(4, 7, P[:, 2]) * step(2, 4, P[:, 1]) * (1 - k["length"]); P = P + up[:, None] * [0, 1, -.22]
+    P = warp(b, d, P, "hull_tie_%d" % level, "hull_share_%d" % level); t = d["hull_index_%d" % level].astype(int); uv = d["hull_uv_%d" % level].astype(float); uv = np.stack([uv[:, 0], 1 - np.minimum(uv[:, 1] / min(1, k["length"]), .999)], 1)
     t = t[(uv[:, 1][t] > .03).any(1)] if k["length"] < .97 else t; uv[:, 1] = np.maximum(uv[:, 1], .012)  # what is cut off is not there
     neck, ears = b.joints[26, 1], b.joints[11, 1] + .02; h = np.clip((P[:, 1] - neck) / (ears - neck), 0, 1); uv[:, 1] = np.maximum(uv[:, 1], .012 + .328 * h * h * (3 - 2 * h))  # tips are open below the ears only: a hole in the crown would be a dark ring
     if turned(k):

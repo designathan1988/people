@@ -168,14 +168,14 @@ func _lock(out: Image, rect: Rect2i) -> void:
 	var h: int = rect.size.y
 	# brighter than one strand: light goes from strand to strand
 	var root: Color = _times(_a.colour("hair.color"), 1.25, 1.25, 1.25) + Color(0.004, 0.004, 0.004, 0.0)
-	var tip: Color = _times(_a.colour("hair.tip_color"), 0.75, 0.75, 0.75) if _a.text("hair.tip_color") != "" else Color(root.r * 1.35 + 0.003, root.g * 1.35 + 0.003, root.b * 1.35 + 0.003)
+	var tip: Color = _times(_a.colour("hair.tip_color"), 1.15, 1.15, 1.15) if _a.text("hair.tip_color") != "" else Color(root.r * 1.35 + 0.003, root.g * 1.35 + 0.003, root.b * 1.35 + 0.003)
 	var grey: float = _a.number("hair.grey")
 	var curl: float = (1.0 if ["curly", "afro", "curls", "curly_top"].has(_a.text("hair.style")) else 0.0) + _a.number("hair.curl") * 0.7
 	var dice: RandomNumberGenerator = RandomNumberGenerator.new()
 	dice.seed = 4
 	for y: int in h:
 		for x: int in w:
-			var c: Color = root.lerp(tip, float(y) / h).lerp(Color(0.24, 0.234, 0.224), clampf(grey * 1.4, 0.0, 1.0)).linear_to_srgb()  # what lies under white hair is not black
+			var c: Color = root.lerp(tip, _step(0.10, 0.72, float(y) / h)).lerp(Color(0.24, 0.234, 0.224), clampf(grey * 1.4, 0.0, 1.0)).linear_to_srgb()  # what lies under white hair is not black
 			out.set_pixel(rect.position.x + x, rect.position.y + y, Color(c.r, c.g, c.b, 1.0 if y < h * 0.70 else 0.0))
 	for s: int in 110:
 		var x0: float = w * (0.5 + 0.43 * clampf(dice.randfn(0.0, 0.55), -1.0, 1.0))
@@ -188,7 +188,7 @@ func _lock(out: Image, rect: Rect2i) -> void:
 			var x: int = int(x0 + (w * 0.5 - x0) * 0.22 * f * f + (w * 0.018 + curl * w * 0.05) * sin(f * (6.0 + 22.0 * curl) + turn) * f)
 			if x < 0 or x >= w:
 				continue
-			var c: Color = Color(0.33, 0.322, 0.308) if white else root.lerp(tip, _step(0.15, 0.95, f))
+			var c: Color = Color(0.33, 0.322, 0.308) if white else root.lerp(tip, _step(0.10, 0.72, f))
 			out.set_pixel(rect.position.x + x, rect.position.y + y, _times(c, bright, bright, bright).linear_to_srgb())
 
 
