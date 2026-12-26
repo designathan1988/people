@@ -15,6 +15,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import compose
+import covers
 import pack
 import paths
 from compose import step
@@ -94,6 +95,10 @@ def take_in(name, folder=None):
     first = np.unique(one, return_index=True)[1][one]; near = np.abs(places[k0][first] - places[k0]).max(1) < 2e-5; first = np.where(near, first, np.arange(len(one))); tie, share = tie[first], share[first]  # points that share a place share all of it
     share = np.round(share * 65535); share[:, 0] += 65535 - share.sum(1); share = np.clip(share, 0, 65535); a["tie"], a["tie_share"] = tie.astype("u2"), share.astype("u2")
     off = {k: places[k] - (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) for k, b in bodies.items()}; h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
+    for k in off:  # necks differ: on everybody who wears it the part at the collar lies outside of the skin, under a jacket so far that lowered shoulders do not bring it through the shirt
+        for w in covers.WEARERS[k]:
+            b = compose.Body(compose.cast()[w]["appearance"]); Q = (b.worn(hang)[tie] * (share / 65535)[..., None]).sum(1) + off[k]; new = Q.copy(); out_of_skin(new, T, b, arm, .0095 if name in ("blazer", "blazer_fitted", "coat") else .0045, True); off[k] = off[k] + new - Q
+    h["step"] = float(max(np.abs(v).max() for v in off.values()) / 32700)
     for k, v in off.items():
         v = np.where((np.abs(places[k][first] - places[k]).max(1) < 1e-4)[:, None], v[first], v); a["fit_" + k] = np.round(v / h["step"]).astype("i2")
     h.pop("arrays"); h.pop("figure", None); h["look"] = {**h["look"], **LOOK.get(name, {})}; pack.write(f, a, hang=hang, **h)
@@ -119,11 +124,13 @@ def rims(P, T, rounds=8, which=None):
     at = np.flatnonzero(line); near, i = cKDTree(X[at]).query(X, k=4); w = 1 / (near + 5e-4) ** 2; go = (w[..., None] * (Y - X)[at][i]).sum(1) / w.sum(1, keepdims=True) * step(.018 if which is None else .045, .002, near[:, 0])[:, None]; go[at] = (Y - X)[at]; P += go[one]
 
 
-def out_of_skin(P, T, b, arm, least=.0035):
+def out_of_skin(P, T, b, arm, least=.0035, collar=False):
     """No cloth in the skin: what lies in it comes out, and the cloth round it a little."""
-    n = b.b; tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); tri = tri[(tri < n).all(1)]; N = b.normals(b.p); at = np.unique(T); sleeve = arm[at] > .3; own = tri[np.where(np.isin(b.c["bones"][:n], compose.ARMS), b.c["shares"][:n] / 65535, 0).sum(1)[tri].mean(1) < .45]
+    n = b.b; tri = b.c["skin_triangles"].astype(int).reshape(-1, 3); neck = tri[(tri >= n).all(1)]; neck = neck[b.p[neck][:, :, 1].mean(1) < b.joints[26, 1] + .06]; tri = tri[(tri < n).all(1)]; N = b.normals(b.p); at = np.unique(T); sleeve = arm[at] > .3; own = tri[np.where(np.isin(b.c["bones"][:n], compose.ARMS), b.c["shares"][:n] / 65535, 0).sum(1)[tri].mean(1) < .45]; own = np.concatenate([own, neck])  # neck and upper chest are the scanned head's, which no garment can hide
+    if collar:
+        at = at[(arm[at] < .5) & (P[at, 1] > b.joints[51, 1] - .13)]; sleeve = np.zeros(len(at), bool); own = neck
     for _ in range(2):
-        idx, s = nearest(P[at], b.p, own); i2, s2 = nearest(P[at][sleeve], b.p, tri); idx[sleeve], s[sleeve] = i2, s2  # the arm says nothing about the trunk's cloth
+        idx, s = nearest(P[at], b.p, own); sleeve.any() and (idx.__setitem__(sleeve, (more := nearest(P[at][sleeve], b.p, tri))[0]), s.__setitem__(sleeve, more[1]))  # the arm says nothing about the trunk's cloth
         skin = (b.p[idx] * s[..., None]).sum(1); out = (N[idx] * s[..., None]).sum(1); out /= np.linalg.norm(out, axis=1, keepdims=True); g = ((P[at] - skin) * out).sum(1); near, i = cKDTree(P[at]).query(P[at], k=16); under = np.where(near < .006, g[i], -9).max(1) > g + .0004; want = np.where(under, least - .0022, least)  # of two layers the inner one stays the inner one
         lack = np.where((g < want) & (g > -.020), want - g, 0); move = out * lack[:, None]; w = np.exp(-(near / .012) ** 2); soft = (w[..., None] * move[i]).sum(1) / w.sum(1, keepdims=True); P[at] += np.where((lack > 0)[:, None], move, soft)
 

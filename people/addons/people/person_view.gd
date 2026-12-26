@@ -50,6 +50,7 @@ var _drapes: Array[PeopleDrape] = []
 var _skirts: Array[ShaderMaterial] = []  # they have to know where the legs are
 var _neck_tilt: Quaternion = Quaternion.IDENTITY  # everybody holds the head a little their own way
 var _head_tilt: Quaternion = Quaternion.IDENTITY
+var _loft: float = 0.0  # how much higher the hands lie on the trousers this person wears
 var _face_due: bool = false
 var _turns: Array[Quaternion] = []
 var _other: Array[Quaternion] = []
@@ -82,6 +83,8 @@ func setup(library: PeopleLibrary, appearance_: PersonAppearance) -> void:
 	var h: PackedFloat32Array = PeopleComposer.habit(appearance.number("seed"))
 	_neck_tilt = Quaternion(Vector3.BACK, h[6] * 0.022) * Quaternion(Vector3.UP, h[7] * 0.015)
 	_head_tilt = Quaternion(Vector3.BACK, h[6] * 0.030) * Quaternion(Vector3.UP, h[7] * 0.022)
+	var lofts: Dictionary[String, float] = PeopleMotion.LOFT_WOMEN if library.is_woman(appearance.body) and not library.is_child(appearance.body) else PeopleMotion.LOFT
+	_loft = lofts.get(str(appearance.garment("bottom").get("name", "")), 0.0)
 	_refresh()
 
 
@@ -459,6 +462,7 @@ func _place() -> void:
 		transform = at
 	var motion: PeopleMotion = _library.motion_of(appearance.body)
 	var ways: Vector3 = _library.ways_of(appearance.body)
+	ways.z += _loft * _model.joints[PELVIS].y / 0.95
 	var hip: Vector3 = motion.lived(_clip, _turns, motion.sample(_clip, _seconds, _turns), _model.joints, ways)
 	if _blend > 0.0:
 		hip = hip.lerp(motion.lived(_next, _other, motion.sample(_next, _next_seconds, _other), _model.joints, ways), _blend)

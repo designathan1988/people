@@ -1,5 +1,5 @@
 """covers.py [garment ...] : which faces of the body a top or a dress hides, found by looking: from each face outwards, forty ways, on people of every build who wear that cut, with the arms as they are measured and hanging.
-What can be seen past a hem, an armhole or a neck stays. May run again at any time, and has to after a body or a garment has changed."""
+What can be seen past a hem, an armhole or a neck stays. What the pattern room hid under a jacket stays hidden: it moves over a shirt that is only a front. May run again at any time, and has to after a body or a garment has changed."""
 import os
 import sys
 
@@ -56,7 +56,7 @@ def hides(name, folder=None):
             ok = np.zeros(len(quads), bool); ok[at] = (open_ == 0) & (edge > .022) | (ahead == 0) & (edge > .030) | (open_ <= 6) & (edge > .065);  # deep under the cloth nothing is ever seen, whatever a ray finds
             all_ += ok; many += 1
     new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more
-    old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
+    old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); new |= old & (name in ("blazer", "blazer_fitted", "coat")); a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
 
 
 if __name__ == "__main__":

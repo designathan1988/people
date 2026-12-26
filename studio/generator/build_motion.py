@@ -332,7 +332,7 @@ def make(who, clip):
         f = R[:, I["pelvis"]] @ np.array([0, 0, 1.0]); h = R[:, I["head"]] @ np.array([0, 0, 1.0]); away = r.smooth(np.abs(np.arctan2(h[:, 0], h[:, 2]) - np.arctan2(f[:, 0], f[:, 2])), 8); at = [time[a + int(np.argmin(away[a:b]))] for a, b in ((int(len(R) * .14), int(len(R) * .36)), (int(len(R) * .55), int(len(R) * .80)))]; R = hands.bites(R, J, p, "r", time, at)  # when the head looks at the plate
     if clip == "dance" and sex == "woman":
         R = hands.akimbo(R, J, p, "l")
-    R = hands.able(free_on(hands.able(R, J), p, who, clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
+    R = hands.able(free_on(hands.able(R, J), p, who, clip in SITS[:3], lift=clip.startswith("crouch")), J)
     if not runs and clip not in ("sitIdle", "eatIdle"):
         R = hung(R, p, who, walks)
     R, p = R[pad:pad + n + 1], p[pad:pad + n + 1]

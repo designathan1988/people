@@ -1,6 +1,6 @@
 """What each body adds to every movement: fuller people let their arms hang a little farther out, old people stoop and stand with their knees a little bent, hands lie on the thighs one has.
 
-The clips are one for each sex and age; these numbers stand in the heads of the shape files (`arms` and `stoop` in degrees, `lap` in metres: how much higher the hands lie on who sits). `lived` is the formula, the same as Person.own of the page and
+The clips are one for each sex and age; these numbers stand in the heads of the shape files (`arms` and `stoop` in degrees, `lap` in metres: how much higher the hands lie on who sits; loose trousers add to it, see LOFT). `lived` is the formula, the same as Person.own of the page and
 PeopleMotion.lived of the game. Usage: python3 ways.py (after build_core.py, women.py and builds.py, which make the shapes anew)"""
 import os
 
@@ -11,8 +11,17 @@ import paths
 import posture
 import retarget as r
 
-ARMS = {1: 2, 2: 4, 5: 2, 7: 4, 8: 2, 9: 6, 10: 6, 11: 2, 12: 5, 13: 5, 15: 2}; STOOP = {5: 7, 13: 7}; LAP = {}; I = r.I; times = posture.times
+ARMS = {1: 2, 2: 4, 5: 2, 7: 4, 8: 2, 9: 6, 10: 6, 11: 2, 12: 5, 13: 5, 15: 2}; STOOP = {5: 7, 13: 7}; LAP = {4: .006, 7: .013, 11: -.025, 12: -.028, 13: -.030, 15: .006}; I = r.I; times = posture.times
 SITS = ("sitDown", "sitIdle", "standUp", "chairSit", "carRide", "carRearRide", "cabRide")
+
+
+# how much higher than on close trousers hands lie on loose ones (metres, on a grown-up); the hands of women were laid on slim jeans, those of the others on straight ones
+LOFT = dict(trousers_wide=.017, shorts=.012, shorts_sport=.014); LOFT_F = dict(LOFT, jeans=.010, trousers=.010, joggers=.012)
+
+
+def lies(lap, bottom, sex, age, J):
+    """How much higher the hands of this body lie in these trousers."""
+    return lap + (LOFT_F if sex == "f" and age != "child" else LOFT).get(bottom, 0) * J[I["pelvis"], 1] / .95
 
 
 def shape(body):

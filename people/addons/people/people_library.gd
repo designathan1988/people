@@ -195,6 +195,10 @@ func is_woman(body: int) -> bool:
 	return _sexes[body] == "f"
 
 
+func is_child(body: int) -> bool:
+	return _fits[body] == "g" or _fits[body] == "b"
+
+
 ## The acted faces, or null when the library holds none.
 func acting() -> PeopleActing:
 	return _store.acting
