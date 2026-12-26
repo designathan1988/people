@@ -1,3 +1,7 @@
+810d417  2026-12-26 07:33  Street of fifty pictured with the final version
+9a04d5d  2026-12-26 07:04  Cloth on a lap folds cleanly, no white under the suit's collar, a shorter fringe; all 160 pictures anew
+ee5e2d8  2026-12-26 06:14  The game draws the same hair as the page: strands brought up to date in all 36 cuts, a check for it, ears no longer glow, cloth lies on a lap, no dark rings in light hair from afar
+b6ffbd8  2026-12-26 05:17  List of commits brought up to date
 70cb131  2026-12-26 05:15  Final pictures of the sixteen people
 67634a1  2026-12-26 04:44  Old picture sheets out, the game's new ones in
 5d3f80c  2026-12-26 04:44  The hem of a top hangs between both thighs; street and people pictured anew
