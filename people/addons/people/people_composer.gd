@@ -980,6 +980,8 @@ func _hair(worn: Array[Dictionary]) -> void:
 			texels[e + 1] = p.y
 			texels[e + 2] = p.z
 			texels[e + 3] = clampf(free, 0.0, minf(0.024, 0.55 * on_way))  # the height over the skin
+		if not by_hand.has(str(i)):
+			_unkink(h.rest, texels, r, o)
 		for turn: int in 3:  # evened along the guide: the strands fill what lies below it
 			var was: float = texels[o * 4 + 3]
 			for j: int in range(1, 19):
@@ -988,6 +990,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 				texels[e] = (was + 2.0 * now + texels[e + 4]) / 4.0
 				was = now
 		h.room[(o + 1) * 4 + 1] = 1.0 if bound else 0.0
+		h.room[(o + 2) * 4 + 1] = 1.0 if str(made["width"]).to_float() > 3.0 else 0.0
 		texels[o * 4 + 3] = h.room[o * 4 + 1]
 		if h.cut != "hair":
 			texels[(o + 2) * 4 + 3] = knots[i]
@@ -1022,6 +1025,31 @@ func _hair(worn: Array[Dictionary]) -> void:
 	_model.hair = h
 	if not _model.close:
 		_cards(cut, h.flip)
+
+
+# What had to come out of the skin takes its neighbours along: a lock has no kinks. The same as in hair.js.
+static func _unkink(rest: PackedFloat32Array, texels: PackedFloat32Array, bare: PackedVector3Array, o: int) -> void:
+	var m: PackedVector3Array = PackedVector3Array()
+	var most: float = 0.0
+	for j: int in 20:
+		var e: int = (o + j) * 4
+		m.append(Vector3(rest[e], rest[e + 1], rest[e + 2]) - bare[o + j])
+		most = maxf(most, m[j].length())
+	if most < 5e-4:
+		return
+	for turn: int in 6:
+		var was: Vector3 = m[0]
+		for j: int in range(1, 19):
+			var now: Vector3 = m[j]
+			for e: int in 3:
+				var beside: float = (was[e] + m[j + 1][e]) / 2.0
+				m[j][e] = beside if absf(beside) > absf(now[e]) else (beside * 2.0 + 6.0 * now[e]) / 8.0
+			was = now
+	for j: int in range(1, 20):
+		var p: Vector3 = bare[o + j] + m[j]
+		for e: int in 3:
+			rest[(o + j) * 4 + e] = p[e]
+			texels[(o + j) * 4 + e] = p[e]
 
 
 # How this person's head and shoulders differ from the neutral ones, as one smooth bend of space: neighbours stay neighbours.

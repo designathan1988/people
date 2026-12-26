@@ -15,7 +15,7 @@ const float FAST = 4.0;
 const float WHIRL = 50.0;
 
 layout(set = 0, binding = 0, std430) restrict readonly buffer Rest { vec4 rest[]; };  // the haircut as it is combed, on an upright head
-layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second); z: pinned
+layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third); z: pinned; w: how firmly a braid lies where it lies on the head
 layout(set = 0, binding = 2, std430) restrict buffer Place { vec4 place[]; };         // in the head's space
 layout(set = 0, binding = 3, std430) restrict buffer Speed { vec4 speed[]; };
 layout(set = 0, binding = 4, std430) restrict readonly buffer Kin { int kin[]; };
@@ -72,7 +72,7 @@ void bend(int k, float steep) {
 }
 
 void main() {
-	int g = int(gl_GlobalInvocationID.x), b = g * K; if (g >= int(guides)) return; float len = room[b].y, swing = smoothstep(9.0, 18.0, len) * (1.0 - min(1.0, firm * 2.5)); bool bound = room[b + 1].y > 0.5;
+	int g = int(gl_GlobalInvocationID.x), b = g * K; if (g >= int(guides)) return; float len = room[b].y, swing = smoothstep(9.0, 18.0, len) * (1.0 - min(1.0, firm * 2.5)); bool bound = room[b + 1].y > 0.5, braided = room[b + 2].y > 0.5;
 	if (pass < 0.5) {
 		for (int k = 2; k < K; k++) { vec3 s = vec3(0.0); float n = 0.0; for (int e = 0; e < KIN; e++) { int o = kin[g * KIN + e]; if (o < 0) continue; s += speed[o * K + k].xyz; n += 1.0; } mean[b + k] = vec4(n > 0.0 ? s / n : speed[b + k].xyz, 0.0); }
 		return;
@@ -84,12 +84,12 @@ void main() {
 		if (first > 0.5) turn[b + k] = q;
 	}
 	if (first > 0.5) {
-		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
+		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; if (braided) room[b + k].w = 0.03 * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
 		turn[b + K - 1] = Q; return;
 	}
 	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
 	int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
-	vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * 3.0)); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
+	vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * (braided ? 40.0 : 3.0))); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
 	for (int k = 0; k < K; k++) {
 		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = limp; X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1]; far_[k] = own;
 		if (pinned[k]) { X[k] = rest[b + k].xyz; V[k] = vec3(0.0); continue; }
@@ -112,7 +112,7 @@ void main() {
 		R[K - 1] = R[K - 2];
 		for (int k = 1; k < K; k++) {
 			if (!pinned[k]) {
-				float f = float(k) / float(K - 1), p = min(1.0, min(0.5, 0.02 * max(0.0, 1.0 - far_[k] / 0.025) + (0.10 * firm * firm + 0.06) * (1.0 - smoothstep(9.0, 18.0, len))) * ease); X[k] += (rest[b + k].xyz - X[k]) * p; vec3 v = (X[k] - O[k]) / h;
+				float f = float(k) / float(K - 1), p = min(1.0, min(0.5, max(room[b + k].w, 0.02 * max(0.0, 1.0 - far_[k] / 0.025)) + (0.10 * firm * firm + 0.06) * (1.0 - smoothstep(9.0, 18.0, len))) * ease); X[k] += (rest[b + k].xyz - X[k]) * p; vec3 v = (X[k] - O[k]) / h;
 				for (int s = 0; s < 2; s++) {
 					vec4 q = surface[s * K + k]; if (q.xyz == vec3(0.0)) continue; float deep = q.w - dot(q.xyz, X[k]); if (deep <= 0.0) continue; float out_ = min(deep, 0.0015 * ease); X[k] += q.xyz * out_; vec3 r = v - carried[s * K + k]; float n = dot(r, q.xyz); if (n >= 0.0) continue; vec3 t = r - n * q.xyz; float m = length(t); v -= t * (m > 0.0 ? min(1.0, FRICTION * out_ / (m * h)) : 0.0) + n * q.xyz;
 				}
