@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Pictures at once for whoever appears, so that nobody sees the hair come to rest.
 const SETTLE: int = 20
+const FELT: float = 0.3  # as in the shader
+const AIR: float = 1.5  # metres a second, each second, for a metre a second of walk; the same in hair.js
 const PICKUP: float = 6.0  # metres a second, each second: a walk that begins from one picture to the next would throw the hair
 const GUIDES: int = 640
 const POINTS: int = 20
@@ -119,7 +121,7 @@ func order(delta: float, wind: Vector3, seconds: float) -> Dictionary:
 	_matrix(80, _head_before.affine_inverse())
 	var pace: Vector3 = _pace + ((_world.origin - _world_before.origin) / dt - _pace).limit_length(PICKUP * dt)
 	_vector(104, into * wind, fmod(seconds, 3600.0))
-	_vector(108, into * (_pace - pace), 0.0)
+	_vector(108, into * (_pace - pace - Vector3(pace.x, 0.0, pace.z) * AIR * dt / FELT), 0.0)  # who walks or runs meets the air
 	_pace = pace
 	_world_before = _world
 	_head_before = _head

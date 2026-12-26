@@ -46,7 +46,7 @@ def main():
         if h.get("build") and "again" not in sys.argv:
             continue
         plain = build_core.points_of(ref)[0]; own = build_core.points_of(ref, extra=extra)[0]; a = {k: np.array(v) for k, v in a.items()}; n = core.BODY
-        a["points"] = plain.astype("f4"); a["points"][:n] = own[:n]; a.pop("lining", None); h.pop("lining_step", None); h.pop("arrays"); h.pop("figure", None); h["build"] = True; pack.write(f, a, **h); print("woman", ref, "moved up to %.0f mm" % (np.linalg.norm(own[:n] - plain[:n], axis=1).max() * 1000))
+        a["points"] = plain.astype("f4"); a["points"][:n] = own[:n]; a.pop("lining", None); h.pop("lining_step", None); h.pop("arrays"); h.pop("figure", None); h.pop("limbs", None); h.pop("fingers", None); h["build"] = True; pack.write(f, a, **h); print("woman", ref, "moved up to %.0f mm" % (np.linalg.norm(own[:n] - plain[:n], axis=1).max() * 1000))
 
 
 if __name__ == "__main__":

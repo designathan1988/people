@@ -200,7 +200,7 @@ def hung(R, hip, who, walks=False):
         R[:, held] = around(front, np.maximum(b - np.radians(9) - side(H @ a0), 0) * k * sg)[:, None] @ R[:, held]; P = r.places(R, J, hip)  # a wrist that hangs is hardly bent
         x = touch.posed(R, P, J, *arms["hand_" + c]); gap = np.full(len(R), 9.0)
         for name in ("thigh_" + c, "pelvis"):
-            V, N, tree = skins[name]; b = I[name]; y = np.einsum("tij,tpi->tpj", R[:, b], x - P[:, b][:, None]) + J[b]; d, i = tree.query(y.reshape(-1, 3)); d = d * np.sign(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1)); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
+            V, N, tree = skins[name]; o = I[name]; y = np.einsum("tij,tpi->tpj", R[:, o], x - P[:, o][:, None]) + J[o]; d, i = tree.query(y.reshape(-1, 3)); d = np.where(((y.reshape(-1, 3) - V[i]) * N[i]).sum(1) < -.6 * d, -d, d); gap = np.minimum(gap, d.reshape(y.shape[:2]).min(1))
         spare = 0 if walks else r.smooth(minimum_filter1d(np.clip(gap - .026, 0, .12), 9, mode="nearest"), 4); lean = np.minimum(b - a, np.radians(3.5)); want = A * np.sin(a) + B * np.sin(b) - spare; a2 = a.copy()
         for _ in range(4):
             a2 -= (A * np.sin(a2) + B * np.sin(a2 + lean) - want) / (A * np.cos(a2) + B * np.cos(a2 + lean))

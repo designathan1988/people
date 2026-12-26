@@ -99,30 +99,37 @@ def even(c, n):
     return np.stack([np.interp(t, s, c[:, i]) for i in range(c.shape[1])], 1)
 
 
-def outline(f, room, toe, point, side=None):
-    """The sole's outline (s, w), from the heel's back round the outside, the toes and the inside."""
-    k = f.k
-    c, h = (f.hi + f.lo) / 2, (f.hi - f.lo) / 2 + (room if side is None else side) * k
+def outline(st, f, like=None):
+    """The sole's outline (s, w), from the heel's back round the outside, the toes and the inside. like: how the points of the first foot are spread, taken over by the others,
+    so that a place of the picture is the same place of the shoe on all of them."""
+    k, side = f.k, st.room if st.side is None else st.side
+    c, h = (f.hi + f.lo) / 2, (f.hi - f.lo) / 2 + side * k
     s = np.linspace(0, 1, 90)
-    L0, L1 = -room * k / f.L, 1 + toe * k / f.L
+    L0, L1 = -st.room * k / f.L, 1 + st.toe * k / f.L
     x = L0 + (L1 - L0) * s
     half = np.interp(np.clip(x, .10, .80), f.g, h); mid = np.interp(np.clip(x, 0, .78), f.g, c) - .0050 * k * step(.72, 1.02, x)  # the tip lies a little towards the big toe
-    half = half * np.sqrt(np.clip(1 - ((.16 - s) / .16).clip(0) ** 2.2, 0, 1)) * np.clip(1 - ((s - .66) / .34).clip(0) ** point, 0, 1) ** (1 / 1.9)
+    half = half * np.sqrt(np.clip(1 - ((.16 - s) / .16).clip(0) ** 2.2, 0, 1)) * np.clip(1 - ((s - st.turn) / (1 - st.turn)).clip(0) ** st.point, 0, 1) ** (1 / 1.9)
     q = np.concatenate([np.stack([x, mid + half], 1), np.stack([x, mid - half], 1)[-2:0:-1]])
     q[:, 0] *= f.L; q = ring_even(q, N * 4)
     for _ in range(10):
         q = .5 * q + .25 * (np.roll(q, 1, 0) + np.roll(q, -1, 0))
-    q = np.roll(q, -np.argmin(q[:, 0] + np.abs(q[:, 1] - np.interp(0, f.g, c)) * .2), 0); j = int(q[:, 0].argmax())
-    def half_(c):  # closer where it turns: at the toes and round the heel
-        d = np.diff(c, axis=0); l = np.linalg.norm(d, axis=1); a = unit(d); turn = np.r_[0, np.arccos(np.clip((a[1:] * a[:-1]).sum(1), -1, 1))]; turn = ndimage.gaussian_filter1d(turn / l, 4, mode="nearest"); t = np.r_[0, np.cumsum(l * (1 + 1.5 * np.minimum(turn / turn.mean(), 3)))]; u = np.linspace(0, t[-1], N // 2 + 1)[:-1]
-        return np.stack([np.interp(u, t, c[:, i]) for i in range(2)], 1)
-    q = np.concatenate([half_(q[:j + 1]), half_(np.concatenate([q[j:], q[:1]]))])
-    q[:, 0] /= f.L
-    return q
+    q = np.roll(q, -np.argmin(q[:, 0] + np.abs(q[:, 1] - np.interp(0, f.g, c)) * .2), 0); j = int(q[:, 0].argmax()); out = []; spread = []
+    for n, c in enumerate((q[:j + 1], np.concatenate([q[j:], q[:1]]))):
+        d = np.diff(c, axis=0); l = np.linalg.norm(d, axis=1); t = np.r_[0, np.cumsum(l)] / l.sum(); where = c[:, 0] / f.L
+        if like:
+            u, e = like[n]; u = u.copy()
+        else:  # closer where it turns: at the toes and round the heel
+            a = unit(d); turn = np.r_[0, np.arccos(np.clip((a[1:] * a[:-1]).sum(1), -1, 1))]; turn = ndimage.gaussian_filter1d(turn / l, 4, mode="nearest"); u = np.r_[0, np.cumsum(l * (1 + 1.5 * np.minimum(turn / turn.mean(), 3)))]; u = np.interp(np.linspace(0, u[-1], N // 2 + 1), u, t)
+            at = np.interp(u, t, where) - .287; e = int(np.flatnonzero(at[:-1] * at[1:] <= 0)[0])
+        if st.heel:  # two rows of points where the heel ends, so that it ends sharply
+            u[e:e + 2] = np.interp([.284, .2895], where, t) if n == 0 else np.interp([-.2895, -.284], -where, t)
+        spread.append((u, e)); out.append(np.stack([np.interp(u[:-1], t, c[:, i]) for i in range(2)], 1))
+    q = np.concatenate(out); q[:, 0] /= f.L
+    return q, spread
 
 
 class Style:
-    room, toe, point = .0045, .015, 2.5
+    room, toe, point, turn = .0045, .015, 2.5, .66  # turn: from where on the outline runs together to the toe
     side = .0022  # how much wider than the foot the sole is, each side
     top = .020  # where the upper meets the sole
     front, y_front, y_side, y_back = .50, .090, .058, .082  # the opening
@@ -132,7 +139,8 @@ class Style:
     laces = 0; lace_from, lace_to, eyelet, open_ = .010, .066, .0175, .0110  # metres down from the opening along the middle, and across
     lace, lace_thick = .0028, .0011  # half the width of a lace, and its height
     bow = tongue = True; tongue_up = .030
-    box, arch_toe, full = .047, 2.3, 2.3  # height of the toe above the ground, and how round it is seen from the side and from the front
+    tight = 0.0  # how much lower than bare toes the toe of a thin shoe is
+    box, blunt, arch_toe, full = .047, None, 2.3, 2.3  # height of the toe above the ground, over how many metres it rounds off, and how round it is seen from the side and from the front
     sock = None
     look = {}
 
@@ -141,9 +149,9 @@ class Style:
 
 
 def height(st, f, s):
-    """Ground side of the sole, and its upper side."""
+    """Ground side of the sole, and its upper side. A heel stands upright; before it the sole is lifted as far as `heel` says, and comes down again at the ball."""
     k = f.k; rise = st.spring * k * step(.70, 1.08, s) ** 1.3
-    low = st.heel * k * (step(.27, .30, s) * (1 - step(.44, .62, s))) + rise + st.bevel * k * step(.10, -.03, s) ** 1.5
+    low = st.heel * k * step(.2845, .289, s) * (1 - step(.42, .62, s)) + rise + st.bevel * k * step(.10, -.03, s) ** 1.5
     high = st.top * k + st.wedge * k * (1 - step(.25, .75, s)) + rise * .8
     return low, high
 
@@ -151,17 +159,17 @@ def height(st, f, s):
 def last(st, f, q):
     """The front of the shoe as a solid: how high it is at (s, w). Its ridge falls from the instep to the toe box and rounds off to the edge of the sole."""
     k = f.k; j = int(q[:, 0].argmax()); a, b = q[:j + 1], np.concatenate([q[j:], q[:1]])[::-1]; s1 = q[j, 0]; g = np.linspace(.35, s1, 140)
-    need = np.interp(np.minimum(g, 1.0), f.g, f.top) + st.gap + .001; line = st.box * k + (np.interp(.56, f.g, f.top) + st.gap - st.box * k) * step(.86, .52, g) + st.spring * k * .7 * step(.70, 1.08, g) ** 1.3
-    ridge = ndimage.gaussian_filter1d(np.where(g < .66, need, np.maximum(line, need)), 9, mode="nearest"); y0 = height(st, f, g)[1]; t = ((g - .72) / (s1 - .72)).clip(0, 1); ridge = y0 + (ridge - y0) * (1 - t ** st.arch_toe).clip(0) ** (1 / st.arch_toe)
+    need = np.interp(np.minimum(g, 1.0), f.g, f.top) + st.gap + .001 - st.tight * k * step(.62, .90, g); line = st.box * k + (np.interp(.56, f.g, f.top) + st.gap - st.box * k) * step(.86, .52, g) + st.spring * k * .7 * step(.70, 1.08, g) ** 1.3
+    ridge = ndimage.gaussian_filter1d(np.where(g < .66, need, np.maximum(line, need)), 9, mode="nearest"); y0 = height(st, f, g)[1]; a_ = .72 if st.blunt is None else s1 - st.blunt * k / f.L; t = ((g - a_) / (s1 - a_)).clip(0, 1); ridge = y0 + (ridge - y0) * (1 - t ** st.arch_toe).clip(0) ** (1 / st.arch_toe)
     def high(s, w):
         hi, lo = np.interp(s, a[:, 0], a[:, 1]), np.interp(s, b[:, 0], b[:, 1]); r = (np.abs(w - (hi + lo) / 2) / np.maximum((hi - lo) / 2, 1e-5)).clip(0, 1); y = np.interp(s, g, y0); return y + (np.interp(s, g, ridge) - y) * (1 - r ** st.full).clip(0) ** (1 / st.full)
-    return high
+    high.half = lambda s: (np.interp(s, a[:, 0], a[:, 1]), np.interp(s, b[:, 0], b[:, 1])); return high
 
 
-def upper(st, f):
+def upper(st, f, like=None):
     """Rings (UP, N, 3) from the sole's edge to the opening, and the coordinates they stand for."""
     k = f.k
-    q = outline(f, st.room, st.toe, st.point, st.side); _, y0 = height(st, f, q[:, 0])
+    q, spread = outline(st, f, like and like[0]); _, y0 = height(st, f, q[:, 0])
     u = np.arange(N) / N * 2 * np.pi
     # the opening
     b = (1 - np.cos(u)) / 2
@@ -184,7 +192,9 @@ def upper(st, f):
     # the front goes over the last: straight in plan from the sole's edge to the opening
     high = last(st, f, q); t = np.linspace(0, 1, 120) ** 1.8; co = f.to(o); front = np.zeros_like(x)
     for j in range(N):
-        a, c = q[j, 0] + (co[j, 0] - q[j, 0]) * t, q[j, 1] + (co[j, 1] - q[j, 1]) * t; y_ = high(a, c); y_ = y_ + (co[j, 2] - y_[-1]) * step(.55, 1.0, t); y_[0] = y0[j]; front[:, j] = even(f.back(a, c, y_), 241)[np.round(np.linspace(0, 1, UP) ** 1.2 * 240).astype(int)]
+        a, c = q[j, 0] + (co[j, 0] - q[j, 0]) * t, q[j, 1] + (co[j, 1] - q[j, 1]) * t; up, lo = high.half(a); r = np.abs(co[j, 1] - (up[-1] + lo[-1]) / 2) / ((up[-1] - lo[-1]) / 2); r = 1 - (1 - min(r, .97)) * t; aside = (up + lo) / 2 + np.sign(q[j, 1] - (up[0] + lo[0]) / 2) * r * (up - lo) / 2
+        # from the sides straight in from the edge: a line drawn slantwise would run along it and hang through
+        c = c + (aside - c) * step(.96, .80, q[j, 0]); y_ = high(a, c); y_ = y_ + (co[j, 2] - y_[-1]) * step(.55, 1.0, t); y_[0] = y0[j]; front[:, j] = even(f.back(a, c, y_), 241)[np.round(np.linspace(0, 1, UP) ** 1.2 * 240).astype(int)]
     w_ = step(.46, .62, f.to(front)[..., 0])[..., None] * step(.50, .68, q[:, 0])[None, :, None]; x = x * (1 - w_) + front * w_
     for it in range(90):
         a = .5 * (x[2:] + x[:-2]); r = .5 * (np.roll(x, 1, 1) + np.roll(x, -1, 1))[1:-1]; free = 1 - w_[1:-1]
@@ -193,13 +203,22 @@ def upper(st, f):
             d, n = f.away(x[1:-1]); g = st.gap
             s_ = f.to(x[1:-1])[..., 0]
             pull = st.snug * (1 - step(.62, .85, s_)) * step(.05, .3, h[1:-1, None]) * free[..., 0]
-            keep = np.maximum(np.maximum(free[..., 0], step(.016 * k, .006 * k, np.linalg.norm(x[1:-1] - o, axis=-1))), step(.90, .80, s_) if st.y_front < .06 else 0); least = g * .8 * keep - .0015 * (1 - keep); push = (least - d).clip(0); push = np.maximum(ndimage.gaussian_filter(ndimage.maximum_filter(push, 3, mode=("nearest", "wrap")), .9, mode=("nearest", "wrap")), push * keep * .5); x[1:-1] += n * np.where(d < least + 1e-9, push, np.maximum(push, 0) + (g - d) * pull * (push < 1e-5))[..., None]  # what the last holds is hidden: toes make no dents in it
+            keep = np.maximum(np.maximum(free[..., 0], step(.016 * k, .006 * k, np.linalg.norm(x[1:-1] - o, axis=-1))), step(.78, .68, s_) if st.y_front < .06 else 0); least = g * .8 * keep - (.0015 + 1.6 * st.tight * k) * (1 - keep); push = (least - d).clip(0); push = np.maximum(ndimage.gaussian_filter(ndimage.maximum_filter(push, 3, mode=("nearest", "wrap")), .9, mode=("nearest", "wrap")), push * keep * .5); x[1:-1] += n * np.where(d < least + 1e-9, push, np.maximum(push, 0) + (g - d) * pull * (push < 1e-5))[..., None]  # what the last holds is hidden: toes make no dents in it
         x[1, :, 1] = np.maximum(x[1, :, 1], base[:, 1] + .004 * k)
         # walls stand upright on the sole
         c = f.to(x[1]); up_ = f.back(c[:, 0] * .5 + q[:, 0] * .5, c[:, 1] * .4 + q[:, 1] * .6, c[:, 2]); x[1] += (up_ - x[1]) * free[0]
     for _ in range(3):  # where the last gives way to the foot
         a = .25 * (x[2:] + x[:-2] + np.roll(x, 1, 1)[1:-1] + np.roll(x, -1, 1)[1:-1]); x[1:-1] += .5 * (a - x[1:-1]) * (4 * w_ * (1 - w_))[1:-1]
-    return x, q
+    for _ in range(80):  # a face that leans back over its neighbour is drawn out flat, just there
+        w = np.concatenate([x, x[:, :1]], 1); m = np.cross(w[1:, :-1] - w[:-1, :-1], w[:-1, 1:] - w[:-1, :-1]); m = unit(m); bad = np.zeros((UP, N)); up_ = (m[1:] * m[:-1]).sum(-1) < .45; bad[1:-1][up_] = 1; bad[:-1][(m * np.roll(m, 1, 1)).sum(-1) < .45] = 1
+        if not bad.any():
+            break
+        bad = ndimage.maximum_filter(bad, 3, mode=("nearest", "wrap")); bad = ndimage.gaussian_filter(bad, .8, mode=("nearest", "wrap"))[1:-1, :, None].clip(0, 1); x[1:-1] += .5 * bad * (.25 * (x[2:] + x[:-2] + np.roll(x, 1, 1)[1:-1] + np.roll(x, -1, 1)[1:-1]) - x[1:-1])
+    # each row at the same share of its way up as on the first foot
+    way = np.linalg.norm(np.diff(x, axis=0), axis=2); way = np.concatenate([np.zeros((1, N)), np.cumsum(way, axis=0)]); way /= way[-1:]; share = like[1] if like else way
+    if like:
+        x = np.stack([np.stack([np.interp(share[:, j], way[:, j], x[:, j, i]) for i in range(3)], -1) for j in range(N)], 1)
+    return x, q, (spread, share)
 
 
 def grid(rows, cols):
@@ -208,28 +227,35 @@ def grid(rows, cols):
 
 
 class Drawing:
-    """What the sheets of the shoe look like: height in metres, distance to a seam, zone, metal, shade."""
+    """What the sheets of the shoe look like: height in metres, distance to a seam, zone, metal, shade. gx, gy: metres on the picture."""
 
-    def __init__(self, shape, s, w, y, along, k):
-        self.s, self.w, self.y, self.along, self.k = s, w, y, along, k
+    def __init__(self, gx, gy, s, w, y, k):
+        self.gx, self.gy, self.s, self.w, self.y, self.k = gx, gy, s, w, y, k; shape = gx.shape; self.fine = 1.0
         self.h = np.zeros(shape); self.seam = np.full(shape, .025); self.zone = np.zeros(shape); self.metal = np.zeros(shape); self.shade = np.full(shape, .8)
 
-    def panel(self, inside, raise_=.0007, zone=None, seam=True, double=False):
-        """A layer sewn on: inside > 0 metres from its edge."""
-        self.h += raise_ * step(-.0004, .0006, inside); self.shade -= .20 * np.exp(-((inside + .0008) / .0010) ** 2) - .06 * np.exp(-((inside - .0008) / .0007) ** 2)
+    def true(self, d):
+        """Metres on the sheet from a line, whatever d counts in: else a seam would grow broad where d hardly changes. And how far along the line."""
+        px = self.gx[0, 1] - self.gx[0, 0]; y, x = np.gradient(d, px); y, x = [ndimage.gaussian_filter(v, 1.5) for v in (y, x)]; return d / np.clip(np.hypot(x, y), .2, 4), np.where(np.abs(x) > np.abs(y), self.gy, self.gx)
+
+    def panel(self, inside, raise_=.0007, zone=None, seam=True, double=False, only=1.0):
+        """A layer sewn on: inside > 0 metres from its edge. only: where it is, 0 to 1."""
+        d = self.true(inside)[0]; self.h += raise_ * step(-.0004, .0006, d) * only; self.shade -= only * .20 * np.exp(-((d + .0008) / .0010) ** 2) - only * .06 * np.exp(-((d - .0008) / .0007) ** 2)
         if seam:
-            self.stitch(inside - .0022)
+            self.stitch(inside, .0022, only)
             if double:
-                self.stitch(inside - .0046)
+                self.stitch(inside, .0046, only)
         if zone is not None:
             self.zone = np.where(inside > 0, zone, self.zone)
 
-    def stitch(self, d):
-        self.h -= .00035 * np.exp(-(d / .0007) ** 2); run = (self.along * 330) % 1
-        self.h += .0005 * np.exp(-(d / .0005) ** 2) * (run > .35); self.shade -= .10 * np.exp(-(d / .0006) ** 2) * (run <= .35); self.seam = np.minimum(self.seam, np.abs(d))
+    def stitch(self, d, at=0.0, only=1.0):
+        """Thread along a line, or beside it."""
+        d, along = self.true(d); d = np.where(np.broadcast_to(only, d.shape) > .5, d - at, 1); line, run = np.exp(-(d / .0006) ** 2), step(.30, .42, np.abs((along * 330) % 1 - .5) + .05); self.h += (.0004 * run - .0003) * line * self.fine; self.shade -= .12 * line * (1 - run); self.seam = np.minimum(self.seam, np.abs(d))
 
     def groove(self, d, deep=.0008, wide=.0009):
-        self.h -= deep * np.exp(-(d / wide) ** 2); self.shade -= .25 * np.exp(-(d / wide) ** 2)
+        d = self.true(d)[0]; self.h -= deep * np.exp(-(d / wide) ** 2); self.shade -= .25 * np.exp(-(d / wide) ** 2)
+
+    def ridge(self, d, high=.0010, wide=.0010):
+        d = self.true(d)[0]; self.h += high * np.exp(-(d / wide) ** 2); return d
 
 
 def middle(f, s):
@@ -253,7 +279,7 @@ class Front:
 
 def band(line, n, half, thick):
     """A flat lace lying on what is under it: line and way out for every row."""
-    t = unit(np.gradient(line, axis=0)); b = unit(np.cross(n, t)); return np.stack([line + b * half * a + n * thick * c for a, c in ((-1, -.6), (-.72, 1), (.72, 1), (1, -.6))], 1), np.repeat(n[:, None], 4, 1)
+    t = unit(np.gradient(line, axis=0)); b = unit(np.cross(n, t)); half = np.broadcast_to(half, len(line))[:, None]; return np.stack([line + b * half * a + n * thick * c for a, c in ((-1, -.6), (-.72, 1), (.72, 1), (1, -.6))], 1), np.repeat(n[:, None], 4, 1)
 
 
 def tube(line, n, half, thick, m=6):
@@ -318,9 +344,9 @@ def sock(st, f, x, kind):
 
 def build(name, st):
     """The pieces for each of the four feet; where they lie on the picture is worked out on the first."""
-    pos, first = {}, None; H = N // 2
+    pos, first, like = {}, None, None; H = N // 2
     for key, ref in FITS.items():
-        f = Foot(other(ref)); x, q = upper(st, f); k = f.k
+        f = Foot(other(ref)); x, q, like = upper(st, f, like); k = f.k
         low, high = height(st, f, q[:, 0])
         mid = np.stack([np.clip(q[:, 0], .12, .86), np.interp(np.clip(q[:, 0], .1, .9), f.g, (f.hi + f.lo) / 2)], 1)
         out = q - mid; out[:, 0] *= f.L; out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9); out[:, 0] /= f.L
@@ -347,7 +373,7 @@ def build(name, st):
         if st.tongue and st.y_front < .11:  # in a closed shaft nobody sees it
             parts.append(tongue(st, f, fr))
         if key == "f":
-            lying = (laces(st, f, fr) if st.laces else []) + (st.extra(f, bare) if hasattr(st, "extra") else []); base = (bare, k)
+            lying = laces(st, f, fr) if st.laces else []; base = (bare, k)
         parts += lying if key == "f" else [(kind, carried(r, base[0], bare, k / base[1]), None) for kind, r, _ in lying]
         pos[key] = np.concatenate([p.reshape(-1, 3) for _, p, _ in parts])
         if key == "f":
@@ -395,7 +421,7 @@ def finish(name, st, f, fr, parts, pos):
         gx, gy = np.meshgrid((np.arange(W) + X0 + .5) / px, (np.arange(H) + Y0 + .5) / px)
         ia = np.interp((gx - x0) / w, a, np.arange(cc)); ib = np.interp((gy - y0) / h, b, np.arange(r))
         p = np.stack([ndimage.map_coordinates(g[..., i], [ib, ia], order=1, mode="nearest") for i in range(3)], -1); p = ndimage.gaussian_filter(p, (5, 5, 0), mode="nearest")
-        c3 = f.to(p); D = Drawing((H, W), c3[..., 0], c3[..., 1] - middle(f, c3[..., 0]), c3[..., 2] / k, gx + .73 * gy, k); D.u, D.v, D.p, D.wide = (gx - x0) / w, (gy - y0) / h, p, w
+        c3 = f.to(p); D = Drawing(gx, gy, c3[..., 0], c3[..., 1] - middle(f, c3[..., 0]), c3[..., 2] / k, k); D.fine = getattr(st, "fine", 1.0); D.u, D.v, D.p, D.wide = (gx - x0) / w, (gy - y0) / h, p, w
         what = kind.split("_")[0]
         if what == "upper":
             D.v_m, D.edge = D.v * h, (1 - D.v) * h
@@ -416,8 +442,6 @@ def finish(name, st, f, fr, parts, pos):
             D.zone[:] = getattr(st, "lace_zone", 1.0); a_, b_ = D.u * .008, D.v * h; much = float(np.clip(st.lace / .0025, .3, 1)) ** 1.5; D.h += .00018 * much * (np.sin((a_ + b_) * 3000) + np.sin((a_ - b_) * 3000)); D.shade -= .05 * much * (1 + np.sin((a_ + b_) * 3000) * np.sin((a_ - b_) * 3000)) + .22 * step(.36, .5, np.abs(D.u - .5))
         elif what == "tongue":
             D.stitch(np.minimum(np.minimum(D.u, 1 - D.u) * w, np.abs(.66 - D.v) * h) - .003); D.zone[:] = getattr(st, "tongue_zone", 0.0)
-        else:
-            D.stitch(np.minimum(D.u, 1 - D.u) * w - .003)
         for k_ in img:
             img[k_][Y0:Y0 + H, X0:X0 + W] = getattr(D, k_)
         full[Y0:Y0 + H, X0:X0 + W] = True
@@ -440,18 +464,23 @@ def finish(name, st, f, fr, parts, pos):
     for key, ref in FITS.items():
         B = other(ref).body; p = np.concatenate([left[key], left[key] * [-1, 1, 1]]); fits[key] = p - (B[tie2] * share2[..., None] / 65535).sum(1)
     index = np.concatenate([T, T[:, ::-1] + len(P)])
+    # which point of the upper a lace lies on: where a trouser leg presses the shoe in, both go together
+    lies = np.arange(len(P)); base = np.concatenate([np.arange(a, b) for k_ in ("upper_a", "upper_b") for a, b in spans[k_]])
+    for a, b in spans.get("lace", []):
+        lies[a:b] = base[cKDTree(P[base]).query(P[a:b])[1]]
+    lies = np.concatenate([lies, lies + len(P)])
     # --- what of the foot is hidden
     x = np.concatenate([parts[0][1], parts[1][1][:, 1:-1]], 1); quads, _ = headfit.body_quads(); c = body[quads].mean(1); m_ = c.copy(); m_[:, 0] = np.abs(m_[:, 0]); o = x[-1]; co = f.to(o); cc = f.to(m_)
     near = cKDTree(o).query(m_)[1]; hide = (m_[:, 1] < o[near][:, 1] - .010) & (m_[:, 1] < o[:, 1].max()) & (np.abs(m_[:, 0] - J["foot_l"][0]) < .15)
     inside = cv2.pointPolygonTest; poly = np.stack([co[:, 0] * f.L, co[:, 1]], 1).astype("f4").reshape(-1, 1, 2) * 1000; op = np.array([inside(poly, (float(a * f.L * 1000), float(b * 1000)), True) for a, b in cc[:, :2]])
     if st.y_front < .11:
-        hide = (m_[:, 1] < J["foot_l"][1] * 1.4) & (np.abs(m_[:, 0] - J["foot_l"][0]) < .15) & (((op < -3) & (m_[:, 1] < o[near][:, 1] + .015)) | (m_[:, 1] < o[near][:, 1] - st.shown))
+        hide = (m_[:, 1] < J["foot_l"][1] * 1.4) & (np.abs(m_[:, 0] - J["foot_l"][0]) < .15) & (((op < (-3 if st.y_front > .06 else -6)) & (m_[:, 1] < o[near][:, 1] + .015)) | (m_[:, 1] < o[near][:, 1] - st.shown))
     if st.sock:  # all that lies under the sock on each of the four bodies
         a, b = spans["sock"][0]; under = np.abs(m_[:, 0] - J["foot_l"][0]) < .15
         for key, ref in FITS.items():
             under &= other(ref).body[quads][:, :, 1].max(1) < left[key][a:b, 1].max() - .003
         hide |= under
-    save(name, st, fits, np.concatenate([UV, UV]), index, tie2, share2, np.concatenate([bl, br]), np.concatenate([W, W]), hide, img, full, metres)
+    save(name, st, fits, np.concatenate([UV, UV]), index, tie2, share2, np.concatenate([bl, br]), np.concatenate([W, W]), hide, img, full, metres, lies)
 
 
 def crease(D, st, f):
@@ -474,8 +503,8 @@ def eyelets(D, st, fr, rim=True):
 
 def stays(D, st, end, width, **k):
     """The two sides that carry the eyelets, and the tongue that shows between them."""
-    gap = st.open_; deep = getattr(st, "deep", .0022); D.panel(np.minimum(np.minimum(width * D.k - D.fw * D.k, (end - D.fl) * D.k), .9), deep * .45, **k)
-    inside = np.minimum((gap - D.fw) * D.k, (end - .010 - D.fl) * D.k); D.h -= deep * step(-.0006, .0006, inside); D.shade -= .30 * np.exp(-((inside - .0004) / .0012) ** 2) + .06 * step(-.0003, .0003, inside); D.stitch(-inside - .0024)
+    gap = st.open_; deep = getattr(st, "deep", .0022); D.panel(np.minimum(np.minimum(width * D.k - D.fw * D.k, (end - D.fl) * D.k), .9), deep * .45, only=step(st.front - .22, st.front - .10, D.s), **k)
+    inside = np.minimum((gap - D.fw) * D.k, (end - .010 - D.fl) * D.k); D.h -= deep * step(-.0006, .0006, inside); D.shade -= .30 * np.exp(-((inside - .0004) / .0012) ** 2) + .06 * step(-.0003, .0003, inside); D.stitch(-inside, .0024)
 
 
 def knitted(D):
@@ -483,7 +512,7 @@ def knitted(D):
     D.zone[:] = .5; D.metal[:] = SOCK; n = np.round(D.wide / .0021); a = np.abs(np.sin(D.u * n * np.pi)); top = step(.63, .66, D.v); D.h += (a ** .7) * (.00020 + .00026 * top); D.shade -= .20 * (1 - a) ** 2 * (.6 + .4 * top) + .05 * np.exp(-((D.v - .645) / .008) ** 2)
 
 
-def save(name, st, fits, uv, index, tie, share, bones, shares, hide, img, full, metres):
+def save(name, st, fits, uv, index, tie, share, bones, shares, hide, img, full, metres, lies):
     px = metres / SIZE
     hgt = ndimage.gaussian_filter(img["h"], .6)
     gx = np.gradient(hgt, axis=1) / px; gy = np.gradient(hgt, axis=0) / px
@@ -495,7 +524,7 @@ def save(name, st, fits, uv, index, tie, share, bones, shares, hide, img, full, 
     cv2.imwrite(aside[1], fold[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 9]); cv2.imwrite(aside[2], info[..., [2, 1, 0, 3]], [cv2.IMWRITE_PNG_COMPRESSION, 9])
     uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
     step_ = max(np.abs(v).max() for v in fits.values()) / 32700
-    arr = dict(uv=np.round(np.clip(uv, 0, 1) * 65535).astype("u2"), index=index.astype("u2"), tie=tie.astype("u2"), tie_share=share.astype("u2"), bones=bones.astype("u1"), shares=shares.astype("u1"), hides=np.packbits(hide, bitorder="little"), zone_part=np.array([0], "u1"))
+    arr = dict(uv=np.round(np.clip(uv, 0, 1) * 65535).astype("u2"), index=index.astype("u2"), tie=tie.astype("u2"), tie_share=share.astype("u2"), bones=bones.astype("u1"), shares=shares.astype("u1"), hides=np.packbits(hide, bitorder="little"), zone_part=np.array([0], "u1"), **(dict(lies=lies.astype("u2")) if st.laces else {}))
     for k, v in fits.items():
         arr["fit_" + k] = np.round(v / step_).astype("i2")
     b = pack.write(aside[0], arr, kind="garment", garment=name, slot="shoes", step=float(step_), metres=metres, look=dict(st.look, shoe=1), tongue=True)
@@ -514,10 +543,10 @@ class Sneaker(Style):
         L = .247 * D.k; s = D.s
         D.panel((s - .80 - 2.0 * (D.w / D.k) ** 2 * 20 * .2) * L, .0008); vents(D, .815, .885)
         stays(D, self, .074, .031, double=True)
-        D.panel((.215 - s + .9 * (.05 - D.y)) * L, .0010, double=True); D.panel((.040 - s) * L, .0012, seam=False); D.stitch(D.edge - .0035)
+        D.panel((.215 - s + .9 * (.05 - D.y)) * L, .0010, double=True); D.panel((.040 - s) * L, .0007, seam=False); D.stitch(D.edge, .0035)
 
     def sole(self, D):
-        D.groove((D.v - .52) * .05, .0006); D.h += .0004 * (np.abs((D.u * D.wide / .0026) % 1 - .5) < .25) * (D.v < .44) * (D.v > .18); D.stitch((D.v - .80) * .05)
+        D.groove((D.v - .52) * .05, .0006, .0005); D.h += .0004 * (np.abs((D.u * D.wide / .0026) % 1 - .5) < .25) * (D.v < .44) * (D.v > .18); D.stitch((D.v - .80) * .05)
 
 
 class Runner(Style):
@@ -534,75 +563,73 @@ class Runner(Style):
         for i in range(4):  # it breathes through small holes
             for j in range(3):
                 c = np.hypot((s - (.498 + .030 * j + .5 * (.5 - .5 * (i % 2)) * .030 + 1.25 * (.046 + .0085 * i - .032))) * L, (y - .046 - .0085 * i) * D.k); on = step(.0021, .0015, c); D.h -= .0010 * on; D.shade -= .45 * on; D.zone = np.where(on > .5, 0, D.zone)
-        D.panel(np.minimum((.185 + 1.1 * (.05 - y).clip(-.02) - s) * L, (.072 - y) * D.k), .0016, 1.0, seam=False); D.panel(np.minimum(.017 - D.edge, (.055 - s) * L), .0012, seam=False)
+        D.panel(np.minimum((.185 + 1.1 * (.05 - y).clip(-.02) - s) * L, (.072 - y) * D.k), .0016, 1.0, seam=False); D.panel(.012 - D.edge, .0008, seam=False, only=step(.16, .08, s))
         stays(D, self, .074, .026, seam=False); D.stitch(D.edge - .0035); D.groove(np.where(s < .42, D.edge - .013, .05), .0009, .0016)
 
     def sole(self, D):
         D.zone[:] = .5; u = D.s * .30
         for at, a, f_, p in ((.34, .05, 34, 0), (.52, .06, 27, 1), (.70, .035, 21, 2.1)):
-            D.groove((D.v - at - a * np.sin(u * f_ + p)) * .06, .0014, .0013)
-        D.zone[D.v < .17] = 0; D.groove((D.v - .175) * .06, .0008, .0008); D.h -= .0016 * (np.abs((u / .017) % 1 - .5) < .07) * (D.v < .30)
+            D.groove((D.v - at - a * np.sin(u * f_ + p)) * .06, .0009, .0008)
+        D.zone[D.v < .17] = 0; D.groove((D.v - .175) * .06, .0006, .0005); D.h -= .0016 * (np.abs((u / .017) % 1 - .5) < .07) * (D.v < .30)
 
 
-class Oxford(Style):
-    laces, bow, top, heel, welt, toe, point, front, y_side, y_back, rings = 4, True, .011, .011, .0018, .0165, 2.0, .47, .054, .066, False
-    lace_from, lace_to, eyelet, open_, lace, lace_thick, box, full, collar, creases, tongue_up = .008, .036, .0120, .0036, .0013, .0011, .037, 2.1, .0008, .00022, .004
-    side, sock, arch_toe, deep = -.0004, "dress", 2.0, .0007
+class Dress(Style):
+    """What dress shoes share: a thin welted sole on a heel of two centimetres, and a round toe."""
+    top, wedge, heel, welt, spring, side, layer = .0095, .0100, .0118, .0016, .0030, -.0004, .0060
+    turn, blunt, arch_toe, fine, creases = .70, .043, 2.15, .6, .00022
+
+    def sole(self, D):
+        edge = self.top + self.wedge * (1 - step(.25, .75, D.s)); D.groove(np.where(D.s < .30, (D.y - edge + self.layer) * D.k, .05), .0007, .0005)  # where the heel is nailed on
+        D.stitch((D.v - .93) * .03); D.shade -= .12 * step(.30, .28, D.s) * step(-.0005, -.0015, (D.y - edge + self.layer) * D.k)
+
+
+class Oxford(Dress):
+    laces, bow, toe, point, front, y_side, y_back, rings = 4, True, .0150, 2.2, .47, .056, .070, False
+    lace_from, lace_to, eyelet, open_, lace, lace_thick, box, full, collar, tongue_up = .008, .036, .0120, .0036, .0013, .0011, .043, 2.3, .0008, .004
+    sock, deep = "dress", .0007
     look = dict(name="Sapato social", colour="#2a1a12", tint2="#17100c", tint3="#1b120d", weave="leather", rough=.46, fuzz=0)
 
     def draw(self, D):
         L = .247 * D.k; s = D.s
-        D.panel((s - .775) * L, .0006, double=True)
+        D.panel((s - .785) * L, .0006, double=True)
         D.panel((.665 - s - 3.0 * (np.abs(D.w) / D.k - .014).clip(0)) * L, .0005, double=True); D.panel((.20 - s + 1.0 * (.045 - D.y)) * L, .0006)
-        stays(D, self, .050, .0200, seam=False); D.stitch(D.edge - .0026)
-
-    def sole(self, D):
-        D.groove((D.v - .80) * .03, .0008); D.stitch((D.v - .93) * .03); D.groove(np.where(D.s < .30, (D.v - .42) * .03, .05), .0004, .0005)
+        stays(D, self, .050, .0200, seam=False); D.stitch(D.edge, .0026)
 
 
-class Loafer(Style):
-    top, heel, welt, toe, point, front, y_front, y_side, y_back, collar, creases = .011, .009, .0014, .016, 2.1, .53, .078, .050, .062, .0006, .0003
-    box, tongue, side, full, arch_toe, lined = .037, False, -.0004, 2.2, 2.0, .014
+class Loafer(Dress):
+    toe, point, front, y_front, y_side, y_back, collar = .0130, 2.35, .53, .078, .052, .066, .0006
+    box, tongue, full, lined = .0435, False, 2.25, .014
     sock = dict(f="low", g="low", m="dress", b="dress")
     look = dict(name="Mocassim", colour="#6b3f24", tint2="#2a1b12", tint3="#c9a47a", weave="leather", rough=.42, fuzz=0)
 
     def draw(self, D):
-        L = .247 * D.k; s = D.s; a = np.hypot(D.w / .031 / D.k, ((s - .62) / .27)); d = (1 - a) * .031 * D.k
-        D.h += .0011 * np.exp(-((d) / .0011) ** 2) * (s > .5) * (.6 + .4 * np.sin(D.along * 1500)); D.groove(np.where(s > .5, d - .0024, .05), .0008)
-        D.panel(np.minimum(np.minimum((s - .545) * L, (.635 - s) * L), .040 * D.k - np.abs(D.w)), .0009); D.groove(np.where(np.abs(D.w) < .012 * D.k, (s - .590) * L, .05), .0010, .0016)
-        D.panel((.17 - s) * L, .0005); D.stitch(D.edge - .004)
-
-    def sole(self, D):
-        D.groove((D.v - .80) * .03, .0008); D.stitch((D.v - .93) * .03)
+        L = .247 * D.k; s = D.s; w = np.abs(D.w)
+        # the apron: its seam is a raised U round the toe, puckered on the outside; it begins under the strap
+        b = .0300 * D.k; e = (s - .66).clip(0) * L / (.242 * L); d = (1 - np.hypot(w / b, e)) * b; on = step(.641, .650, s); inner, along = D.true(d); D.h += on * .0016 * np.exp(-(inner / .0011) ** 2); D.shade -= on * (.30 * np.exp(-((inner - .0022) / .0009) ** 2) + .22 * np.exp(-((inner + .0022) / .0009) ** 2))
+        pucker = np.abs(np.sin(along * np.pi / .0042)); D.h -= on * .0007 * (1 - pucker) * np.exp(-((inner + .0026) / .0018) ** 2); D.shade -= on * .16 * (1 - pucker) ** 2 * np.exp(-((inner + .0026) / .0018) ** 2)
+        # the strap goes straight across, from sole to sole, with a slot in its middle
+        D.panel(np.minimum((s - .552) * L, (.640 - s) * L), .0011)
+        slot = np.minimum(.0125 * D.k - w, 1) ; lens = (.0021 * (1 - (w / (.0125 * D.k)).clip(0, 1) ** 2.5) * D.k - np.abs(s - .597) * L); hole = step(-.0003, .0005, lens) * (slot > 0); D.h -= .0016 * hole; D.shade -= .52 * hole; D.h += .0004 * np.exp(-((lens + .0010) / .0006) ** 2) * (w < .0150 * D.k)
+        D.panel((.17 - s) * L, .0005); D.stitch(D.edge, .0032)
 
 
 class Flats(Style):
-    top, welt, toe, point, front, y_front, y_side, y_back, gap, collar, creases, room = .009, .0006, .010, 2.2, .775, .046, .032, .050, .0026, .0004, .0003, .003
-    side, tongue, box, full, arch_toe, lined, shown = .0016, False, .031, 2.9, 2.1, .009, .0075
+    top, spring, welt, toe, turn, point, front, y_front, y_side, y_back, gap, collar, creases, room, fine = .0085, 0.0, .0006, .0090, .71, 2.4, .775, .046, .032, .050, .0026, .0004, .0002, .003, .6
+    side, tongue, box, blunt, full, arch_toe, lined, shown = .0030, False, .0300, .036, 2.6, 2.0, .009, .0085
+    tight = .004
     look = dict(name="Sapatilha", colour="#8d2f3c", tint2="#221a17", tint3="#d9bfa3", weave="leather", rough=.40, fuzz=0)
 
     def draw(self, D):
-        D.panel(.0035 - D.edge, .0009, seam=False); D.stitch(D.edge - .0050)
+        D.panel(.0035 - D.edge, .0009, seam=False); D.stitch(D.edge, .0050)
 
     def sole(self, D):
-        D.groove((D.v - .8) * .02, .0005)
-
-    def extra(self, f, over):
-        # a small flat bow at the front: two loops of ribbon, pinched by a knot
-        k = f.k; a = .845; out = []; put = lambda s, w, up: over.on(f.back(np.array(s), np.array(middle(f, a) + w), np.array(.034 * k)))[0] + np.array([0, up, 0])
-        for sx in (-1, 1):
-            u = np.linspace(0, 1, 8); long = .021 * k; wide = (.0024 + .0064 * np.sin(np.clip(u * .62 + .02, 0, 1) * np.pi) ** 1.2 * step(1.04, .86, u) ** .5) * k; high = (.0014 + .0026 * np.sin(u * np.pi) ** .8) * k; v = np.linspace(0, 2 * np.pi, 9); rows = []
-            for u_, w_, h_ in zip(u, wide, high):
-                rows.append(put(a - .010 * u_, sx * long * u_, h_ + .0004) + (f.az * np.cos(v)[:, None] * w_ + np.array([0, 1.0, 0]) * np.sin(v)[:, None] * h_))
-            r = np.array(rows); out.append(("bow", r, r - r[:, :-1].mean(1)[:, None]))
-        c = put(a, 0.0, .0026 * k); v = np.linspace(0, 2 * np.pi, 9)
-        r = np.array([c + f.ax * u_ * .0030 * k + (f.az * np.cos(v)[:, None] * .0036 + np.array([0, 1.0, 0]) * np.sin(v)[:, None] * .0026) * k for u_ in (-1, -.5, .5, 1)]); out.append(("bow", r, r - r[:, :-1].mean(1)[:, None])); return out
+        D.groove((D.v - .8) * .02, .0004, .0005)
 
 
 class Boot(Style):
-    laces, top, heel, welt, toe, point = 8, .019, .011, .0024, .0145, 2.4
+    laces, top, wedge, heel, welt, spring, toe, point, turn, blunt, arch_toe = 8, .019, .007, .012, .0024, .005, .0140, 2.5, .69, .038, 2.2
     front, y_front, y_side, y_back, collar, snug, creases = .33, .165, .155, .165, .003, .45, .0010
-    gap, box, sock, full = .0062, .054, "crew", 2.4
+    gap, box, sock, full = .0062, .057, "crew", 2.4
     lace_from, lace_to, eyelet, open_, lace, lace_thick = .014, .150, .0165, .0095, .0021, .0016
     look = dict(name="Bota", colour="#7a5230", tint2="#2a211b", tint3="#c9a35c", weave="leather", rough=.58, fuzz=.05)
 
@@ -622,8 +649,8 @@ class HighTop(Sneaker):
 
     def draw(self, D):
         L = .247 * D.k; s = D.s
-        D.panel((s - .862 - 1.0 * (D.y - .040).clip(0) - .10 * (D.w / D.k / .04) ** 2) * L, .0020, .5, seam=False); D.panel((.037 + .008 * step(.62, .88, s) - D.y) * D.k, .0010, .5, seam=False)
-        stays(D, self, .150, .027, double=True); D.panel((.058 - s) * L, .0009); D.stitch(D.edge - .003); D.stitch(D.edge - .0055)
+        cap = (s - .862 - 1.0 * (D.y - .040).clip(0) - .10 * (D.w / D.k / .04) ** 2) * L; D.panel(cap, .0016, .5, seam=False); D.panel(np.minimum((.037 + .008 * step(.62, .88, s) - D.y) * D.k, .0002 - cap), .0010, .5, seam=False)
+        stays(D, self, .150, .027, double=True); D.panel((.058 - s) * L, .0006); D.stitch(D.edge - .003); D.stitch(D.edge - .0055)
 
 
 def vents(D, a, b):

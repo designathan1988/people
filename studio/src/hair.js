@@ -2,6 +2,7 @@
 import { readPack } from './pack.js'; import { HEAD } from './noise.glsl.js'; import { HAIR_V, HAIR_F } from './hair.glsl.js'; import { linear, V, clamp } from './math.js'; import { Worn, HEAD as HEADS, SIZE } from './worn.js'; import { tied as knotted } from './tie.js'; import { frame, start, advance } from './rods.js';
 const G_ = 640, K = 20, N = G_ * K, HEAD_BONE = 11, CHEST = 42, kept = new Map(), load = n => { if (!kept.has(n)) kept.set(n, readPack(`../people/hair/${n}.people`)); return kept.get(n); };
 const ALONG = .72, STIFF = .22, HANG = .16, TOGETHER = .22, KIN = 6; // how much of the head's way hair goes along with; how stiffly a lock goes on from the piece before; how fast it hangs down again; how much it goes with the locks beside it
+const AIR = 1.5; // metres a second, each second, for a metre a second of walk; the same in people_hair_sim.gd
 const yaw = m => Math.atan2(m[8] - m[2], m[0] + m[10]);
 const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 export const mixed = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
@@ -85,7 +86,7 @@ const [W, left] = this.warp(d.anchor, own, p.base, k), many = d.tie.length / N, 
     // where the head came from, seen from where it is; and upright, turned as the head is turned, seen from the head
     const back = this.back, put = (o, c, v) => { back[o * 4 + c] = v; }; for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) put(r, c, M[r * 4] * B[c * 4] + M[r * 4 + 1] * B[c * 4 + 1] + M[r * 4 + 2] * B[c * 4 + 2]); const d = [B[12] - M[12], B[13] - M[13], B[14] - M[14]]; put(r, 3, M[r * 4] * d[0] + M[r * 4 + 1] * d[1] + M[r * 4 + 2] * d[2]); }
     const w = Math.atan2(M[8] - M[2], M[0] + M[10]), c = Math.cos(w), q = Math.sin(w), Y = [[c, 0, -q], [0, 1, 0], [q, 0, c]], T = this.tilt; for (let a = 0; a < 3; a++) for (let r = 0; r < 3; r++) T[a * 3 + r] = M[r * 4] * Y[a][0] + M[r * 4 + 1] * Y[a][1] + M[r * 4 + 2] * Y[a][2];
-    this.touch(M, C, B, dt); const g = wind * (.5 + .4 * Math.sin(t * 1.7) + .3 * Math.sin(t * 4.3)); advance(this, T, back, [(M[0] + .5 * M[2]) * g, (M[4] + .5 * M[6]) * g, (M[8] + .5 * M[10]) * g], hand, dt);
+    this.touch(M, C, B, dt); const g = wind * (.5 + .4 * Math.sin(t * 1.7) + .3 * Math.sin(t * 4.3)); const go = this.s?.person?.pace(this.s.clip) ?? [0, 0], f = this.flow ??= [0, 0]; for (let e = 0; e < 2; e++) f[e] += (go[e] - f[e]) * Math.min(1, dt * 4); const x = g - f[0] * AIR, z = .5 * g - f[1] * AIR; /* who walks or runs meets the air */ advance(this, T, back, [M[0] * x + M[2] * z, M[4] * x + M[6] * z, M[8] * x + M[10] * z], hand, dt);
     for (let i = 0; i < n * 3; i += 3) { const x = X[i], y = X[i + 1], z = X[i + 2]; P[i] = M[0] * x + M[4] * y + M[8] * z + M[12]; P[i + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; P[i + 2] = M[2] * x + M[6] * y + M[10] * z + M[14]; } B.set(M); was[1].set(C); if (this.wait > 0) { this.wait -= dt; let fast = 0, n = 0; for (const g of this.did.keys()) for (let k = 8; k < K; k += 4) { const i = (g * K + k) * 3; fast += Math.hypot(this.v[i], this.v[i + 1], this.v[i + 2]); n++; } if (this.wait <= 0 || this.wait < 4.2 && fast / n < .012) this.learn(); } // not before it has come to rest
   }
   // nothing here swings: it goes where the head goes

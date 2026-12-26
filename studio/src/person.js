@@ -112,6 +112,13 @@ export class Person {
     if (this.shuts) ['Left', 'Right'].forEach((s, e) => { const q = w['close' + s], { points: t, moves: m } = this.shuts[e]; if (q) for (let j = 0; j < t.length; j++) for (let a = 0; a < 3; a++) p[t[j] * 3 + a] += m[j * 3 + a] * q; });
     this.restHair(p); if (key === '{}') this.normal.set(this.restNormal); else { const t = this.faceTriangles ??= c.skin_triangles.filter((_, i, a) => { const j = i - i % 3; return a[j] >= off && a[j + 1] >= off && a[j + 2] >= off; }), s = this.touched ??= new Set(t), full = this.fullNormal ??= new Float32Array(this.all * 3); this.normals(p, full, c.skin_triangles); this.normal.set(full); this.pieceNormals(p, this.normal); void s; } return true;
   }
+  // metres a second a walk or run goes over the ground, across and ahead: what the foot that stands does backwards
+  pace(name) {
+    if (!/^(walk|run)/.test(name ?? '')) return [0, 0]; const all = this.paces ??= new Map(), key = name + this.look.body; if (all.has(key)) return all.get(key);
+    const c = this.clip(name).c, n = 24, at = [], keep = [this.world.map(m => m.slice()), this.matrices.slice()]; for (let i = 0; i <= n; i++) { this.pose(name, c.seconds * i / n); at.push([1, 2].map(j => [this.world[j][12], this.world[j][13], this.world[j][14]])); }
+    this.world.forEach((m, i) => m.set(keep[0][i])); this.matrices.set(keep[1]); const low = Math.min(...at.flat().map(q => q[1])), go = [[], []]; for (let i = 0; i < n; i++) for (const j of [0, 1]) if (at[i][j][1] < low + .012 && at[i + 1][j][1] < low + .012) for (const e of [0, 1]) go[e].push((at[i][j][e * 2] - at[i + 1][j][e * 2]) * n / c.seconds);
+    const out = go.map(l => l.length ? l.sort((a, b) => a - b)[l.length >> 1] : 0); all.set(key, out); return out;
+  }
   clip(name) { const f = this.shape.sex === 'f', m = this.shape.age === 'child' ? (f ? this.girl : this.boy) : f ? this.woman : this.man; /* children move on their own bodies */ return { m, c: m.clips.find(c => c.name === name) }; }
   sample(name, seconds) {
     const { m, c } = this.clip(name); let t = c.loops ? ((seconds % c.seconds) + c.seconds) % c.seconds : clamp(seconds, 0, c.seconds), lo = c.start, hi = c.start + c.frames - 1; while (hi - lo > 1) { const q = lo + hi >> 1; if (m.time[q] <= t) lo = q; else hi = q; }

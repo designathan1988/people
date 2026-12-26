@@ -3,3 +3,5 @@ __pycache__/
 *.nbi
 *.nbc
 package/
+# files being written
+.new_*
