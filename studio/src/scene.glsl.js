@@ -62,8 +62,8 @@ if(face){float thin=smoothstep(7.4,8.6,abs(vO.x))*smoothstep(6.2,4.8,vO.y)*smoot
 vec3 q=sqrt(max(col,vec3(1e-4)));oD=vec4(dif*q,1);oS=vec4(sp,1);oC=vec4(q,1);}`;
 // The eye: iris at the bottom, white with veins, the shade of the lids; the wet cornea is a piece of its own above it.
 export const EYE_F = HEAD + LIGHT + `
-in vec3 vP,vN,vO;in vec2 vU;uniform sampler2D tEye;uniform vec3 uIris1,uIris2;uniform float uPupil,uVeins,uAgedEye;uniform mat3 uHead;
-void main(){vec2 e=(vU-.5)*3.2;float r=length(e),R=.60,x=r/R;vec2 dir=e/max(r,1e-4);vec3 g=normalize(vN);float pl=uPupil,y=clamp((x-pl)/(1.-pl),0.,1.);
+in vec3 vP,vN,vO;in vec2 vU;uniform sampler2D tEye;uniform vec3 uIris1,uIris2;uniform float uIrisWide,uPupil,uVeins,uAgedEye;uniform mat3 uHead;
+void main(){vec2 e=(vU-.5)*3.2;float r=length(e),R=.60*uIrisWide,x=r/R;vec2 dir=e/max(r,1e-4);vec3 g=normalize(vN);float pl=uPupil,y=clamp((x-pl)/(1.-pl),0.,1.);
 // the pupil widens: the fibres are read from where they would lie at rest
 float ry=x<1.?mix(.33,1.,y):x;vec2 ru=dir*ry*R/3.2+.5;vec3 m=texture(tEye,ru).rgb;vec3 ir=mix(uIris1,uIris2,m.r);ir=mix(ir,uIris2*vec3(1.15,.95,.75),smoothstep(.5,1.,m.g)*.5);ir*=mix(.55,1.,smoothstep(0.,.5,m.g));ir=mix(vec3(dot(ir,vec3(.3,.6,.1))),ir,.90)*1.05;
 ir*=mix(1.,.18,smoothstep(.74,1.0,x+.05*(m.r-.5)));ir*=smoothstep(pl-.025,pl+.05,x)*.985+.015;

@@ -62,7 +62,7 @@ class Body:
             if v:
                 p[b:] += F["traits"][fh["trait_names"].index(n)] * (fh["trait_step"] * k * v) * give
         self.p = self.uneven(p, a["seed"]); f = np.sin(a["seed"] * 12.9898 + np.arange(8) * 78.233) * 43758.5453; self.habit = (f - np.floor(f)) * 2 - 1
-        self.base = self.p; self.p = self.express({}); self.n = self.normals(self.p)
+        self.old, self.asian = max(0.0, a["shape"]["age"]), w["asian"]; self.base = self.straighten(self.p); self.lids = None; self.p = self.express({}); self.lids = self.open_eyes(); self.p = self.express({}); self.n = self.normals(self.p)
 
     def uneven(self, p, seed):
         o = self.c["own"][self.b:].astype(float); x, y = o[:, 0], o[:, 1]; k = (1 - self.c["give"][self.b:]) * .0013 * np.minimum(1, np.abs(x) / 3)
@@ -70,14 +70,37 @@ class Body:
         p[self.b:, 1] += s * (1 - e); p[self.b:, 0] += np.cos(y * .27 + seed * 2.3) * k * .8 * (1 - e)
         return p
 
+    def iris(self, p, e):
+        q = p[self.ch["eye_ring"][e]]; c = q.mean(0); n = np.cross(q - c, np.roll(q, -1, 0) - c).sum(0)
+        return c, n / np.linalg.norm(n), np.linalg.norm(q - c, axis=1).mean()
+
+    def straighten(self, p):
+        """Both eyes look straight ahead (Person.straighten in person.js)."""
+        for e, (s, z) in enumerate(self.ch["eye_points"]):
+            x, y, c = self.iris(p, e)[1]; k = 1 / (1 + c); T = np.array([[1 - x * x * k, -x * y * k, -x], [-x * y * k, 1 - y * y * k, -y], [x, y, c]]); m = p[self.ch["eye_belt"][e]].mean(0); p[s:z] = (p[s:z] - m) @ T.T + m
+        return p
+
+    def open_eyes(self):
+        """How far the lids are closed and tightened at rest, so that the eyes are as far open as people's (Person.openEyes in person.js)."""
+        c = self.c; k = self.sh["head_scale"]; step = self.ch["expression_step"] * k; child, woman = self.sh["age"] == "child", self.sh["sex"] == "f"; out = []
+
+        def rise(name, l):
+            i = self.ch["expressions"].index(name); f, t = c["expression_at"][i], c["expression_at"][i + 1]; return c["expression_move"][f:t, 1][np.isin(c["expression_point"][f:t].astype(int) + self.b, l)].sum() * step / len(l)
+        for e, S in enumerate(("Left", "Right")):
+            m, _, r = self.iris(self.p, e); self.iris_wide = float(np.clip(.0058 / r, 1, 1.2)); r = max(r, .0058); U, L = self.ch["lid_up"][e], self.ch["lid_low"][e]
+            over = (.5 if child else .8 if woman else 1.1) + .8 * self.old + .6 * self.asian + .15 * self.habit[0] * (-1 if e else 1); under = (-.2 if child else -.1 if woman else .2) + .3 * self.old + .3 * self.asian
+            up = (m[1] + r - over * .001 * k - self.p[U, 1].mean()) * .9; low = (m[1] - r + under * .001 * k - self.p[L, 1].mean()) * .9
+            b, s = np.linalg.solve([[rise("eyeBlink" + S, U), rise("eyeSquint" + S, U)], [rise("eyeBlink" + S, L), rise("eyeSquint" + S, L)]], [up, low]); out.append((float(np.clip(b, -.55, .25)), float(np.clip(s, -.45, .25))))
+        return out
+
     def express(self, w):
         """The points with an expression; the upper lids rest a little closed and a blink closes what is left (Person.relaxed in person.js)."""
-        c = self.c; wide = max([w.get(k, 0) for k in ("surprise", "eyeWideLeft", "eyeWideRight")] + [0]); r = .06 * (1 - min(1, wide)); w = dict(w); blink = w.pop("blink", 0)
+        c = self.c; wide = max([w.get(k, 0) for k in ("surprise", "eyeWideLeft", "eyeWideRight")] + [0]); w = dict(w); blink = w.pop("blink", 0)
         for s in ("Left", "Right"):
-            q = min(1, blink + w.get("eyeBlink" + s, 0)); w["eyeBlink" + s] = r + (1 - r) * q
-            w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .15 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
+            r, tight = self.lids[s == "Right"] if self.lids else (0, 0); r = r * (1 - min(1, wide)) if r > 0 else r; q = min(1, blink + w.get("eyeBlink" + s, 0)); w["eyeBlink" + s] = r + (1 - r) * q; w["eyeSquint" + s] = w.get("eyeSquint" + s, 0) + tight
+            w["eyeLookUp" + s] = w.get("eyeLookUp" + s, 0) + .25 * (1 - min(1, w.get("eyeLookDown" + s, 0) * 2))  # the head nods a little, the eyes look ahead
         # nobody is even: lids, brows and mouth differ from one side to the other, always the same for the same person
-        h = self.habit; up = lambda x: max(0.0, float(x)); own = {"eyeBlinkLeft": up(h[0]) * .10, "eyeBlinkRight": up(-h[0]) * .10, "eyeSquintLeft": .05 + h[1] * .05, "eyeSquintRight": .05 - h[1] * .05, "browOuterUpLeft": up(h[2]) * .22, "browOuterUpRight": up(-h[2]) * .22, "browDownLeft": up(-h[2]) * .10, "browDownRight": up(h[2]) * .10,
+        h = self.habit; up = lambda x: max(0.0, float(x)); own = {"browOuterUpLeft": up(h[2]) * .22, "browOuterUpRight": up(-h[2]) * .22, "browDownLeft": up(-h[2]) * .10, "browDownRight": up(h[2]) * .10,
             "mouthSmileLeft": .03 + up(h[3]) * .09, "mouthSmileRight": .03 + up(-h[3]) * .09, "mouthPressLeft": up(h[4]) * .12, "mouthPressRight": up(-h[4]) * .12, "mouthLeft" if h[5] > 0 else "mouthRight": abs(h[5]) * .06}
         for k, v in own.items():
             w[k] = w.get(k, 0) + v

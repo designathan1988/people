@@ -56,5 +56,25 @@ def faces():
     q = np.round(C / h["curve_step"]); assert np.abs(q).max() < 32767, np.abs(q).max(); a["curves"] = q.astype("i2"); pack.write(f, a, **keep(h), calm=True)
 
 
+def blinks():
+    """The camera takes a lowered lid for a small blink, and misses the bottom of a quick one: seen alone, that is a sleepy face. What is less than a third closed is open; at rest every blink is a whole one, as quick as blinks are."""
+    f = os.path.join(paths.PEOPLE, "library", "acting.people"); h, a = pack.read(f)
+    if h.get("awake"):
+        return
+    a = {k: np.array(v) for k, v in a.items()}; B = a["basis"] * h["basis_step"]; C = a["curves"] * h["curve_step"]; back = np.linalg.pinv(B); i = [h["names"].index("eyeBlink" + s) for s in ("Left", "Right")]; rate = h["rate"]
+    for t in h["tracks"]:
+        s = slice(t["start"], t["start"] + t["frames"]); W = C[s] @ B; v = W[:, i].mean(1); n = len(v)
+        if t["name"] in ("calm_man", "calm_woman", "warm", "joy", "tense", "sad"):
+            out = np.zeros(n); at = [k for k in range(n) if v[k] > .22 and v[k] == max(v[(k + np.arange(-6, 7)) % n])]; at = [k for j, k in enumerate(at) if not j or k - at[j - 1] > 12]; far = np.arange(n)
+            while not at or max(np.diff(at + [at[0] + n])) > 6.5 * rate:  # nobody looks for longer than that without a blink
+                g = np.diff(at + [at[0] + n]) if at else [n]; k = int(np.argmax(g)); at = sorted(at + [int((at[k] if at else 0) + g[k] * .45) % n])
+            for k in at:
+                d = ((far - k + n // 2) % n - n // 2) / rate; out = np.maximum(out, np.where(d < 0, np.clip(1 + (d + .017) / .085, 0, 1), np.clip(1 - (d - .017) / .16, 0, 1) ** 1.5))
+        else:
+            q = np.clip((v - .15) / .25, 0, 1); out = v * q * q * (3 - 2 * q); at = []
+        W[:, i] = out[:, None]; C[s] = W @ back; got = C[s] @ B; print(t["name"], "blinks", len(at), "error %.3f" % np.abs(got - W).max())
+    q = np.round(C / h["curve_step"]); k = max(1.0, np.abs(q).max() / 32700); a["curves"] = np.round(q / k).astype("i2"); h["curve_step"] *= k; pack.write(f, a, **keep(h), awake=True)
+
+
 if __name__ == "__main__":
-    faces(); bodies("motion_woman"); bodies("motion_man")
+    faces(); blinks(); bodies("motion_woman"); bodies("motion_man")
