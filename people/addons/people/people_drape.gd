@@ -72,6 +72,33 @@ static func girth(store: PeopleStore, p: PackedVector3Array, joints: PackedVecto
 	return out
 
 
+# The hem of a top hangs between both thighs and not on the one beneath it: walking would tear a step into it. The same as in drape.js.
+static func _between(q: PackedInt32Array, w: PackedFloat32Array) -> void:
+	const LEFT: int = 43
+	const RIGHT: int = 44
+	var at: PackedInt32Array = PackedInt32Array([-1, -1])
+	var sum: float = 0.0
+	for k: int in 4:
+		if w[k] > 0.0 and (q[k] == LEFT or q[k] == RIGHT):
+			at[0 if q[k] == LEFT else 1] = k
+			sum += w[k]
+	if sum == 0.0:
+		return
+	if at[0] < 0 or at[1] < 0:
+		var low: int = -1
+		for k: int in 4:
+			if k != at[0] and k != at[1] and (low < 0 or w[k] < w[low]):
+				low = k
+		if w[low] > 0.15:  # no room for it
+			return
+		sum += w[low]
+		var missing: int = 0 if at[0] < 0 else 1
+		q[low] = LEFT if missing == 0 else RIGHT
+		at[missing] = low
+	w[at[0]] = sum / 2.0
+	w[at[1]] = sum / 2.0
+
+
 ## `use`: which points of the garment the mesh's corners are; `hem`: the lowest place of the top worn over it, or 9.
 static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float) -> Data:
 	var g: PeopleStore.Garment = w["garment"]
@@ -195,9 +222,13 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		var sum: float = 0.0
 		for k: int in mini(4, kept.size()):
 			sum += of_bone[kept[k]]
+		var q: PackedInt32Array = bones.slice(v * 4, v * 4 + 4)
+		var held: PackedFloat32Array = weights.slice(v * 4, v * 4 + 4)
+		if o.top or name.begins_with("dress"):
+			_between(q, held)
 		for k: int in 4:
-			raw[a + 48 + k] = bones[v * 4 + k]
-			raw.encode_u16(a + 52 + k * 2, roundi(clampf(weights[v * 4 + k], 0.0, 1.0) * 65535.0))
+			raw[a + 48 + k] = q[k]
+			raw.encode_u16(a + 52 + k * 2, roundi(clampf(held[k], 0.0, 1.0) * 65535.0))
 			raw[a + 60 + k] = kept[k] if k < kept.size() else 0
 			raw.encode_u16(a + 64 + k * 2, roundi(of_bone[kept[k]] / sum * 65535.0) if k < kept.size() else 0)
 		raw.encode_u32(a + 72, limb[i] + 1)
