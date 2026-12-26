@@ -14,10 +14,12 @@ void fragment() {
 		c = mix(vec3(0.70, 0.63, 0.53), vec3(0.62, 0.50, 0.34), yellow) * mix(vec3(0.82, 0.62, 0.46), vec3(1.0), tip);
 		ROUGHNESS = 0.12;
 	} else {
-		c = mix(vec3(0.52, 0.17, 0.15), vec3(0.62, 0.26, 0.23), value_noise(vec3(UV * 40.0, 1.0)));
-		c = mix(c, vec3(0.80, 0.45, 0.41), smoothstep(8.2, 9.4, own.x));
-		ROUGHNESS = 0.28;
+		float bud = value_noise(vec3(UV * 170.0, 3.0));
+		c = mix(vec3(0.47, 0.13, 0.115), vec3(0.60, 0.22, 0.19), value_noise(vec3(UV * 40.0, 1.0)));
+		c = mix(c, vec3(0.66, 0.30, 0.265), smoothstep(7.8, 9.2, own.x)) * (0.90 + 0.20 * bud);
+		ROUGHNESS = 0.30;
 	}
+	c *= is_teeth ? vec3(1.08, 0.98, 0.90) : vec3(1.18, 0.92, 0.84); // what light gets in here has come off lips and cheeks: the blue of the sky is gone
 	ALBEDO = c * mix(0.12, 0.92, deep);
 	SPECULAR = 0.5 * deep;
 	AO = mix(mix(0.05, 0.75, deep), 1.0, 0.55 * smoothstep(8.2, 9.4, own.x)); // the front of the mouth is lit through the lips
