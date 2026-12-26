@@ -134,7 +134,7 @@ static func _hands(store: PeopleStore, p: PackedVector3Array, joints: PackedVect
 
 # Garments are cut for arms held out. Under a lowered arm the spare cloth would stand off behind it and fold through itself: there it lies as smooth as if it were drawn tight.
 ## How far each point goes for that, on the standing person. The same as pits in drape.js.
-static func _pits(joints: PackedVector3Array, p: PackedVector3Array, near: Array[PackedInt32Array], q: PackedInt32Array, w: PackedFloat32Array) -> PackedVector3Array:
+static func _pits(joints: PackedVector3Array, p: PackedVector3Array, normals: PackedVector3Array, near: Array[PackedInt32Array], q: PackedInt32Array, w: PackedFloat32Array) -> PackedVector3Array:
 	var out: PackedVector3Array = PackedVector3Array()
 	out.resize(p.size())
 	var size: float = joints[43].y / 0.84
@@ -204,9 +204,12 @@ static func _pits(joints: PackedVector3Array, p: PackedVector3Array, near: Array
 			for z: int in zone.size():
 				there[zone[z]] = there_[z]
 				rest[zone[z]] = rest_[z]
-		for i: int in zone:
+		for z: int in zone.size():
+			var i: int = zone[z]
 			var m: Basis = Basis(Vector3.RIGHT.lerp(turn.x, arm[i]), Vector3.UP.lerp(turn.y, arm[i]), Vector3.BACK.lerp(turn.z, arm[i]))
-			out[i] = m.inverse() * (there[i] - from[i]) + (p[i] - rest[i]) * 0.1
+			var s: Vector3 = m.inverse() * (there[i] - from[i]) + (p[i] - rest[i]) * 0.1
+			var straight: Vector3 = normals[i] * s.dot(normals[i])
+			out[i] = straight.lerp(s, smoothstep(0.60, 0.90, much[z] / 0.95))  # farther off only in and out: its print stays in place
 	return out
 
 
@@ -372,16 +375,18 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			even[i] = f[i] * 0.4 + s / near[i].size() * 0.6
 	var tight: bool = name == "leggings" or name == "jeans_slim"
 	var pit: PackedVector3Array = PackedVector3Array()
-	if slot != "bottom":
+	if slot != "bottom" and not jacket:  # canvas holds a jacket in form
 		var rest: PackedVector3Array = PackedVector3Array()
+		var normals: PackedVector3Array = PackedVector3Array()
 		var q: PackedInt32Array = PackedInt32Array()
 		var held: PackedFloat32Array = PackedFloat32Array()
 		for i: int in n:
 			rest.append(at[points[i]])
+			normals.append(out[points[i]])
 			for e: int in range(use[points[i]] * 4, use[points[i]] * 4 + 4):
 				q.append(bones[e])
 				held.append(weights[e])
-		pit = _pits(joints, rest, near, q, held)
+		pit = _pits(joints, rest, normals, near, q, held)
 	var raw: PackedByteArray = PackedByteArray()
 	raw.resize(n * POINT * 4)
 	for i: int in n:

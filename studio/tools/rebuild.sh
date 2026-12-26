@@ -5,6 +5,7 @@ echo "$(date +%H:%M:%S) start at $(git rev-parse --short HEAD)" > $L
 # a change of the bodies themselves comes before all this: build_core.py core, eyes.py, women.py, builds.py, ways.py, paint_skin.py, photo_body.py; of the clothes: wardrobe.py NAME, unlined.py NAME, leaves.py NAME, tie.py, fitted.py, vee.py, build_levels.py NAME (docs/HOW_TO_ADD.md)
 step comb "python3 comb.py && python3 sleek.py && python3 pony.py && python3 groom.py"
 step trims "python3 trims.py"
+step cloth "ls ../../people/outfits/*.people | xargs -n1 basename -s .people | xargs -P4 -n1 python3 build_levels.py && python3 tie.py"
 # what tops and dresses hide of the skin: only after a change of a body or a top (about half an hour of one processor)
 [ -n "$COVERS" ] && step covers "ls ../../people/outfits/*.people | xargs -n1 basename -s .people | xargs -P4 -n1 python3 covers.py"
 step faces "python3 build_faces.py"

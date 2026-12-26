@@ -137,6 +137,7 @@ Seen from beyond nine metres, hair is one skin (`hair_hull.py`). `python hair_hu
 `build_levels.py` makes them: index lists over the very same points. Limits: `near` 25 000 faces, `medium` 6 000, `far` 1 500.
 
 - `near`: collars, lapels, cuffs and hems, where cloth lies on cloth, keep all their faces.
+- Faces nobody can see (a shirt's front beneath a jacket) are left out from `near` on (`within.py`), or they would come through the few faces that are left. `tie.py` runs after the levels of the garments and gives the suit its tie back.
 - `medium`: points of mouth, eyes and brows stay, or the painted face would look sad. Cloth goes on three faces deep under a collar.
 - From `near` on, skin under cloth is drawn in (`UNDER` and `EDGE` in `compose.py`, the same in `people_composer.gd`), so that coarse cloth never shows it.
 - Fewer hairs are wider ones (`COVER` in `people_hair.gd`).

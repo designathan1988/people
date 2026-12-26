@@ -103,6 +103,10 @@ def trims(name):
                 a, w = w - .004, a
             half = r + .0022; s = np.exp(-(w / .0010) ** 2) * step(half + .0006, half - .0006, np.abs(a)); rim = np.exp(-((np.abs(w) - .0016) / .0009) ** 2) * step(half + .0012, half, np.abs(a)); k = ~on & (np.abs(g).max(-1) < .03) & (fold[..., 0] > 60); info[..., 2] = np.where(k, np.clip(info[..., 2] - 110 * s + 14 * rim, 0, 255), info[..., 2]).astype("u1"); H = (rim * .0005 - s * .0006) * n / m; gx, gy = np.gradient(H, axis=1), np.gradient(H, axis=0); fold[..., 2] = np.where(k, np.clip(fold[..., 2] - gx * 90, 0, 255), fold[..., 2]).astype("u1"); fold[..., 1] = np.where(k, np.clip(fold[..., 1] + gy * 90, 0, 255), fold[..., 1]).astype("u1")
         told.append("%d buttons, %d written" % (len(knobs), done))
+    # round every piece the picture takes on the zone beside it: coarse faces of the lighter versions cut across the hollows of an outline, and showed another cloth's colour there
+    on = fill(uv * n, T, np.zeros((len(P), 1)), n)[..., 0] > -5; i = ndimage.distance_transform_edt(~ndimage.binary_erosion(on), return_distances=False, return_indices=True); z = np.where(on, info[..., 0], info[..., 0][i[0], i[1]])
+    if (np.abs(z.astype(int) - info[..., 0]) > 8).mean() > .002:
+        info[..., 0] = z; told.append("zones carried on round the pieces")
     for e, a in (("_fold.png", fold), ("_info.png", info)):
         new = os.path.join(OUT, ".new_" + name + e); cv2.imwrite(new, a, [cv2.IMWRITE_PNG_COMPRESSION, 9])
         if told or os.path.getsize(new) < .97 * os.path.getsize(f[:-7] + e):
