@@ -5,10 +5,12 @@ extends RefCounted
 
 const SETTLE: int = 45  # runs at once for whoever appears
 const WIDE: int = 128  # corners in a row of the pictures the mesh reads
-const POINT: int = 40  # numbers a point takes
+const POINT: int = 44  # numbers a point takes
 const LIMBS: PackedInt32Array = [43, 3, 3, 7, 44, 4, 4, 8, 51, 18, 18, 9, 52, 19, 19, 10]
 const OWN: Dictionary[int, int] = {43: 0, 3: 1, 7: 1, 44: 2, 4: 3, 8: 3, 51: 4, 18: 5, 9: 5, 52: 6, 19: 7, 10: 7}
 const PELVIS: int = 27
+const FINGERS: PackedInt32Array = [12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 45, 47, 49]  # three joints each, of the left hand; the right one's follow each
+const HANDS: int = 42  # places on both: the wrist, then three joints and the tip of every finger
 
 
 ## Worked out once for a shape, on a worker thread.
@@ -33,6 +35,7 @@ var outward: Texture2DRD = Texture2DRD.new()
 var _library: PeopleLibrary
 var _data: Data
 var _constants: PackedFloat32Array = PackedFloat32Array()
+var _tips: PackedFloat32Array
 var _hip: Transform3D
 var _hip_before: Transform3D
 var _world: Transform3D
@@ -46,7 +49,7 @@ var _person: RID
 var _own: Array[RID] = []
 
 
-## How thick the limbs are at five places along each: two rows of numbers for eight limbs.
+## How thick the limbs are at five places along each: two rows of numbers for eight limbs; then the places on the hands (see `_hands`).
 static func girth(store: PeopleStore, p: PackedVector3Array, joints: PackedVector3Array) -> PackedFloat32Array:
 	var out: PackedFloat32Array = PackedFloat32Array()
 	for g: int in 8:
@@ -73,6 +76,137 @@ static func girth(store: PeopleStore, p: PackedVector3Array, joints: PackedVecto
 		if g < 4 and g % 2 == 0:
 			row[0] = minf(row[0], row[1] * 1.02)
 		out.append_array(row)
+	out.append_array(_hands(store, p, joints))
+	return out
+
+
+static func _thick(v: PackedFloat32Array) -> float:
+	v.sort()
+	return 0.009 if v.is_empty() else v[int((v.size() - 1) * 0.7)]
+
+
+# How far from a line and how far along it.
+static func _off(q: Vector3, a: Vector3, b: Vector3) -> Vector2:
+	var t: float = maxf(0.0, (q - a).dot(b - a) / (b - a).length_squared())
+	return Vector2((q - a).distance_to((b - a) * minf(1.0, t)), t)
+
+
+# The hands on the standing person, with how thick they are there: they press cloth down on a lap. The same as hands in drape.js.
+static func _hands(store: PeopleStore, p: PackedVector3Array, joints: PackedVector3Array) -> PackedFloat32Array:
+	var of: Dictionary[int, PackedVector3Array] = {}
+	for i: int in store.body_points:
+		for e: int in range(i * 4, i * 4 + 4):
+			var b: int = store.bones[e]
+			if store.shares[e] > 32767 and (b == 9 or b == 10 or (b > 11 and b < 51 and FINGERS.has(b) or FINGERS.has(b - 1))):
+				if not of.has(b):
+					of[b] = PackedVector3Array()
+				of[b].append(p[i])
+	var out: PackedFloat32Array = PackedFloat32Array()
+	for h: int in 2:
+		var wrist: Vector3 = joints[9 + h]
+		var v: PackedFloat32Array = PackedFloat32Array()
+		for q: Vector3 in of.get(9 + h, PackedVector3Array()):
+			var least: float = 9.0
+			for f: int in 4:
+				least = minf(least, _off(q, wrist, joints[FINGERS[f * 3] + h]).x)
+			v.append(least)
+		out.append_array([wrist.x, wrist.y, wrist.z, _thick(v)])
+		for f: int in 5:
+			var at: PackedVector3Array = PackedVector3Array()
+			for k: int in 3:
+				at.append(joints[FINGERS[f * 3 + k] + h])
+			at.append(at[2] * 2.0 - at[1])
+			var wide: PackedFloat32Array = PackedFloat32Array()
+			var long: float = 0.3
+			for k: int in 3:
+				v = PackedFloat32Array()
+				for q: Vector3 in of.get(FINGERS[f * 3 + k] + h, PackedVector3Array()):
+					var d: Vector2 = _off(q, at[k], at[k + 1])
+					v.append(d.x)
+					if k == 2:
+						long = maxf(long, d.y)
+				wide.append(_thick(v))
+			at[3] = at[2] + (at[3] - at[2]) * (long - wide[2] / at[2].distance_to(at[3]))
+			for k: int in 4:
+				out.append_array([at[k].x, at[k].y, at[k].z, wide[mini(k, 2)]])
+	return out
+
+
+# Garments are cut for arms held out. Under a lowered arm the spare cloth would stand off behind it and fold through itself: there it lies as smooth as if it were drawn tight.
+## How far each point goes for that, on the standing person. The same as pits in drape.js.
+static func _pits(joints: PackedVector3Array, p: PackedVector3Array, near: Array[PackedInt32Array], q: PackedInt32Array, w: PackedFloat32Array) -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	out.resize(p.size())
+	var size: float = joints[43].y / 0.84
+	for g: int in 2:
+		var u: Vector3 = joints[51 + g]
+		var a: Vector3 = (joints[18 + g] - u).normalized()
+		var side: float = signf(u.x)
+		var mid: Vector3 = u + a * 0.05 + Vector3(-side * 0.02, -0.075 * size, 0.0)
+		var turn: Basis = Basis(Quaternion(a, Vector3(side * 0.17, -0.93, 0.325).normalized()))
+		var arm: PackedFloat32Array = PackedFloat32Array()
+		arm.resize(p.size())
+		var zone: PackedInt32Array = PackedInt32Array()
+		var much: PackedFloat32Array = PackedFloat32Array()
+		var sleeve: int = 0
+		var end: float = 0.0
+		for i: int in p.size():
+			for e: int in range(i * 4, i * 4 + 4):
+				var b: int = q[e]
+				if b == 51 + g or b == 18 + g or b == 9 + g or FINGERS.has(b - g):
+					arm[i] += w[e]
+			if arm[i] > 0.9:
+				sleeve += 1
+				end = maxf(end, (p[i] - u).dot(a))
+		for i: int in p.size():
+			var d: Vector3 = p[i] - mid
+			d.z *= 0.8
+			var z: float = smoothstep(0.0, 1.0, 1.7 - 1.7 * d.length() / (0.21 * size)) * smoothstep(0.0, 0.05, u.y - 0.01 - p[i].y) * smoothstep(0.0, 0.04 * size, u.z + 0.055 * size - p[i].z)
+			z *= 1.0 - (1.0 - smoothstep(0.0, 0.05, end - 0.035 - (p[i] - u).dot(a))) * smoothstep(0.1, 0.5, arm[i])  # the hem of a short sleeve stays
+			if z > 0.001 and not near[i].is_empty() and p[i].x * side > 0.0:
+				zone.append(i)
+				much.append(z * 0.95)
+		if sleeve < 20:
+			continue
+		var there: PackedVector3Array = p.duplicate()
+		var rest: PackedVector3Array = p.duplicate()
+		for i: int in p.size():
+			if arm[i] > 0.0:
+				there[i] = p[i].lerp(turn * (p[i] - u) + u, arm[i])
+		var from: PackedVector3Array = there.duplicate()
+		var pull: Array[PackedFloat32Array] = []
+		for i: int in zone:
+			var row: PackedFloat32Array = PackedFloat32Array()
+			var sum: float = 0.0
+			for k: int in near[i]:
+				row.append(1.0 / maxf(0.002, p[k].distance_to(p[i])))
+				sum += row[-1]
+			for k: int in row.size():
+				row[k] /= sum
+			pull.append(row)
+		var there_: PackedVector3Array = PackedVector3Array()
+		var rest_: PackedVector3Array = PackedVector3Array()
+		there_.resize(zone.size())
+		rest_.resize(zone.size())
+		for turn_: int in 50:
+			for z: int in zone.size():
+				var i: int = zone[z]
+				var row: PackedFloat32Array = pull[z]
+				var s: Vector3 = Vector3.ZERO
+				var t: Vector3 = Vector3.ZERO
+				var k: int = 0
+				for n: int in near[i]:
+					s += there[n] * row[k]
+					t += rest[n] * row[k]
+					k += 1
+				there_[z] = there[i].lerp(s, much[z])
+				rest_[z] = rest[i].lerp(t, much[z])
+			for z: int in zone.size():
+				there[zone[z]] = there_[z]
+				rest[zone[z]] = rest_[z]
+		for i: int in zone:
+			var m: Basis = Basis(Vector3.RIGHT.lerp(turn.x, arm[i]), Vector3.UP.lerp(turn.y, arm[i]), Vector3.BACK.lerp(turn.z, arm[i]))
+			out[i] = m.inverse() * (there[i] - from[i]) + (p[i] - rest[i]) * 0.1
 	return out
 
 
@@ -237,6 +371,17 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 				s += f[k]
 			even[i] = f[i] * 0.4 + s / near[i].size() * 0.6
 	var tight: bool = name == "leggings" or name == "jeans_slim"
+	var pit: PackedVector3Array = PackedVector3Array()
+	if slot != "bottom":
+		var rest: PackedVector3Array = PackedVector3Array()
+		var q: PackedInt32Array = PackedInt32Array()
+		var held: PackedFloat32Array = PackedFloat32Array()
+		for i: int in n:
+			rest.append(at[points[i]])
+			for e: int in range(use[points[i]] * 4, use[points[i]] * 4 + 4):
+				q.append(bones[e])
+				held.append(weights[e])
+		pit = _pits(joints, rest, near, q, held)
 	var raw: PackedByteArray = PackedByteArray()
 	raw.resize(n * POINT * 4)
 	for i: int in n:
@@ -314,6 +459,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 				raw.encode_u16(a + 96 + k * 4, near[i][k])
 				raw.encode_half(a + 98 + k * 4, p.distance_to(at[points[near[i][k]]]))
 			raw.encode_u32(a + 128 + k * 4, faces[i][k] if k < faces[i].size() else 0xffffffff)
+		for k: int in 3:
+			raw.encode_float(a + 160 + k * 4, pit[i][k] if not pit.is_empty() else 0.0)
 	o.points = raw
 	return o
 
@@ -321,7 +468,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 func _init(library: PeopleLibrary, data: Data, girth_: PackedFloat32Array, leg_radii: PackedFloat32Array) -> void:
 	_library = library
 	_data = data
-	_constants.resize((159 + 16 + 10 + 6 + 3 + 4 + 3) * 4)
+	_constants.resize((159 + 16 + 10 + 6 + 3 + 4 + 3 + HANDS) * 4)
+	_tips = girth_.slice(40)
 	for i: int in 40:
 		_constants[(159 + 16) * 4 + i] = girth_[i]
 	for i: int in 9:
@@ -358,6 +506,10 @@ func follow(poses: Array[Transform3D], joints: PackedVector3Array, world: Transf
 		_vector(159 + i, poses[LIMBS[i]].origin, 0.0)
 	for i: int in 6:
 		_vector(185 + i, poses[PeopleComposer.LEGS[i]].origin, 0.0)
+	for i: int in HANDS:
+		var k: int = i % 21 - 1
+		var b: int = (9 if k < 0 else FINGERS[k / 4 * 3 + mini(k % 4, 2)]) + i / 21
+		_vector(201 + i, poses[b] * (Vector3(_tips[i * 4], _tips[i * 4 + 1], _tips[i * 4 + 2]) - joints[b]), _tips[i * 4 + 3])
 	_hip = poses[PELVIS].translated_local(-joints[PELVIS])
 	_world = world
 	_due = true

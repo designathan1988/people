@@ -14,6 +14,7 @@ import compose
 import pack
 import paths
 import tidy
+import within
 
 BODY = {  # faces wanted at close, near, medium, far
     "skin_face": (13000, 4600, 1180, 415), "skin_body": (99999, 6400, 800, 395), "mouth": (3600, 500, 0, 0), "teeth": (3600, 640, 0, 0), "eye": (2200, 420, 100, 24), "cornea": (1500, 320, 0, 0), "tear": (800, 160, 0, 0), "lash": (3720, 560, 0, 0), "brow": (99999, 1900, 0, 0)}  # a face draws a third to a half of the brows: those its picture shows
@@ -122,6 +123,8 @@ def garment(name):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, d = pack.read(f); d = {k: v for k, v in d.items() if not k.startswith("index_")}
     fit = next(k for k in "fmgb" if "fit_" + k in d); b = compose.Body(dict(body=dict(f=0, m=8, g=6, b=14)[fit])); P = compose.garment_points(d, h, fit, b); t = d["index"].astype("u4")
     n = compose.gather(P, t.astype(int), len(P), compose.twins(d, d["fit_" + fit].astype(int)))
+    if h["slot"] in ("top", "full"):  # what nobody sees would come through the few faces that are left
+        t = t[~within.lost(P, t, b.p, compose.read("library/core")[1]["body_quads"].astype(int))]
     out = []; hold = tidy.doubled(P, t).astype("u1")
     for l in (1, 2, 3):
         want = CLOTH[h["slot"]][l]; d["index_%d" % l] = (fewer(P, n, d["uv"] / 65535 * h["metres"], t, want, hold=hold if l == 1 and h["slot"] != "shoes" else None) if l == 1 or l == 2 and h["slot"] == "shoes" else coarse.fewer(P, n, d["uv"] / 65535, t, want)).astype("u2"); out.append(len(d["index_%d" % l]))

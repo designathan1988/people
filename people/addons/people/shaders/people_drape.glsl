@@ -13,6 +13,7 @@ struct Point {
 	uvec4 apart;  // how far from each limb it was, eight halves
 	uvec4 threads[2]; // neighbour in the low half, length in the high one
 	uvec4 faces[2];   // the other two corners of each face around it
+	vec4 pit;         // how far it goes under a lowered arm, where spare cloth would stand off
 };
 layout(set = 0, binding = 0, std430) restrict readonly buffer Points { Point points[]; };
 layout(set = 0, binding = 1, std430) restrict buffer State { vec4 state[]; }; // now, before, one, two, aim (w: how much it lies on a lap): a stretch of `count` each
@@ -27,6 +28,7 @@ layout(set = 0, binding = 3, std140) uniform Person {
 	vec4 fall;         // from where a skirt leaves the legs, and to where; the pelvis' depth; height of the hips
 	vec4 kind;         // skirt, top (2: one that lies on a lap, 2.4: a jacket), clearance of the legs, wind
 	vec4 air;          // wind direction, time
+	vec4 hands[42];    // of each: the wrist, then three joints and the tip of every finger; w: how thick
 };
 layout(set = 0, binding = 4, rgba32f) uniform restrict writeonly image2D place;
 layout(set = 0, binding = 5, rgba16f) uniform restrict writeonly image2D outward;
@@ -86,6 +88,28 @@ float laid(int i, inout vec3 v) { // how much of it lies on the lap
 }
 vec3 above(int i, vec3 v, float held, inout bool hit) { float left = left_of(i); for (int g = 0; g < 2; g++) { float s = g == 0 ? left : 1.0 - left; if (s < 0.01) continue; Thigh t = thigh(g); vec3 w = v - t.h; float e = (lap(t, w) + lift(i) - tucked(i) * t.rise - dot(w, t.n)) * s * held; if (e > 0.0) { v += t.n * e; hit = true; } } return v; }
 
+// Hands press what lies on a lap down: beneath the lower side of every finger, within its breadth and a little more; a skirt, tight over both thighs, gives way farther round. What of a top hangs before the belly goes back to it instead. The same as pressed in drape.js.
+vec3 pressed(int i, vec3 v, float on, float round_) {
+	float sat = raised(); if (sat <= 0.0) return v; bool lies_ = kind.y > 1.5; int own = int(points[i].more.z & 255u) - 1; vec3 rest = points[i].rest.xyz;
+	float k = lies_ ? (own < 4 ? sat * eased((fall.w + 0.16 - rest.y) / 0.05) * eased((rest.z - fall.z - 0.02) / 0.05) : 0.0) : eased(grip(i) * soft() / 0.5); if (k <= 0.0) return v;
+	float lies = lies_ ? eased(on / 0.35) : 1.0, under = kind.y > 0.5 ? 0.001 : 0.004; vec3 straight = turned(27, normalize(vec3(rest.x * 0.6, 0.0, rest.z - fall.z) + 1e-9));
+	for (int h = 0; h < 2; h++) {
+		int o = h * 21; vec3 c = v - hands[o + 5].xyz; if (dot(c, c) > 0.0225) continue; vec3 n = normalize(mix(straight, thigh(h).n, lies)); float most = 0.0;
+		for (int s = 0; s < 20; s++) {
+			int b = o + 1 + s, a = (s & 3) != 0 ? b - 1 : o; vec3 u = hands[b].xyz - hands[a].xyz, w = v - hands[a].xyz; float un = dot(u, n), wn = dot(w, n); u -= n * un; w -= n * wn;
+			float t = clamp(dot(u, w) / max(dot(u, u), 1e-8), 0.0, 1.0), r = mix(hands[a].w, hands[b].w, t), away = length(w - u * t) - r, deep = wn - un * t + r + under;
+			if (away <= round_ && deep > 0.0) most = max(most, deep * (1.0 - eased(away / round_)) * (1.0 - eased((deep - 2.0 * r - 0.06) / 0.04)));
+		}
+		v -= n * most * k;
+	}
+	return v;
+}
+float near_hands() { return kind.y > 1.5 ? 0.022 : 0.01; }
+
+// How far the arm on this point's side hangs down, from where garments are cut for it.
+float hangs(int i) { int g = points[i].rest.x > 0.0 ? 0 : 1; vec3 d = normalize(limbs[g * 4 + 9].xyz - limbs[g * 4 + 8].xyz); int b = (51 + g) * 3; float from = -(bones[b].y * d.x + bones[b + 1].y * d.y + bones[b + 2].y * d.z), now = -dot(d, vec3(bones[126].y, bones[127].y, bones[128].y)); return clamp((now - from) / (0.90 - from), 0.0, 1.0); }
+bool drawn(int i) { return int(points[i].more.z & 255u) < 5 && dot(abs(points[i].pit.xyz), vec3(1.0)) * hangs(i) > 0.004; } // drawn tight beside an armpit: the skin there says nothing
+
 // Outside of legs and arms, and always outside the skin beneath.
 vec3 outside(int i, vec3 x, out bool hit) {
 	Point p = points[i]; int own = int(p.more.z & 255u) - 1; hit = false; bool skirt = kind.x > 0.5, top = kind.y > 0.5;
@@ -99,13 +123,13 @@ vec3 outside(int i, vec3 x, out bool hit) {
 		if (l < r) { x += g < 4 ? mix(d * (r - l) / l, straight * (r - l) / max(0.5, dot(d, straight) / l), low) : d * (r - l) / l * 0.6; hit = true; }
 	}
 	if (held > 0.02) x = above(i, x, held, hit);
-	if (p.skin.w > -1.0 && held < 0.6) {
+	if (p.skin.w > -1.0 && held < 0.6 && !drawn(i)) {
 		vec4 s = shares(p.more.x, p.more.y); vec3 q = vec3(0.0), n = vec3(0.0);
 		for (int k = 0; k < 4; k++) { int b = bone(p.worn.w, k); q += s[k] * carried(b, p.skin.xyz); n += s[k] * turned(b, p.way.xyz); }
 		float e = p.skin.w - dot(x - q, n) + (kind.y > 1.5 && p.rest.y < fall.w + 0.10 && own < 4 ? 0.008 * sat : 0.0);
 		if (e > 0.0) { vec3 w = mix(n, straight, low); x += w * e / max(dot(n, w), low > 0.0 ? 0.5 : 0.3); hit = true; }
 	}
-	return x;
+	return pressed(i, x, held, near_hands());
 }
 
 void main() {
@@ -119,6 +143,7 @@ void main() {
 	if (i >= count) return;
 	Point p = points[i]; float free = loose(i);
 	if (mode == 0) {
+		if (dot(p.pit, p.pit) > 0.0) p.rest.xyz += p.pit.xyz * hangs(i);
 		float down = (bones[43 * 3 + 1].y + bones[44 * 3 + 1].y) * 0.5, sat = 1.0 - smoothstep(0.35, 0.85, down), lies = sat * (kind.x > 0.5 ? smoothstep(-0.18, 0.12, down) : 1.0); // where thighs rise a skirt is held on them, or it would slide to the hips; on a lap cloth lies by its weight, not as the thigh would carry it
 		vec4 s = shares(p.worn.y, p.worn.z); uint side = (p.more.w >> 8) & 255u; bool lies_ = kind.y > 1.5 && sat > 0.0; int own = int(p.more.z & 255u) - 1;
 		if (side > 0u && sat > 0.0) { float left = float(side - 1u) / 254.0, both = 0.0; for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (b == 43 || b == 44) both += s[k]; } for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (s[k] > 0.0 && (b == 43 || b == 44)) s[k] = both * mix(0.5, b == 43 ? left : 1.0 - left, sat); } } // a hem hangs between the thighs at a walk and lies on each of them on a lap
@@ -127,7 +152,7 @@ void main() {
 		float fold = kind.y < 0.5 && kind.x > 0.5 ? sat * smoothstep(0.0, 1.0, (knee + 0.05 - p.rest.y) / 0.11) * (1.0 - smoothstep(0.0, 1.0, (p.rest.z - fall.z + 0.02) / 0.10)) : 0.0; // what reaches below the knees behind the legs bends there with them
 		for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (fold > 0.0 && (b == 43 || b == 44)) { float w = s[k] * fold; int shin = b - 40; aim += w * carried(shin, p.rest.xyz); up += w * vec3(bones[shin * 3].y, bones[shin * 3 + 1].y, bones[shin * 3 + 2].y); e += w * turned(shin, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); s[k] -= w; } else if (lies_ && (b == 43 || b == 44 || b == 3 || b == 4)) { float w = s[k] * sat; aim += w * carried(27, p.rest.xyz); up += w * vec3(bones[27 * 3].y, bones[27 * 3 + 1].y, bones[27 * 3 + 2].y); s[k] -= w; } aim += s[k] * carried(b, p.rest.xyz); up += s[k] * vec3(bones[b * 3].y, bones[b * 3 + 1].y, bones[b * 3 + 2].y); e += s[k] * turned(b, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); }
 		if (kind.x > 0.5) { float on = smoothstep(fall.x, fall.y, p.rest.y) * p.way.w; if (on > 0.0) { e = normalize(e + 1e-9); float v = past(aim, e, kind.z); aim += e * on * 0.5 * (v + sqrt(v * v + 0.00012)); } }
-		float on = lies_ && own < 4 ? laid(i, aim) : 0.0; state[count * 4 + i] = vec4(aim, on);
+		float on = lies_ && own < 4 ? laid(i, aim) : 0.0; aim = pressed(i, aim, on, lies_ ? 0.035 : 0.045); state[count * 4 + i] = vec4(aim, on);
 		if (first == 1) { state[i] = state[count + i] = state[count * 2 + i] = vec4(aim, 0.0); return; }
 		vec3 now = state[i].xyz, old = state[count + i].xyz; now = mix(now, (hop * vec4(now, 1.0)).xyz, 0.8); old = mix(old, (hop * vec4(old, 1.0)).xyz, 0.8);
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
@@ -149,7 +174,7 @@ void main() {
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper
 		vec4 s = shares(p.more.x, p.more.y); vec3 q = vec3(0.0), m = vec3(0.0); for (int k = 0; k < 4; k++) { int b = bone(p.worn.w, k); q += s[k] * carried(b, p.skin.xyz); m += s[k] * turned(b, p.way.xyz); }
-		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? min(0.0025, room * 0.5) : room, deep = most - dot(y - q, m); if (deep > 0.0 && lower(i) * (1.0 - raised()) <= 0.5 && !(kind.y > 1.5 && raised() > 0.0 && state[count * 4 + i].w > 0.6)) y += m * min(deep, max(0.0, 0.024 - deep)); // deeper than that lies a fold of the body, an armpit, where this skin says nothing
+		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? min(0.0025, room * 0.5) : room, deep = most - dot(y - q, m); if (deep > 0.0 && lower(i) * (1.0 - raised()) <= 0.5 && !(kind.y > 1.5 && raised() > 0.0 && state[count * 4 + i].w > 0.6) && !drawn(i)) y += m * min(deep, max(0.0, 0.024 - deep)); y = pressed(i, y, state[count * 4 + i].w, near_hands()); // deeper than that lies a fold of the body, an armpit, where this skin says nothing
 		if (hit) state[count + i].xyz = mix(state[count + i].xyz, y, 0.5);
 		state[i] = vec4(y, 0.0);
 	}

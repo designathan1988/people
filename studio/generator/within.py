@@ -6,7 +6,7 @@ from scipy.spatial import cKDTree
 
 from covers import WAYS
 
-MARGIN = .025  # metres from what is seen that stay
+RINGS = 3  # faces that stay beyond what is seen, along the cloth
 GRAZING = 9  # of forty ways out so many flat ones may run on between two layers and find nothing
 
 
@@ -46,6 +46,10 @@ def lost(P, t, body, quads, reach=.16):
         i = np.arange(c0, min(c0 + 1000, len(t))); order = [np.asarray(l, "i4")[np.argsort(((C[l] - x) ** 2).sum(1))] for l, x in zip(tree.query_ball_point(o[i], reach), o[i])]; near, start = np.concatenate(order), np.r_[0, np.cumsum([len(x) for x in order])]
         for side in (1.0, -1.0):
             k = shut(o[i], n[i] * side, WAYS, A, E1, E2, near, start, i, .0004, .30); out[i] &= (k[1] == 0) & (k[0] <= GRAZING)
-    if out.any() and not out.all():
-        out &= cKDTree(o[~out]).query(o)[0] > MARGIN
-    return out
+    e = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1)[t]; seen = (~out).astype(float)  # along the cloth, not through it to the next layer
+    for _ in range(3):  # single faces from which one ray slips out are not seen for that
+        many = np.maximum(np.bincount(e.reshape(-1), minlength=e.max() + 1), 1); point = np.bincount(e.reshape(-1), np.repeat(seen, 3), minlength=e.max() + 1) / many; seen = point[e].mean(1)
+    seen = seen > .35
+    for _ in range(RINGS):
+        point = np.zeros(e.max() + 1, bool); point[e[seen]] = True; seen = point[e].any(1)
+    return ~seen
