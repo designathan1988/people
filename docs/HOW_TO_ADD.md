@@ -171,7 +171,7 @@ The page and the game work the same numbers; change both together.
 | --- | --- | --- |
 | Cloth | `studio/src/drape.js` | `people_drape.gd`, `shaders/people_drape.glsl` |
 | What hair falls on | `studio/src/worn.js` | `people_worn.gd`, `shaders/people_field.glsl` (skin and cloth), `shaders/people_solid.glsl` (head) |
-| Hair | `studio/src/strand.js` | `people_hair_sim.gd`, `shaders/people_hair_sim.glsl` |
+| Hair | `studio/src/rods.js` | `people_hair_sim.gd`, `shaders/people_hair_sim.glsl` |
 | Tied hair | `studio/src/tie.js` | `people_tie.gd` |
 | Shorter, wider, other sleeves | `studio/src/tailor.js` | `people_tailor.gd` |
 
