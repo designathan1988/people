@@ -69,7 +69,7 @@ func _process(delta: float) -> void:
 		var at: Vector3 = _spot(i)
 		var own: float = _seconds + i * 0.37
 		var head: Vector3 = at + Vector3(0.0, 1.4, 0.0)
-		_people[i].set_level(_street.library.level_for(_camera.position.distance_to(head) * (lens if _camera.is_position_in_frustum(head) else 1.0)))  # the lens brings near whom it shows, not their neighbours
+		_people[i].set_level(_street.library.level_for(_camera.position.distance_to(head) * (lens if _camera.is_position_in_frustum(head) else 1.0), _people[i].level))  # the lens brings near whom it shows, not their neighbours
 		_people[i].face(_expression(i, own))
 		_people[i].pose(Transform3D(Basis.IDENTITY, at), CLIPS[_before], own, CLIPS[_clip], own, blend)
 	_label.text = "%d quadros/s · %s · rosto: %s\n[espaço] outro movimento   [E] outra expressão   [N] outras 16 pessoas   [V] vento: %s   [M] medir desempenho\narraste para girar · roda para aproximar · setas para andar%s" % [

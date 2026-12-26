@@ -132,7 +132,7 @@ func add_walkers(count: int, looks: int) -> void:
 ## Each walker at the level its distance deserves; medium at best, or as good as it gets. A long lens makes the distance shorter: `lens` times.
 func set_levels(eye: Vector3, best: int, lens: float = 1.0) -> void:
 	for w: Walker in walkers:
-		w.view.set_level(maxi(best, library.level_for(eye.distance_to(w.at + Vector3(0.0, 1.0, 0.0)) * lens)))
+		w.view.set_level(maxi(best, library.level_for(eye.distance_to(w.at + Vector3(0.0, 1.0, 0.0)) * lens, w.view.level)))
 
 
 func walk(delta: float) -> void:

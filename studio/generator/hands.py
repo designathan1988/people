@@ -129,10 +129,10 @@ def bites(R, J, hip, c, time, at, up=.95, stay=.40):
     R = R.copy(); T = time[-1]; k = np.zeros(len(R)); sg = 1 if c == "l" else -1
     for t0 in at:
         d = np.abs((time - t0 + T / 2) % T - T / 2) - stay / 2; x = np.clip(1 - d / up, 0, 1); k = np.maximum(k, x * x * x * (10 - 15 * x + 6 * x * x))
-    side = np.cross(UP, R[:, I["pelvis"]] @ np.array([0, 0, 1.0]))
+    face = R[:, I["pelvis"]] @ np.array([0, 0, 1.0]); side = np.cross(UP, face)
     for b, deg in (("spine_02", 3), ("spine_03", 6), ("neck", 9), ("head", 12)):
-        R[:, I[b]] = around(side, np.radians(deg) * k) @ R[:, I[b]]
-    P = r.places(R, J, hip); H = R[:, I["head"]]; turn = H @ facing(J, c, (-sg * .50, .55, -.65), (sg * .55, .83, .28)); a0, n0, _ = palm(J, c); tip = (J[I["index_03_" + c]] - J[I["hand_" + c]]) @ a0; goal = mouth(R, P) + H @ np.array([0, -.030, .032]); want = goal - turn @ (a0 * tip * .86 + n0 * tip * .42)
+        v = R[:, I[b], :, 2]; yaw = np.arctan2(face[:, 0], face[:, 2]) - np.arctan2(v[:, 0], v[:, 2]); yaw = (yaw + np.pi) % (2 * np.pi) - np.pi; R[:, I[b]] = around(side, np.radians(deg) * k) @ r.about("Y", yaw * k * (.9 if b in ("neck", "head") else 0)) @ R[:, I[b]]
+    P = r.places(R, J, hip); H = R[:, I["head"]]; turn = H @ facing(J, c, (-sg * .42, .74, -.52), (sg * .62, .66, .42)); a0, n0, _ = palm(J, c); tip = (J[I["index_03_" + c]] - J[I["hand_" + c]]) @ a0; goal = mouth(R, P) + H @ np.array([0, -.030, .032]); want = goal - turn @ (a0 * tip * .86 + n0 * tip * .42)
     way = np.sin(np.pi * k)[:, None] * np.array([sg * .03, 0, .02]); pole = P[:, I["upperarm_" + c]] + H @ np.array([sg * .16, -.24, .10]); return put(R, J, hip, c, want + way, turn, pole, k, dict(index=(48, 86, 104, 2), middle=(52, 96, 118, 0), ring=(56, 110, 140, 0), pinky=(56, 112, 142, -2)))
 
 

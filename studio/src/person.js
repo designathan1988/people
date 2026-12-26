@@ -12,6 +12,7 @@ export class Person {
   // shape: weight, muscle, age in -1..1, african/asian/caucasian in 0..1; face: base name and traits in -1..1
   async setShape(a) {
     this.look = a; const s = this.shape = await get(`${LIB}shapes/shape_${String(a.body).padStart(2, '0')}.people`), c = this.core, n = this.count * 3, out = this.base, at = Object.fromEntries(s.move_names.map((k, i) => [k, i]));
+    if (s.age === 'child') this[s.sex === 'f' ? 'girl' : 'boy'] ??= await get(LIB + `motion_${s.sex === 'f' ? 'girl' : 'boy'}.people`);
     out.set(s.points); const w = {}, two = (v, lo, hi) => { if (v < 0) w[lo] = -v; else if (v > 0) w[hi] = v; }; two(a.shape.weight, 'thin', 'heavy'); two(a.shape.muscle, 'soft', 'strong'); two(a.shape.age, 'younger', 'older');
     const r = a.shape.origin, sum = Math.max(1, r.african + r.asian + r.caucasian); for (const k of ['african', 'asian', 'caucasian']) w[k] = r[k] / sum; this.origin = { asian: w.asian };
     for (const k in w) { const i = at[k]; if (i === undefined || !w[k]) continue; const q = w[k] * s.moves_step, m = s.moves, o = i * n; for (let j = 0; j < n; j++) out[j] += m[o + j] * q; }
@@ -111,7 +112,7 @@ export class Person {
     if (this.shuts) ['Left', 'Right'].forEach((s, e) => { const q = w['close' + s], { points: t, moves: m } = this.shuts[e]; if (q) for (let j = 0; j < t.length; j++) for (let a = 0; a < 3; a++) p[t[j] * 3 + a] += m[j * 3 + a] * q; });
     this.restHair(p); if (key === '{}') this.normal.set(this.restNormal); else { const t = this.faceTriangles ??= c.skin_triangles.filter((_, i, a) => { const j = i - i % 3; return a[j] >= off && a[j + 1] >= off && a[j + 2] >= off; }), s = this.touched ??= new Set(t), full = this.fullNormal ??= new Float32Array(this.all * 3); this.normals(p, full, c.skin_triangles); this.normal.set(full); this.pieceNormals(p, this.normal); void s; } return true;
   }
-  clip(name) { const m = this.shape.sex === 'f' ? this.woman : this.man; return { m, c: m.clips.find(c => c.name === name) }; }
+  clip(name) { const f = this.shape.sex === 'f', m = this.shape.age === 'child' ? (f ? this.girl : this.boy) : f ? this.woman : this.man; /* children move on their own bodies */ return { m, c: m.clips.find(c => c.name === name) }; }
   sample(name, seconds) {
     const { m, c } = this.clip(name); let t = c.loops ? ((seconds % c.seconds) + c.seconds) % c.seconds : clamp(seconds, 0, c.seconds), lo = c.start, hi = c.start + c.frames - 1; while (hi - lo > 1) { const q = lo + hi >> 1; if (m.time[q] <= t) lo = q; else hi = q; }
     if (c.frames < 2) hi = lo; const k = hi > lo ? clamp((t - m.time[lo]) / (m.time[hi] - m.time[lo] || 1)) : 0, q = [], r = m.rotation; for (let b = 0; b < 53; b++) { const i = (lo * 53 + b) * 4, j = (hi * 53 + b) * 4; q.push(slerp([r[i] / 32767, r[i + 1] / 32767, r[i + 2] / 32767, r[i + 3] / 32767], [r[j] / 32767, r[j + 1] / 32767, r[j + 2] / 32767, r[j + 3] / 32767], k)); }

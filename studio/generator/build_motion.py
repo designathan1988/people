@@ -277,15 +277,17 @@ def make(who, clip):
     if spec.get("idle"):  # an arm that only got in the way hangs as when idle
         f = np.load(os.path.join(KEEP, f"{who}_idle.npz")); arm = [I[n + spec["idle"]] for n in ("clavicle_", "upperarm_", "forearm_", "hand_")] + fingers_of(spec["idle"]); x = np.linspace(0, len(f["q"]) - 1.001, len(q)); a = x.astype(int); m = (x - a)[:, None, None]; g = f["q"].astype(float); q[:, arm] = r.unit(g[a][:, arm] * (1 - m) + g[a + 1][:, arm] * m)
     R = r.globals_(q); step = float(np.median(np.diff(time)))
+    if runs:  # the kit's hips drop in one picture when a foot comes down
+        p[:-1, 1] = np.fft.irfft(np.fft.rfft(p[:-1, 1]) * np.exp(-.5 * (2 * np.pi * np.fft.rfftfreq(len(p) - 1) * 1.2) ** 2), len(p) - 1); p[-1] = p[0]
     if trunk != 1 or arms != 1:
         R, p = toned(R, p, trunk, arms)
     R = pass_by(R, p, who); stands = clip in STANDS
     if clip != "walkRest":
-        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS)
+        R, p = footing.planted(R, p, ref, step, loops, walk=walks, pin=clip not in ROUND, apart=APART[who] if stands else None, turnout=9.0 if stands else None, inwards=near * size, stride=STRIDE.get((sex, clip), longer), seat=clip in SITS, straight=12.0 if runs else 3.2)
     time = time * longer
     if runs:
         R = tucked(R, p, who, 17.0 if sex == "man" else 15.0) if clip == "run" else hands.shaped(hands.shaped(R, J, "l", hands.CURL, .8), J, "r", hands.CURL, .8)
-    elif clip not in SITS:
+    elif clip not in ("sitIdle", "eatIdle"):
         R = at_ease(R, p, who, walks=walks)
     R = r.globals_(square(r.locals_(R), p, who)); P = r.places(R, J, p); busy = .95 * np.clip((P[:, I["hand_r"], 1] - P[:, I["forearm_r"], 1]) / (.10 * size) + 1, 0, 1)  # the right hand holds something as long as it is up
     if sex == "woman" and clip in SITS[:3]:  # seated, the hands come to the lap
@@ -299,10 +301,10 @@ def make(who, clip):
     if clip == "drink":
         R = hands.to_mouth(hands.shaped(R, J, "r", hands.CUP, busy), J, p, "r")
     if clip == "eatIdle":
-        R = hands.bites(R, J, p, "r", time, (time[-1] * .20, time[-1] * .62))
+        f = R[:, I["pelvis"]] @ np.array([0, 0, 1.0]); h = R[:, I["head"]] @ np.array([0, 0, 1.0]); away = r.smooth(np.abs(np.arctan2(h[:, 0], h[:, 2]) - np.arctan2(f[:, 0], f[:, 2])), 8); at = [time[a + int(np.argmin(away[a:b]))] for a, b in ((int(len(R) * .14), int(len(R) * .36)), (int(len(R) * .55), int(len(R) * .80)))]; R = hands.bites(R, J, p, "r", time, at)  # when the head looks at the plate
     if clip == "dance" and sex == "woman":
         R = hands.akimbo(R, J, p, "l")
-    R = hands.able(free_on(hands.able(R, J), p, who, sex == "woman" and clip == "sitIdle", lift=clip.startswith("crouch") and sex == "man", rounds=8 if clip in ("sitDown", "standUp") else 3), J)
+    R = hands.able(free_on(hands.able(R, J), p, who, sex == "woman" and clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
     return finished(R, p, time, loops, J)
 
 

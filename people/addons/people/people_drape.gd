@@ -22,7 +22,8 @@ class Data:
 	var lap: float
 	var fall: Vector4
 	var knee: float = 0.0
-	var stiff: bool = false
+	var lies: bool = false  # a top: on a lap its front lies on the thighs
+	var high: float = 0.0  # how high the lap is above the thighs' lines, with what is worn there
 
 
 var place: Texture2DRD = Texture2DRD.new()
@@ -146,7 +147,7 @@ static func _worn_beneath(under: Dictionary[Vector3i, PackedVector4Array], p: Ve
 
 
 ## `use`: which points of the garment the mesh's corners are; `hem`: the lowest place of the top worn over it, or 9.
-static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float, under: Dictionary[Vector3i, PackedVector4Array] = {}) -> Data:
+static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: PackedVector3Array, skin_n: PackedVector3Array, slot: String, name: String, w: Dictionary, use: PackedInt32Array, index: PackedInt32Array, at: PackedVector3Array, out: PackedVector3Array, hem: float, under: Dictionary[Vector3i, PackedVector4Array] = {}, leg: float = 0.1, padded: bool = false) -> Data:
 	var g: PeopleStore.Garment = w["garment"]
 	var bones: PackedInt32Array = w["bones"]
 	var weights: PackedFloat32Array = w["weights"]
@@ -221,7 +222,18 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			free[i] = f[i] * 0.5 + s / near[i].size() * 0.5
 	var neck: float = joints[42].y
 	var jacket: bool = name.begins_with("blazer") or name == "coat" or name.begins_with("denim")
-	o.stiff = o.top and jacket and name != "coat"
+	o.lies = o.top and name != "coat"
+	o.high = leg * (1.0 if padded else 0.78) + 0.010
+	var even: PackedFloat32Array = gap.duplicate()  # its small folds and the inner side of its hem stay what they are on a lap
+	for turn: int in (6 if o.lies else 0):
+		var f: PackedFloat32Array = even.duplicate()
+		for i: int in n:
+			if near[i].is_empty():
+				continue
+			var s: float = 0.0
+			for k: int in near[i]:
+				s += f[k]
+			even[i] = f[i] * 0.4 + s / near[i].size() * 0.6
 	var tight: bool = name == "leggings" or name == "jeans_slim"
 	var raw: PackedByteArray = PackedByteArray()
 	raw.resize(n * POINT * 4)
@@ -279,16 +291,19 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		var q: PackedInt32Array = bones.slice(v * 4, v * 4 + 4)
 		var held: PackedFloat32Array = weights.slice(v * 4, v * 4 + 4)
 		var left: int = _between(q, held) if o.top else 0
+		if o.lies:
+			left = 0
 		for k: int in 4:
 			raw[a + 48 + k] = q[k]
 			raw.encode_u16(a + 52 + k * 2, roundi(clampf(held[k], 0.0, 1.0) * 65535.0))
 			raw[a + 60 + k] = kept[k] if k < kept.size() else 0
 			raw.encode_u16(a + 64 + k * 2, roundi(of_bone[kept[k]] / sum * 65535.0) if k < kept.size() else 0)
 		var gripped: float = 0.0  # what lies on the thighs of who sits: the front, below the hips; canvas holds a jacket in form
-		if (o.top or name.begins_with("skirt") or name.begins_with("dress")) and not jacket:
+		if not o.lies and (o.top or name.begins_with("skirt") or name.begins_with("dress")) and not jacket:
 			gripped = smoothstep(0.0, 1.0, (up + 0.03 - p.y) / (0.10 if o.top else 0.18)) * smoothstep(0.0, 1.0, (p.z - joints[PELVIS].z + 0.07) / 0.17)
 		raw.encode_u32(a + 72, (limb[i] + 1) | roundi(gripped * 255.0) << 8)
 		raw.encode_u32(a + 76, mini(8, near[i].size()) | left << 8)
+		raw.encode_half(a + 78, clampf(gap[i] - even[i], -0.006, 0.010) if o.lies else 0.0)
 		for k: int in 8:
 			var from: Vector3 = joints[LIMBS[k * 2]]
 			var d: Vector3 = joints[LIMBS[k * 2 + 1]] - from
@@ -363,12 +378,12 @@ func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
 	for i: int in 4:
 		_vector(194 + i, hop.basis[i] if i < 3 else hop.origin, 0.0 if i < 3 else 1.0)
 	var local: Vector3 = _world.basis.inverse() * wind
-	_vector(199, Vector3(1.0 if _data.skirt else 0.0, 1.0 if _data.top else 0.0, _data.lap), local.length())
+	_vector(199, Vector3(1.0 if _data.skirt else 0.0, 2.0 if _data.lies else 1.0 if _data.top else 0.0, _data.lap), local.length())
 	_vector(200, local.normalized(), seconds)
 	_hip_before = _hip
 	_world_before = _world
 	var o: Dictionary = {"drape": self, "constants": _constants.to_byte_array(), "first": _first, "steps": steps + (SETTLE if _first else 0)}
-	o["calm"] = _data.stiff and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
+	o["calm"] = _data.lies and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
 	_first = false
 	return o
 
@@ -418,7 +433,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	rd.compute_list_bind_compute_pipeline(list, shared[0])
 	# what is done in a step: how, from which stretch, to which
 	var work: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(2, 2, 3), Vector3i(2, 3, 2), Vector3i(2, 2, 3), Vector3i(3, 3, 0)]
-	var calm: Array[Vector3i] = [Vector3i(2, 3, 2), Vector3i(2, 2, 3)]  # on a lap a jacket is made smooth some more
+	var calm: Array[Vector3i] = [Vector3i(2, 3, 2), Vector3i(2, 2, 3)]  # on a lap a top is made smooth some more
 	for step: int in most:
 		for turn: int in work.size() + 8:
 			var more: bool = turn >= work.size() - 1 and turn < work.size() + 7
@@ -439,7 +454,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 
 func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: bool, size: int) -> void:
 	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners]).to_byte_array()
-	push.append_array(PackedFloat32Array([_data.knee, 1.0 if _data.stiff else 0.0]).to_byte_array())
+	push.append_array(PackedFloat32Array([_data.knee, _data.high]).to_byte_array())
 	rd.compute_list_bind_uniform_set(list, _set, 0)
 	rd.compute_list_set_push_constant(list, push, push.size())
 	rd.compute_list_dispatch(list, (size + 63) / 64, 1, 1)

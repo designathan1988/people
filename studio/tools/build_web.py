@@ -72,7 +72,7 @@ def main(out):
         shutil.copy(os.path.join(P, "library", n), os.path.join(out, "people", "library"))
     for n in ("core", "acting"):
         squeezed(f"{P}/library/{n}.people", f"{out}/people/library/{n}.bin")
-    for w in ("man", "woman"):
+    for w in ("man", "woman", "girl", "boy"):
         squeezed(f"{P}/library/motion_{w}.people", f"{out}/people/library/motion_{w}.bin", change=performances(w))
     for f in sorted(os.listdir(P + "/library/shapes")):
         squeezed(f"{P}/library/shapes/{f}", f"{out}/people/library/shapes/{f[:-7]}.bin")

@@ -58,6 +58,7 @@ def godot(arguments, window=True, copy=False):
 CHECKS = [  # name, what it depends on, how it is run
     ("delivery", GAME, python(f"python3 {DELIVERY} people", "no fault")),
     ("strands", ["people/hair/*", "studio/tools/check_strands.py"], python(f"python3 {TOOLS}/check_strands.py", r"\b0 faults|no fault")),
+    ("levels", GAME, python(f"python3 {TOOLS}/check_levels.py", r"\b0 faults")),
     ("movements", [*PAGE, "people/library/*", "studio/tools/try_moves.cjs"], page("try_moves.cjs", "faults 0")),
     ("import", GAME, godot("--headless --import", False, True)),
     ("page", [*PAGE, "people/library/*", "people/outfits/*.json", "people/hair/*.json", "studio/tools/try_page.cjs"], page("try_page.cjs " + WORK, r"without effect \[\][\s\S]*errors \[\]", 1200)),

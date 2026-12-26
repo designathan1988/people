@@ -21,7 +21,7 @@ def sole(ref):
     B = pack.read(os.path.join(paths.PEOPLE, "library", "shapes", "shape_%02d.people" % ref))[1]["points"].astype(float); J = r.joints(ref); out = []
     for c, sg in (("l", 1), ("r", -1)):
         f = B[(B[:, 1] < .03) & (B[:, 0] * sg > 0)]; a, b = f[:, 2].min(), f[:, 2].max(); ball = a + (b - a) * .72; x = f[np.abs(f[:, 2] - ball) < .012, 0]; m = np.median(f[f[:, 2] < a + .03, 0])
-        out.append((np.array([[m, 0, a + .008], [x.min() + .006, 0, ball], [x.max() - .006, 0, ball], [x.mean(), .012, b - .004]]), J[I["foot_" + c]], J[I["toe_" + c]]))
+        out.append((np.array([[m, 0, a + .008], [x.min() + .006, 0, ball], [x.max() - .006, 0, ball], [x.mean(), .006, b + .003]]), J[I["foot_" + c]], J[I["toe_" + c]]))
     return out
 
 
@@ -73,15 +73,15 @@ def holds(W, h, yaw, step, V, walk, gap):
     return out
 
 
-def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout=None, inwards=0.0, stride=1.0, over=None, seat=False, pin=True, gap=.05, least=6.0):
+def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout=None, inwards=0.0, stride=1.0, over=None, seat=False, pin=True, gap=.05, least=6.0, straight=3.2):
     """World turns and hips with feet that carry. step: seconds a frame. walk: the ground goes by. flat: soles lie flat where they carry. apart: feet no wider than this at a stand.
     turnout: degrees feet turn out at most. inwards: both feet nearer to the middle, metres. stride: length of the steps against the recorded ones. over: how far the hips stand before
-    the ankles. seat: the hips stay where they are. pin: no, where the body turns round over its feet: then the lower one just touches the ground. least: degrees a knee stays bent."""
+    the ankles. seat: the hips stay where they are. pin: no, where the body turns round over its feet: then the lower one just touches the ground. least: degrees a knee stays bent at a stand; straight: in walking."""
     J = r.joints(ref); n = len(R) - 1
     if loop:  # thrice round; the middle one counts
         R, hip = np.concatenate([R[:-1]] * 3), np.concatenate([hip[:-1]] * 3)
     R, hip = R.copy(), hip.copy(); N = len(R); P = r.places(R, J, hip); ahead = r.unit(np.median(R[:, I["pelvis"]] @ np.array([0, 0, 1.0]), 0) * [1, 0, 1]); left = np.cross(UP, ahead); A0, A, F, T, K, H = P[:, FEET], P[:, FEET].copy(), R[:, FEET].copy(), R[:, TOES].copy(), P[:, KNEES], P[:, HIPS]
-    floor = np.percentile(under(F, T, A, ref)[..., 1].min((1, 2)), 12); A[..., 1] -= floor; hip[:, 1] -= 0 if seat else floor
+    floor = np.percentile(under(F, T, A, ref)[..., 1].min((1, 2)), 30); A[..., 1] -= floor; hip[:, 1] -= 0 if seat else floor
     if stride != 1:
         A += ((stride - 1) * ((A - np.median(hip, 0)) @ ahead))[..., None] * ahead; A[..., 1] -= (A[..., 1] - A[..., 1].min(0)) * (1 - stride) * .8
     A[:, 0] -= left * inwards; A[:, 1] += left * inwards; U = under(F, T, A, ref); V = ground_speed(U, step) if walk else np.zeros(3); drift = (np.arange(N) * step)[:, None] * V; off, carry = np.zeros((N, 2, 3)), np.zeros((N, 2), bool)
@@ -112,16 +112,17 @@ def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout
             if not walk and b - a > 2:
                 k = np.arange(a, b + 1); want = min(.030, .3 * np.linalg.norm((B[b, e] - B[a, e])[[0, 2]])) * np.sin(np.pi * (k - a) / (b - a)); B[k, e, 1] += np.maximum(0, want - np.maximum(under(F, T, B, ref)[k, e, :, 1].min(1), 0))
         B[:, e, 1] -= np.minimum(0, under(F, T, B, ref)[:, e, :, 1].min(1))
-    if not walk and not seat:  # the body goes with its feet
-        hip += gaussian_filter1d(off.mean(1) * [1, 0, 1], 6, axis=0, mode="nearest")
+    if not walk:  # the body goes with its feet; who sits only as far as he has risen
+        up = ramp(hip[:, 1], .72 * J[I["pelvis"]][1], .95 * J[I["pelvis"]][1])[:, None] if seat else 1.0; hip += gaussian_filter1d(off.mean(1) * [1, 0, 1], 6, axis=0, mode="nearest") * up
     if over is not None:
         hip -= ahead * (np.median((hip - B.mean(1)) @ ahead) - over); side = (hip - B.mean(1)) @ left; most = np.abs((B[:, 0] - B[:, 1]) @ left) / 2 - .01; hip -= left * gaussian_filter1d(side - np.clip(side, -most, most), 5, mode="nearest")[:, None]
-    bones = [(np.linalg.norm(J[b] - J[a]), np.linalg.norm(J[c] - J[b])) for a, b, c in zip(HIPS, KNEES, FEET)]; bent, full = (np.array([r.reach(a, b, d) for a, b in bones]) for d in (least, 3.2))
+    bones = [(np.linalg.norm(J[b] - J[a]), np.linalg.norm(J[c] - J[b])) for a, b, c in zip(HIPS, KNEES, FEET)]; bent, full = (np.array([r.reach(a, b, d) for a, b in bones]) for d in (least, straight))
     def higher(L):  # how much the hips may rise until a leg is as long as L
         h = r.places(R, J, hip)[:, HIPS]; return B[..., 1] + np.sqrt(np.maximum(L ** 2 - ((h - B)[..., [0, 2]] ** 2).sum(-1), .01)) - h[..., 1]
     if not seat:
         if not walk:  # legs as straight as they were
             on = carry | ~carry.any(1, keepdims=True); hip[:, 1] += np.median(np.where(on, higher(np.minimum(np.linalg.norm(H - A0, axis=2), bent)), 9).min(1))
-        need = np.maximum(-higher(full if walk else bent), 0).max(1); hip[:, 1] -= gaussian_filter1d(maximum_filter1d(need, 5), 1.5, mode="nearest")
+    if not seat or hip[:, 1].max() > .9 * J[I["pelvis"]][1]:
+        need = np.maximum(-higher(full if walk or seat else bent), 0).max(1); hip[:, 1] -= gaussian_filter1d(maximum_filter1d(need, 5), 1.5, mode="nearest")
     R = r.legs(R, J, hip, B, F, T, K - (H + A0) / 2)
     return (np.concatenate([R[n:2 * n], R[n:n + 1]]), np.concatenate([hip[n:2 * n], hip[n:n + 1]])) if loop else (R, hip)

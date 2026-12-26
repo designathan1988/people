@@ -25,7 +25,7 @@ def motion():
         return to[i]
     arrays, clips = {}, {}
     for g, body in GROUPS.items():
-        b = compose.Body(dict(body=body)); h, m = read("library/motion_" + ("woman" if g in "fg" else "man")); J = b.joints; k = J[27, 1] / h["pelvis_rest"][1]; rows_r, rows_p, book, at = [], [], [], 0
+        b = compose.Body(dict(body=body)); h, m = read("library/motion_" + dict(f="woman", m="man", g="girl", b="boy")[g]); J = b.joints; k = J[27, 1] / h["pelvis_rest"][1]; rows_r, rows_p, book, at = [], [], [], 0
         for c in h["clips"]:
             t = m["time"][c["start"]:c["start"] + c["frames"]]; n = max(2, int(np.ceil(c["seconds"] * RATE)) + 1); s = np.linspace(0, c["seconds"], n); q = unit(m["rotation"][c["start"]:c["start"] + c["frames"]] / 32767); i = np.clip(np.searchsorted(t, s, "right") - 1, 0, max(len(t) - 2, 0)); j = np.minimum(i + 1, len(t) - 1); f = np.clip((s - t[i]) / np.maximum(t[j] - t[i], 1e-6), 0, 1)[:, None]
             a, d = q[i], q[j]; d = np.where((a * d).sum(-1, keepdims=True) < 0, -d, d); q = unit(a * (1 - f[..., None]) + d * f[..., None]); pel = m["pelvis"][c["start"]:c["start"] + c["frames"]]; hip = (pel[i] * (1 - f) + pel[j] * f - h["pelvis_rest"]) * k
