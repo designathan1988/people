@@ -15,7 +15,7 @@ const float FAST = 4.0;
 const float WHIRL = 50.0;
 
 layout(set = 0, binding = 0, std430) restrict readonly buffer Rest { vec4 rest[]; };  // the haircut as it is combed, on an upright head
-layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third); z: pinned; w: how firmly a braid lies where it lies on the head
+layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third); z: pinned; w: how firmly it lies where it lies on the head
 layout(set = 0, binding = 2, std430) restrict buffer Place { vec4 place[]; };         // in the head's space
 layout(set = 0, binding = 3, std430) restrict buffer Speed { vec4 speed[]; };
 layout(set = 0, binding = 4, std430) restrict readonly buffer Kin { int kin[]; };
@@ -84,7 +84,7 @@ void main() {
 		if (first > 0.5) turn[b + k] = q;
 	}
 	if (first > 0.5) {
-		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; if (braided) room[b + k].w = 0.03 * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
+		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; room[b + k].w = (braided ? 0.03 : 0.006) * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
 		turn[b + K - 1] = Q; return;
 	}
 	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
