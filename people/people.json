@@ -1346,10 +1346,10 @@
    "holder": "Poly Haven and ambientCG"
   },
   {
-   "what": "How hair moves: written for this delivery after a published method; no code of others is inside",
-   "source": "M. Mueller, T.-Y. Kim, N. Chentanez, Fast Simulation of Inextensible Hair and Fur, 2012: https://matthias-research.github.io/pages/publications/FTLHairFur.pdf",
-   "licence": "Made for the game",
-   "holder": "The game's owner"
+   "what": "How hair moves: elastic rods after the hair of Jolt Physics, rewritten for page and game (studio/src/rods.js, people_hair_sim.glsl). The whole licence text is in docs/JOLT_LICENCE.txt and has to stay with the game",
+   "source": "https://github.com/jrouwe/JoltPhysics",
+   "licence": "MIT",
+   "holder": "Copyright 2026 Jorrit Rouwe"
   },
   {
    "what": "Body skin layout and garment pictures, the haircuts ponytail, bun and buzz, beards, garments, shoes, shaders, addon and studio",

@@ -176,11 +176,24 @@ The page and the game work the same numbers; change both together.
 | Shorter, wider, other sleeves | `studio/src/tailor.js` | `people_tailor.gd` |
 
 - Cloth moves first. Then skin and cloth are drawn into a field of distances round the chest, anew in every frame. Then 640 threads fall on that field and on the head. At last every drawn hair is kept outside of it by itself.
-- A thread keeps its length, bends as a hair of 0.08 mm does (4 GPa: it holds up about five centimetres of itself), rubs with 0.30, and goes with the six threads beside it. Long hair is drawn to no shape made beforehand. Short and firm cuts (`firm` above 0.4) keep their form.
+- Hair is worked out in the head's own space, so what stands still is still. A thread is a chain of twenty rods that keep their length, bend and twist (Jolt Physics' method, MIT). It bends as a hair of 0.08 mm does, a lock three times and a braid forty times as stiff, and rubs with 0.30. Twenty centimetres held level sag 18.2 cm; the beam's equation says 18.4.
+- The haircut as it is combed is where weight and stiffness balance. The skin holds the first 2.5 cm, what lies on the head keeps to it, all the rest hangs. Hair shorter than 9 cm and firm cuts (`firm` above 0.4) stand by themselves.
 - `PeopleLibrary.simulate_hair` and `simulate_cloth` turn it off for slow machines.
-- An appearance takes `hair.tie` (`{"high": 0..1, "side": -1..1}`), `hair.cuts` and `hair.grow` (how much of each thread is left, or how much longer it is), and for each garment `long`, `sleeve`, `wide`, `print_colour` and `print_size`.
+- An appearance takes `hair.tie` (`{"high": 0..1, "side": -1..1}`), `hair.cuts` and `hair.grow` (how much of each thread is left, or how much longer it is), `hair.combed` (where each thread that was combed or pulled lies, seen from its root, in millimetres of the neutral head), `hair.fix` (0 to 1: how much combed hair holds against its weight), and for each garment `long`, `sleeve`, `wide`, `print_colour` and `print_size`.
 
-To check it: `node studio/tools/measure_physics.cjs 0,6 walkN1,run 1.5`. It counts the points of hair and cloth that are inside of skin or cloth, against the real surfaces and not against the simulation's own field. Keep hair under 0.5 % and cloth under 1.5 %.
+### The hands of the page
+
+Pull, comb, cut and grow work with a round brush; its size is the slider beside them, and the right button turns the person. Pulled or combed hair falls until it rests and is written into the person then. No hand but the scissors and `grow` changes how long hair is.
+
+### Eyes
+
+`eyes.py` runs once after `build_core.py`. It gives the balls their turn for the eight looks and writes down which points tell where an eye looks (`eye_pole`: the line from the back of the ball through the pupil) and where the lids end. `Person.straighten` and `openEyes` (`person.js`), `straighten` and `open_eyes` (`compose.py`) and `_straighten` and `_open_eyes` (`people_composer.gd`) then set both eyes straight ahead and open them 8 to 10 mm. Do not judge a look by the rim of the iris: its points lie at two depths and mislead by eight degrees.
+
+### To check it
+
+- `node studio/tools/try_hands.cjs 0 "tool=pull;drag=.62,.55>.85,.35:50;shot=a;up;wait=120;shot=b"` works the page's own loop with a mouse and takes pictures.
+- `node studio/tools/try_live.cjs` goes through 38 situations of use. `node studio/tools/measure_calm.cjs 0 4` tells what moves by itself. `node studio/tools/measure_eyes.cjs all` tells how far eyes are open.
+- `node studio/tools/measure_physics.cjs 0,6 walkN1,run 1.5` counts the points of hair and cloth that are inside of skin or cloth, against the real surfaces and not against the simulation's own field. Keep hair under 0.5 % and cloth under 1.5 %.
 
 ## Build everything again
 
@@ -200,9 +213,9 @@ Needs Python 3.11 or newer with `numpy scipy opencv-python numba meshoptimizer p
 
 `studio/generator/paths.py` says where it looks for them; set `PEOPLE_SOURCES`, `PEOPLE_KIT` (the folder with `reference/`) and `PEOPLE_CACHE` for other places.
 
-Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `build_levels.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
 
-`comb.py` smooths each haircut once and marks its file; it leaves marked files alone. The faces' `_skin.jpg` were touched up after `photo_skin.py`: running it again undoes that.
+`comb.py`, `sleek.py`, `calm.py` and `eyes.py` work on each file once and mark it; they leave marked files alone. The faces' `_skin.jpg` were touched up after `photo_skin.py`: running it again undoes that.
 
 ## Rules to keep
 
