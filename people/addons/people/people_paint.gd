@@ -6,6 +6,7 @@ const PATTERNS: Dictionary[String, int] = {"none": 0, "stripes": 1, "pinstripe":
 
 var _d: PeoplePack
 var _store: PeopleStore
+var iris_wide: float = 1.0
 var _a: PersonAppearance
 
 
@@ -145,7 +146,7 @@ func _eye(out: Image, rect: Rect2i) -> void:
 		for x: int in rect.size.x:
 			var e: Vector2 = Vector2((x + 0.5) / rect.size.x - 0.5, 0.5 - (y + 0.5) / rect.size.y) * 3.2
 			var r: float = e.length()
-			var q: float = r / 0.6
+			var q: float = r / (0.6 * iris_wide)
 			var k: float = (0.33 + 0.67 * clampf((q - pupil) / (1.0 - pupil), 0.0, 1.0) if q < 1.0 else q) * 0.6 / 3.2 / maxf(r, 1e-4)
 			var i: int = at + (clampi(int((0.5 - e.y * k) * 128.0), 0, 127) * 128 + clampi(int((e.x * k + 0.5) * 128.0), 0, 127)) * 3
 			var fibre: float = raw[i] / 255.0

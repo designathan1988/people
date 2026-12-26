@@ -63,27 +63,6 @@ static func tie(store: PeopleStore, r: PackedVector3Array, seg: PackedFloat32Arr
 	return out
 
 
-## A haircut is drawn lying on somebody's shoulders. Only its own waves are kept: where it leaves the head each lock hangs straight down.
-static func fall(r: PackedVector3Array, seg: PackedFloat32Array, hang: PackedFloat32Array) -> void:
-	var d: PackedVector3Array = PackedVector3Array()
-	d.resize(K)
-	for g: int in int(r.size() / float(K)):
-		var o: int = g * K
-		for k: int in range(1, K):
-			d[k] = (r[o + k] - r[o + k - 1]) / maxf(seg[o + k], 1e-6)
-		var wide: int = maxi(1, roundi(0.04 / maxf(seg[o + K - 1], 1e-4)))
-		for k: int in range(2, K):
-			var w: float = hang[o + k]
-			var s: Vector3 = Vector3.ZERO
-			for j: int in range(maxi(1, k - wide), mini(K - 1, k + wide) + 1):
-				s += d[j]
-			s = s.normalized()
-			var t: Vector3 = (s * (1.0 - w) + Vector3.DOWN * w).normalized()
-			var c: float = s.dot(t)
-			var x: Vector3 = s.cross(t)
-			r[o + k] = r[o + k - 1] + (d[k] * c + x.cross(d[k]) + x * x.dot(d[k]) / maxf(1.0 + c, 0.08)) * seg[o + k]
-
-
 ## The locks beside each lock, on its own side of a parting: they move together.
 static func neighbours(r: PackedVector3Array, group: PackedByteArray) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()

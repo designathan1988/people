@@ -68,7 +68,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 	_material = ShaderMaterial.new()
 	_material.shader = library.shader("hair_strands")
 	var m: Dictionary[String, Variant] = {
-		"guides": _guides, "rest": _still, "tags": ImageTexture.create_from_image(_data.tags), "strands": _own.picture, "texels": _own.texels, "measured": _own.points, "columns": _own.columns, "shapes": _own.shape, "flip": _data.flip, "simulated": _sim != null or is_beard, "bunch": BUNCH, "centimetre": model.scale}
+		"guides": _guides, "rest": _still if _data.plain == null else ImageTexture.create_from_image(_data.plain), "tags": ImageTexture.create_from_image(_data.tags), "strands": _own.picture, "texels": _own.texels, "measured": _own.points, "columns": _own.columns, "shapes": _own.shape, "flip": _data.flip, "simulated": _sim != null or is_beard, "bunch": BUNCH, "centimetre": model.scale}
 	var root: Color = a.colour("hair.color")
 	if is_beard:
 		root = a.colour("beard.color", a.text("hair.color"))

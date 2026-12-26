@@ -331,6 +331,8 @@ func _make_parts() -> void:
 		for i: int in mesh.get_surface_count():
 			var name_: String = mesh.surface_get_name(i)
 			var look: ShaderMaterial = before[name_] if before.has(name_) else _library.material(name_, appearance)
+			if name_ == "eye":
+				look.set_shader_parameter("iris_wide", _model.iris_wide)
 			part.set_surface_override_material(i, look)
 			if _model.laps.has(name_):
 				look.set_shader_parameter("lap", _model.laps[name_])

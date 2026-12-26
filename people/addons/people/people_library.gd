@@ -240,16 +240,15 @@ func _process(delta: float) -> void:
 	_seconds += delta
 	_move_cloth(delta)
 	if not sims.is_empty():
-		var steps: int = clampi(roundi(delta * 60.0), 1, 3)
 		var orders: Array[Dictionary] = []
 		for s: PeopleHairSim in sims:
 			if delta > HITCH:
 				s.restart()
-			var o: Dictionary = s.order(steps, wind)
+			var o: Dictionary = s.order(delta, wind, _seconds)
 			if not o.is_empty():
 				orders.append(o)
 		if not orders.is_empty():
-			RenderingServer.call_on_render_thread(PeopleHairSim.run.bind(orders, _shader_box, _field_box, fmod(_seconds, 3600.0)))
+			RenderingServer.call_on_render_thread(PeopleHairSim.run.bind(orders, _shader_box, _field_box))
 
 
 func _move_cloth(delta: float) -> void:

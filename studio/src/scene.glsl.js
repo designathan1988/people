@@ -65,7 +65,7 @@ export const EYE_F = HEAD + LIGHT + `
 in vec3 vP,vN,vO;in vec2 vU;uniform sampler2D tEye;uniform vec3 uIris1,uIris2;uniform float uIrisWide,uPupil,uVeins,uAgedEye;uniform mat3 uHead;
 void main(){vec2 e=(vU-.5)*3.2;float r=length(e),R=.60*uIrisWide,x=r/R;vec2 dir=e/max(r,1e-4);vec3 g=normalize(vN);float pl=uPupil,y=clamp((x-pl)/(1.-pl),0.,1.);
 // the pupil widens: the fibres are read from where they would lie at rest
-float ry=x<1.?mix(.33,1.,y):x;vec2 ru=dir*ry*R/3.2+.5;vec3 m=texture(tEye,ru).rgb;vec3 ir=mix(uIris1,uIris2,m.r);ir=mix(ir,uIris2*vec3(1.15,.95,.75),smoothstep(.5,1.,m.g)*.5);ir*=mix(.55,1.,smoothstep(0.,.5,m.g));ir=mix(vec3(dot(ir,vec3(.3,.6,.1))),ir,.90)*1.05;
+float ry=x<1.?mix(.33,1.,y):x;vec2 ru=dir*ry*.60/3.2+.5;vec3 m=texture(tEye,ru).rgb;vec3 ir=mix(uIris1,uIris2,m.r);ir=mix(ir,uIris2*vec3(1.15,.95,.75),smoothstep(.5,1.,m.g)*.5);ir*=mix(.55,1.,smoothstep(0.,.5,m.g));ir=mix(vec3(dot(ir,vec3(.3,.6,.1))),ir,.90)*1.05;
 ir*=mix(1.,.18,smoothstep(.74,1.0,x+.05*(m.r-.5)));ir*=smoothstep(pl-.025,pl+.05,x)*.985+.015;
 vec3 w=vec3(.80,.755,.72)*mix(vec3(1),vec3(.93,.80,.72),smoothstep(.70,1.35,r));w=mix(w,w*vec3(.96,.92,.78),uAgedEye*.7);w=mix(w,vec3(.55,.13,.10),texture(tEye,vU).b*uVeins*.62);float inner=smoothstep(.95,1.4,-e.x*sign(vO.x));w=mix(w,vec3(.62,.27,.22),inner*.6);
 float lim=smoothstep(.97,1.15,x);w*=mix(1.,.62,smoothstep(.62,1.45,abs(e.x)));vec3 col=mix(ir,w*.86,lim);float oc=ao();vec3 f=uHead*vec3(0,0,1);float lid=smoothstep(.95,.18,(vU.y-.5)*3.2)*.72+.28;

@@ -73,6 +73,12 @@ var expressions: PackedStringArray
 var expression_step: float
 var expression_at: PackedInt32Array
 var expression_point: PackedInt32Array
+var eye_from: PackedInt32Array = PackedInt32Array()  # of the left and the right: the points of ball and cornea, of the iris' rim, round the ball's middle, and of the edges of the lids
+var eye_to: PackedInt32Array = PackedInt32Array()
+var eye_ring: Array[PackedInt32Array] = []
+var eye_belt: Array[PackedInt32Array] = []
+var lid_up: Array[PackedInt32Array] = []
+var lid_low: Array[PackedInt32Array] = []
 var expression_move: int
 var hair_point: PackedInt32Array
 var hair_share: PackedFloat32Array
@@ -302,6 +308,16 @@ func _read_acting(l: PeoplePack) -> void:
 		act_turns.append(turn)
 
 
+static func _lists(c: PeoplePack, name: String) -> Array[PackedInt32Array]:
+	var out: Array[PackedInt32Array] = []
+	for l: Array in c.head[name]:
+		var one: PackedInt32Array = PackedInt32Array()
+		for v: Variant in l:
+			one.append(PeoplePack.count_of(v))
+		out.append(one)
+	return out
+
+
 func _read_core(c: PeoplePack) -> void:
 	body_points = int(c.number("body_points"))
 	scan_scale = c.number("scan_scale")
@@ -321,6 +337,13 @@ func _read_core(c: PeoplePack) -> void:
 	expression_step = c.number("expression_step")
 	expression_at = c.ints("expression_at")
 	expression_point = c.ints("expression_point")
+	for ends: Array in c.head["eye_points"]:
+		eye_from.append(PeoplePack.count_of(ends[0]))
+		eye_to.append(PeoplePack.count_of(ends[1]))
+	eye_ring = _lists(c, "eye_ring")
+	eye_belt = _lists(c, "eye_belt")
+	lid_up = _lists(c, "lid_up")
+	lid_low = _lists(c, "lid_low")
 	expression_move = c.at("expression_move")
 	hair_point = c.ints("hair_point")
 	hair_share = c.floats("hair_share")

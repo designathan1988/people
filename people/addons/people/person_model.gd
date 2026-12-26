@@ -9,10 +9,10 @@ class Hair:
 	var room: PackedFloat32Array = PackedFloat32Array()  # how far from the skin each keeps; the guide's length
 	var fits: PackedVector3Array = PackedVector3Array()
 	var swings: bool = false  # whether any of it is long enough to
-	var begin: PackedFloat32Array = PackedFloat32Array()  # how the cut lies before it falls
 	var kin: PackedInt32Array = PackedInt32Array()  # the locks beside each lock
 	var solid: PeopleWorn.Data  # what it lies on
 	var picture: Image
+	var plain: Image  # the cut without what was combed by hand, or nothing: the strands beside each guide were measured there
 	var tags: Image
 	var style: Dictionary = {}
 	var cut: String = "hair"  # whose strands it wears
@@ -37,6 +37,7 @@ class Hair:
 var appearance: PersonAppearance
 var key: String
 var close: bool = true
+var iris_wide: float = 1.0  # how much wider than on the ball it is painted
 var modes: PackedInt32Array = PackedInt32Array([0, 0])  # shapes for acted faces after the thirteen of the game, at close and at near: from three metres off the small ones cannot be told
 var ready: bool = false
 var joints: PackedVector3Array

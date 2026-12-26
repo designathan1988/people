@@ -5,13 +5,13 @@ extends RefCounted
 
 ## How far skin under cloth is drawn in at each level, so that coarse cloth never shows it.
 const UNDER: Array[float] = [0.0, 0.022, 0.036, 0.042]
+const SIDES: PackedStringArray = ["Left", "Right"]
 const EDGE: float = 0.4  # the share of it where the bare skin begins, still well under the cloth
 const FACE: PackedStringArray = ["blink", "joy", "sadness", "anger", "surprise", "brow_raise", "open", "round", "puckered", "spread", "shut", "look_left", "look_right"]
 const SLOTS: PackedStringArray = ["accessory", "shoes", "full", "top", "bottom"]  # from the outermost in
 const CLOTH: Dictionary[String, String] = {"top": "cloth_top", "bottom": "cloth_bottom", "full": "cloth_full", "shoes": "shoes", "accessory": "accessory"}
 const HAIRY: PackedStringArray = ["lash", "brow"]
 const LEGS: PackedInt32Array = [43, 3, 7, 44, 4, 8]  # hip, knee and ankle, left then right
-const LIDS: float = 0.06  # how far they are closed at rest
 ## Where each piece lies in the crowd's picture, as parts of its side.
 const ATLAS: Dictionary[String, Rect2] = {
 	"skin_face": Rect2(0, 0, 448, 448), "skin_body": Rect2(448, 0, 320, 448), "hair_cards": Rect2(768, 0, 256, 448), "cloth_top": Rect2(0, 448, 512, 512), "cloth_full": Rect2(0, 448, 512, 512),
@@ -24,6 +24,7 @@ var _model: PersonModel
 var _p: PackedVector3Array  # points: body, scan, then the short hairs
 var _n: PackedVector3Array
 var _scale: float  # one scan centimetre on this person, metres
+var _lids: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])  # how far each upper lid is closed at rest; below nothing: opened
 var _head_scale: float
 
 
@@ -44,7 +45,9 @@ func run() -> void:
 	for level: int in [0, 1] if _model.close else [2, 3]:
 		_pieces(level, worn)
 	if not _model.close:
-		_model.atlas = PeoplePaint.new(_store, _a).person()
+		var paint: PeoplePaint = PeoplePaint.new(_store, _a)
+		paint.iris_wide = _model.iris_wide
+		_model.atlas = paint.person()
 	_hair(worn)
 	if _model.close:
 		_beard()
@@ -89,22 +92,22 @@ func _body() -> void:
 		if v != 0.0:
 			_add_scan(p, faces.bytes, faces.at("traits") + i * _store.scan * 6, faces.number("trait_step") * _scale * v)
 	_uneven(p)
+	_straighten(p)
 	_p = p
 	if _model.close or legs_matter(_a):
 		_model.leg_radii = leg_radii(_store, p, _model.joints)
-	for side: String in ["Left", "Right"]:  # at rest the upper lids lie a little over the iris; the head nods a little, the eyes look ahead
-		_express(_p, "eyeBlink" + side, LIDS)
-		_express(_p, "eyeLookUp" + side, 0.15)
+	for side: String in SIDES:  # the head nods a little, the eyes look ahead
+		_express(_p, "eyeLookUp" + side, 0.25)
 	var h: PackedFloat32Array = habit(_a.number("seed"))
-	# nobody is even: one lid hangs a little lower, one brow stands higher, one corner of the mouth is firmer; always the same for the same person
+	# nobody is even: one brow stands higher, one corner of the mouth is firmer; always the same for the same person
 	var lasting: Dictionary[String, float] = {
-		"eyeBlinkLeft": maxf(0.0, h[0]) * 0.10, "eyeBlinkRight": maxf(0.0, -h[0]) * 0.10, "eyeSquintLeft": 0.05 + h[1] * 0.05, "eyeSquintRight": 0.05 - h[1] * 0.05,
 		"browOuterUpLeft": maxf(0.0, h[2]) * 0.22, "browOuterUpRight": maxf(0.0, -h[2]) * 0.22, "browDownLeft": maxf(0.0, -h[2]) * 0.10, "browDownRight": maxf(0.0, h[2]) * 0.10,
 		"mouthSmileLeft": 0.03 + maxf(0.0, h[3]) * 0.09, "mouthSmileRight": 0.03 + maxf(0.0, -h[3]) * 0.09, "mouthPressLeft": maxf(0.0, h[4]) * 0.12, "mouthPressRight": maxf(0.0, -h[4]) * 0.12,
 		"mouthLeft" if h[5] > 0.0 else "mouthRight": absf(h[5]) * 0.06}
 	for name: String in lasting:
 		if lasting[name] > 0.001:
 			_express(_p, name, lasting[name])
+	_open_eyes(h[0], shape, w["older"], w.get("asian", 0.0))
 	_short_hairs(_p)
 	_n = _normals(_p)
 
@@ -192,6 +195,75 @@ func _uneven(p: PackedVector3Array) -> void:
 			continue
 		var e: float = 1.0 - exp(-(pow((absf(o.x) - 3.1) / 2.6, 2.0) + pow((o.y - 3.6) / 2.4, 2.0)))
 		p[i] += Vector3(cos(o.y * 0.27 + seed_ * 2.3) * k * 0.8 * e, sin(o.y * 0.31 + seed_ * 1.7) * signf(o.x) * k * e, 0.0)
+
+
+## Where an eye looks: the middle of the iris' rim, the way it faces, and its radius.
+func _iris(p: PackedVector3Array, e: int) -> Array[Vector3]:
+	var ring: PackedInt32Array = _store.eye_ring[e]
+	var c: Vector3 = Vector3.ZERO
+	for i: int in ring:
+		c += p[i]
+	c /= ring.size()
+	var n: Vector3 = Vector3.ZERO
+	var r: float = 0.0
+	for j: int in ring.size():
+		var u: Vector3 = p[ring[j]] - c
+		n += u.cross(p[ring[(j + 1) % ring.size()]] - c)
+		r += u.length()
+	return [c, n.normalized(), Vector3(r / ring.size(), 0.0, 0.0)]
+
+
+# Both eyes of every face look straight ahead. The same as Person.straighten in person.js.
+func _straighten(p: PackedVector3Array) -> void:
+	for e: int in 2:
+		var n: Vector3 = _iris(p, e)[1]
+		var m: Vector3 = Vector3.ZERO
+		for i: int in _store.eye_belt[e]:
+			m += p[i]
+		m /= _store.eye_belt[e].size()
+		var turn: Quaternion = Quaternion(n, Vector3(0.0, 0.0, 1.0))
+		for i: int in range(_store.eye_from[e], _store.eye_to[e]):
+			p[i] = m + turn * (p[i] - m)
+
+
+# How far one point of the core rises, on the middle of `l`, with the whole of an expression.
+func _rise(name: String, l: PackedInt32Array) -> float:
+	var i: int = _store.expressions.find(name)
+	var raw: PackedByteArray = _store.core.bytes
+	var sum: float = 0.0
+	for j: int in range(_store.expression_at[i], _store.expression_at[i + 1]):
+		if l.has(_store.expression_point[j] + _store.body_points):
+			sum += raw.decode_s16(_store.expression_move + j * 6 + 2)
+	return sum * _store.expression_step * _head_scale / l.size()
+
+
+func _height(l: PackedInt32Array) -> float:
+	var sum: float = 0.0
+	for i: int in l:
+		sum += _p[i].y
+	return sum / l.size()
+
+
+# The eyes are as far open as people's are. The same as Person.openEyes in person.js, where the measures are told.
+func _open_eyes(own: float, shape: PeoplePack, old: float, asian: float) -> void:
+	var child: bool = str(shape.head["age"]) == "child"
+	var woman: bool = str(shape.head["sex"]) == "f"
+	for e: int in 2:
+		var at: Array[Vector3] = _iris(_p, e)
+		var r: float = maxf(at[2].x, 0.0058)
+		var over: float = (0.5 if child else 0.8 if woman else 1.1) + 0.8 * old + 0.6 * asian + 0.15 * own * (-1.0 if e == 1 else 1.0)
+		var under: float = (-0.2 if child else -0.1 if woman else 0.2) + 0.3 * old + 0.3 * asian
+		var up: float = (at[0].y + r - over * 0.001 * _head_scale - _height(_store.lid_up[e])) * 0.9
+		var low: float = (at[0].y - r + under * 0.001 * _head_scale - _height(_store.lid_low[e])) * 0.9
+		var a: float = _rise("eyeBlink" + SIDES[e], _store.lid_up[e])
+		var b: float = _rise("eyeSquint" + SIDES[e], _store.lid_up[e])
+		var c: float = _rise("eyeBlink" + SIDES[e], _store.lid_low[e])
+		var d: float = _rise("eyeSquint" + SIDES[e], _store.lid_low[e])
+		var q: float = 1.0 / (a * d - b * c)
+		_lids[e] = clampf((up * d - b * low) * q, -0.55, 0.25)
+		_model.iris_wide = clampf(0.0058 / at[2].x, 1.0, 1.2)  # an iris is 11.7 mm wide in everybody
+		_express(_p, "eyeBlink" + SIDES[e], _lids[e])
+		_express(_p, "eyeSquint" + SIDES[e], clampf((a * low - c * up) * q, -0.45, 0.25))
 
 
 func _express(p: PackedVector3Array, name: String, weight: float) -> void:
@@ -641,13 +713,13 @@ var _move_n: Array[PackedVector3Array] = []
 func _with(name: String) -> PackedVector3Array:
 	var q: PackedVector3Array = _p.duplicate()
 	if name == "blink":
-		_express(q, "eyeBlinkLeft", 1.0 - LIDS)
-		_express(q, "eyeBlinkRight", 1.0 - LIDS)
+		for e: int in 2:
+			_express(q, "eyeBlink" + SIDES[e], 1.0 - _lids[e])
 	else:
 		_express(q, name, 1.0)
 	if name == "surprise":  # nothing hangs over a wide open eye
-		_express(q, "eyeBlinkLeft", -LIDS)
-		_express(q, "eyeBlinkRight", -LIDS)
+		for e: int in 2:
+			_express(q, "eyeBlink" + SIDES[e], -maxf(_lids[e], 0.0))
 	return q
 
 
@@ -786,13 +858,6 @@ func _hair(worn: Array[Dictionary]) -> void:
 		var full: PackedVector3Array = _store.guides(style, "full")
 		for i: int in q.size():
 			q[i] += (full[i] - base[i]) * volume
-	var combed: Variant = _a.value("hair.combed")
-	if combed is Dictionary:
-		var by_guide: Dictionary = combed
-		for id: String in by_guide:
-			var v: Array = by_guide[id]
-			for k: int in 20:
-				q[id.to_int() * 20 + k] += Vector3(str(v[k * 3]).to_float(), str(v[k * 3 + 1]).to_float(), str(v[k * 3 + 2]).to_float()) * 0.1
 	var r: PackedVector3Array = _warp(cut, q)
 	var tied: PeoplePack = cut if cut.has("guide_point") else roots
 	var points: PackedInt32Array = tied.ints("guide_point")
@@ -811,8 +876,6 @@ func _hair(worn: Array[Dictionary]) -> void:
 		h.flip = -1.0 if part == "right" else 1.0
 	var tags: PackedByteArray = PackedByteArray()
 	tags.resize(640 * 2)
-	var hang: PackedFloat32Array = PackedFloat32Array()
-	hang.resize(q.size())
 	var seg: PackedFloat32Array = PackedFloat32Array()
 	seg.resize(q.size())
 	var lefts: PackedFloat32Array = PackedFloat32Array()
@@ -826,6 +889,12 @@ func _hair(worn: Array[Dictionary]) -> void:
 	var texels: PackedFloat32Array = PackedFloat32Array()
 	texels.resize(q.size() * 4)
 	var groups: int = cut.at("group") + side * 640
+	var plain: PackedVector3Array = PackedVector3Array()  # the cut without what was combed: the strands beside each guide were measured there
+	plain.resize(q.size())
+	var by_hand: Dictionary = {}
+	var combed: Variant = _a.value("hair.combed")
+	if combed is Dictionary:
+		by_hand = combed
 	for i: int in 640:
 		var o: int = i * 20
 		var root: Vector3 = Vector3.ZERO
@@ -850,9 +919,16 @@ func _hair(worn: Array[Dictionary]) -> void:
 			seg[o + j] = l
 			total += l
 		h.room[o * 4 + 1] = total / _scale
+		for j: int in 20:
+			plain[o + j] = r[o + j]
+		if by_hand.has(str(i)):  # what was combed by hand lies as it was combed, seen from its root
+			var v: Array = by_hand[str(i)]
+			for j: int in range(1, 20):
+				r[o + j] = r[o] + Vector3(PeoplePack.number_of(v[j * 3]), PeoplePack.number_of(v[j * 3 + 1]), PeoplePack.number_of(v[j * 3 + 2])) * (0.1 * _scale * longer)
 		if h.flip < 0.0:
 			for j: int in 20:
 				r[o + j].x = -r[o + j].x
+				plain[o + j].x = -plain[o + j].x
 		var left: float = minf(length, 1.0)
 		if cuts is Dictionary:
 			var by: Dictionary = cuts
@@ -873,7 +949,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 			var p: Vector3 = r[o + j]
 			var room: float = 0.012
 			var less: float = wrong * exp(-j * 0.25)
-			if j > 0:
+			if j > 0 and not by_hand.has(str(i)):
 				for turn: int in 3:
 					for c: int in 2:
 						var d: Vector4 = _store.skin_distance(p, h.fits, c)
@@ -891,9 +967,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 			# what lies on the head stays there; the rest swings
 			var on_head: float = 1.0 if bound else smoothstep(4.0, 10.0, (p.y - h.fits[1].y) / h.fits[0].y)
 			lies = minf(lies, (1.0 if j / 19.0 <= knots[i] else 0.0) if knots[i] > 0.0 else (1.0 - smoothstep(0.014, 0.030, free)) * on_head) if j > 0 else 1.0
-			hang[o + j] = smoothstep(0.0, 1.0, (on_way - 0.006) / minf(0.090, 0.35 * h.room[o * 4 + 1] * _scale)) * (1.0 - minf(1.0, firm * 2.0)) * (1.0 - lies)
-			h.room[e + 3] = hang[o + j]
-			h.room[e + 2] = lies
+			h.room[e + 2] = 1.0 if j < 2 or lies > 0.5 and (bound or knots[i] > 0.0) else 0.0
 			texels[e] = p.x
 			texels[e + 1] = p.y
 			texels[e + 2] = p.z
@@ -905,10 +979,19 @@ func _hair(worn: Array[Dictionary]) -> void:
 				var now: float = texels[e]
 				texels[e] = (was + 2.0 * now + texels[e + 4]) / 4.0
 				was = now
+		h.room[(o + 1) * 4 + 1] = 1.0 if bound else 0.0
 		texels[o * 4 + 3] = h.room[o * 4 + 1]
 		if h.cut != "hair":
 			texels[(o + 2) * 4 + 3] = knots[i]
 	h.picture = Image.create_from_data(20, 640, false, Image.FORMAT_RGBAF, texels.to_byte_array())
+	if not by_hand.is_empty():
+		for id: String in by_hand:
+			for j: int in 20:
+				var e: int = (id.to_int() * 20 + j) * 4
+				texels[e] = plain[id.to_int() * 20 + j].x
+				texels[e + 1] = plain[id.to_int() * 20 + j].y
+				texels[e + 2] = plain[id.to_int() * 20 + j].z
+		h.plain = Image.create_from_data(20, 640, false, Image.FORMAT_RGBAF, texels.to_byte_array())
 	h.tags = Image.create_from_data(1, 640, false, Image.FORMAT_RG8, tags)
 	h.style = cut.head["style"]
 	var sizes: PackedFloat32Array = PackedFloat32Array()
@@ -926,13 +1009,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 		for i: int in 640:
 			group.append(tags[i * 2])
 		h.kin = PeopleTie.neighbours(bare, group)
-		h.begin = h.rest.duplicate()
 		h.swings = firm < 0.4 and sizes[639] > 9.0
-		PeopleTie.fall(bare, seg, hang)
-		for i: int in q.size():
-			h.rest[i * 4] = bare[i].x
-			h.rest[i * 4 + 1] = bare[i].y
-			h.rest[i * 4 + 2] = bare[i].z
 		h.solid = PeopleWorn.gather(_store, _p, _n, _model.joints, _head_scale, worn)
 	_model.hair = h
 	if not _model.close:

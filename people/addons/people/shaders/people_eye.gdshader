@@ -4,6 +4,7 @@ shader_type spatial;
 uniform sampler2D eye_map : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 iris_dark = vec3(0.012, 0.004, 0.002);
 uniform vec3 iris_light = vec3(0.10, 0.042, 0.016);
+uniform float iris_wide = 1.0;
 uniform float pupil = 0.36;
 uniform float veins = 0.5;
 uniform float aged = 0.0;
@@ -16,7 +17,7 @@ void fragment() {
 	vec2 u = vec2(UV.x, 1.0 - UV.y);
 	vec2 e = (u - 0.5) * 3.2;
 	float r = length(e);
-	float x = r / 0.60;
+	float x = r / (0.60 * iris_wide);
 	vec2 dir = e / max(r, 1e-4);
 	// the pupil widens: the fibres are read from where they would lie at rest
 	float y = clamp((x - pupil) / (1.0 - pupil), 0.0, 1.0);
