@@ -55,7 +55,7 @@ def main():
     head = bh.Head(); D = head.d.astype("f8")
     for name in ("ponytail", "ponytail_fringe"):
         f = os.path.join(paths.PEOPLE, "hair", name + ".people"); h, a = pack.read(f)
-        if h.get("gathered"):
+        if h.get("gathered") or h.get("groomed"):
             continue
         a = {k: np.array(v) for k, v in a.items()}; B, P = comb.strands(h, a); G = a["guides"].astype("f8") * h["step"]; r = np.random.default_rng(4); L = lambda X: np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1); back = lambda X: (X[:, -1, 2] < -9) & (L(X) > 14)
         gs = back(G[0]); ps = back(P); cut = lambda X: np.clip(L(X) - 17, 15, 34) * .86

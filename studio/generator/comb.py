@@ -41,7 +41,7 @@ def main():
         if want and name not in want or name.startswith(("roots", "beard")):
             continue
         h, a = pack.read(f)
-        if "shape" not in a or h.get("combed"):  # once only: a second time would shorten the down of the nape again
+        if "shape" not in a or h.get("combed") or h.get("groomed"):  # once only: a second time would shorten the down of the nape again
             continue
         a = {k: np.array(v) for k, v in a.items()}; B, X = strands(h, a); t, l = turns(X); before = (t > 40).sum(1); X0 = X.copy()
         for _ in range(0 if name.startswith(CURLY) else 60):

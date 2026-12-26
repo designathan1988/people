@@ -50,7 +50,7 @@ def found(uv, t, metres):
     n = len(uv); g = coo_matrix((np.ones(3 * len(t)), (t.reshape(-1), t[:, [1, 2, 0]].reshape(-1))), (n, n)); k, l = connected_components(g, False); many = np.bincount(l[t[:, 0]], minlength=k); out = []
     for i in np.flatnonzero((many >= 14) & (many <= 60)):
         v = np.flatnonzero(l == i); p = uv[v] * metres; lo, hi = p.min(0), p.max(0); c, r = (lo + hi) / 2, (hi - lo).max() / 2; d = np.linalg.norm(p - c, axis=1)
-        if .004 < r < .0125 and (hi - lo).min() / (hi - lo).max() > .88 and (d > r * .94).sum() >= 6 and d.min() < r * .25:
+        if .004 < r < .0125 and (hi - lo).min() / (hi - lo).max() > .84 and (d > r * .94).sum() >= 4 and d.min() < r * .25:
             out.append((v, c, r))
     return out
 

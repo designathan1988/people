@@ -70,9 +70,9 @@ def laps(R, hip, who, w=None):
             if np.linalg.norm(np.einsum("tij,j->ti", Rt, (kn - th) * f + [0, 0, .11]) + P[:, I["thigh_" + c]] - P[:, sh], axis=1)[on].max() < reach * (.90 + .075 * steep):
                 break
         inward = .42 if lady else .22; own = [hand] + fingers_of(c); base = R
-        for _ in range(3):  # the hand points as the forearm comes, no wrist is bent sideways more than it can be
-            turn, at, rests, _ = laid.laid(ref, c, round(float(f), 2), round(inward, 1), .022 if lady else .012); want = np.einsum("tij,j->ti", Rt, at - th) + P[:, I["thigh_" + c]]; turn = Rt @ turn; pole = (P[:, sh] + want) / 2 + np.array([sg * .08, -.12, -.12])
-            R = r.two_bones(base, J, hip, sh, el, hand, P[:, hand] * (1 - W) + want * W, P[:, el] * (1 - W) + pole * W); come = np.einsum("tji,tj->ti", Rt, want - r.places(R, J, hip)[:, el])[on]; way = np.median(np.arctan2(-sg * come[:, 0], come @ r.unit(kn - th))); inward = float(np.clip(inward, way - .25, way + .15))
+        for _ in range(3):  # the hand points as the forearm comes, no wrist is bent sideways more than it can be; on its way to the thigh it goes over it, not through
+            turn, at, rests, _ = laid.laid(ref, c, round(float(f), 2), round(inward, 1), .022 if lady else .012); want = np.einsum("tij,j->ti", Rt, at - th) + P[:, I["thigh_" + c]]; turn = Rt @ turn; go = P[:, hand] * (1 - W) + want * W + 4 * W * (1 - W) * (Rt @ np.array([sg * .03, 0, .07])); pole = (P[:, sh] + want) / 2 + np.array([sg * .08, -.12, -.12])
+            R = r.two_bones(base, J, hip, sh, el, hand, go, P[:, el] * (1 - W) + pole * W); come = np.einsum("tji,tj->ti", Rt, want - r.places(R, J, hip)[:, el])[on]; way = np.median(np.arctan2(-sg * come[:, 0], come @ r.unit(kn - th))); inward = float(np.clip(inward, way - .25, way + .15))
         old = base[:, own]; R[:, hand] = acting.slerp(old[:, 0], turn, W)
         for k, b in enumerate(fingers_of(c)):
             R[:, b] = acting.slerp(old[:, 1 + k], turn @ rests.get(r.NAMES[b], np.eye(3)), W)
@@ -319,7 +319,7 @@ def make(who, clip):
         R = at_ease(R, p, who, walks=walks)
     R = r.globals_(square(r.locals_(R), p, who)); P = r.places(R, J, p); busy = .95 * np.clip((P[:, I["hand_r"], 1] - P[:, I["forearm_r"], 1]) / (.10 * size) + 1, 0, 1)  # the right hand holds something as long as it is up
     if clip in SITS[:3]:  # seated, the hands come to the lap
-        w = np.clip((p[:, 1].min() + .085 * size - p[:, 1]) / (.07 * size), 0, 1); lean = np.degrees(np.arccos(np.clip(R[:, I["spine_03"], 1, 1], -1, 1))); w = w * np.clip((lean[0] + 22 - lean) / 14, 0, 1) if clip == "standUp" else w; R = laps(R, p, who, r.smooth(w * w * (3 - 2 * w), 0 if loops else 5))
+        w = np.clip((p[:, 1].min() + .085 * size - p[:, 1]) / (.07 * size), 0, 1); lean = np.degrees(np.arccos(np.clip(R[:, I["spine_03"], 1, 1], -1, 1))); w = w * np.clip((lean[0] + 22 - lean) / 14, 0, 1) if clip == "standUp" else w; w = np.maximum.accumulate(w) if clip == "sitDown" else w; R = laps(R, p, who, r.smooth(w * w * (3 - 2 * w), 0 if loops else 5))
     if spec.get("bend"):
         R = bent(R, p, who, spec["bend"])
     if spec.get("ear"):
@@ -332,10 +332,12 @@ def make(who, clip):
         f = R[:, I["pelvis"]] @ np.array([0, 0, 1.0]); h = R[:, I["head"]] @ np.array([0, 0, 1.0]); away = r.smooth(np.abs(np.arctan2(h[:, 0], h[:, 2]) - np.arctan2(f[:, 0], f[:, 2])), 8); at = [time[a + int(np.argmin(away[a:b]))] for a, b in ((int(len(R) * .14), int(len(R) * .36)), (int(len(R) * .55), int(len(R) * .80)))]; R = hands.bites(R, J, p, "r", time, at)  # when the head looks at the plate
     if clip == "dance" and sex == "woman":
         R = hands.akimbo(R, J, p, "l")
-    R = hands.able(free_on(hands.able(R, J), p, who, clip in SITS[:3], lift=clip.startswith("crouch")), J)
+    R = hands.able(free_on(hands.able(R, J), p, who, clip == "sitIdle", lift=clip.startswith("crouch"), rounds=8 if clip in ("sitDown", "standUp") else 3), J)
     if not runs and clip not in ("sitIdle", "eatIdle"):
         R = hung(R, p, who, walks)
     R, p = R[pad:pad + n + 1], p[pad:pad + n + 1]
+    if who == "girl" and clip.startswith("crouch"):  # her knees come up to her arms, which found no good way round them: they do what the woman's do
+        q = make("woman", clip)[0]; own = r.locals_(R); arm = [I[b + c] for b in ("clavicle_", "upperarm_", "forearm_", "hand_") for c in "lr"] + fingers_of("l") + fingers_of("r"); own[:, arm] = q[:, arm]; R = hands.able(free_on(r.globals_(own), p, who, rounds=1), J)
     return finished(R, p, time, loops, J)
 
 

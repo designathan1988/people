@@ -13,7 +13,7 @@ TIED = ("bun", "bun_fringe", "ponytail", "ponytail_fringe")
 if __name__ == "__main__":
     for name in TIED:
         f = os.path.join(paths.PEOPLE, "hair", name + ".people"); h, a = pack.read(f)
-        if h.get("sleek"):
+        if h.get("sleek") or h.get("groomed"):
             continue
         a = {k: np.array(v) for k, v in a.items()}; B, P = comb.strands(h, a); m = P.shape[1]; k = np.arange(m); knot = m * .42 if name.startswith("bun") else m * .62
         w = np.clip((knot - k) / 3, 0, 1)[None, :, None]; root = np.clip(k / 2, 0, 1)[None, :, None]; Q = P
