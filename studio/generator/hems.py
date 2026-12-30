@@ -200,7 +200,46 @@ def main(name, look):
         h.pop("arrays"); h["even"] = True; pack.write(f, a, **h)
 
 
+def beneath(P, T, which, way, far=.022):
+    """Which faces have another layer of the cloth over them, looked for from their middle along `way`."""
+    from scipy.spatial import cKDTree
+    A, B, C = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; tree = cKDTree((A + B + C) / 3); out = np.zeros(len(which), bool)
+    for i, (f, d) in enumerate(zip(which, way)):
+        for p in (P[T[f]].mean(0), P[T[f]].mean(0) * .5 + P[T[f]][0] * .5, P[T[f]].mean(0) * .5 + P[T[f]][1] * .5):
+            k = np.array([x for x in tree.query_ball_point(p + d * far / 2, .035) if x != f and not set(T[x]) & set(T[f])])
+            if not len(k):
+                continue
+            e, g = B[k] - A[k], C[k] - A[k]; h = np.cross(d, g); det = (e * h).sum(1); det = np.where(np.abs(det) < 1e-14, 1e-14, det); s = p - A[k]; u = (s * h).sum(1) / det; q = np.cross(s, e); v = (d * q).sum(1) / det; t = (g * q).sum(1) / det; out[i] |= ((u > -.02) & (v > -.02) & (u + v < 1.02) & (t > .0002) & (t < far)).any()
+    return out
+
+
+def necks(name):
+    """Once more round the neck alone: what is left there of a turned-in band, pieces of it bent by more than sixty degrees, showed as torn paper inside the neckline. Then the edge is drawn anew. Once (flag "neck")."""
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f)
+    if h.get("slot") not in ("top", "full") or name in SEWN or name in ("blazer", "blazer_fitted", "coat") or h.get("neck"):
+        return
+    a = dict(a); fits = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in WHO.items() if "fit_" + k in a}; k0 = next(iter(fits)); T = a["index"].astype(int); P = np.asarray(compose.garment_points(a, h, k0, fits[k0])); n0 = len(T); J = fits[k0].joints; import clear; skin = clear.body(WHO[k0])[1:]
+    near = lambda c: (c[:, 1] > J[26, 1] - .12) & (np.abs(c[:, 0]) < .135)
+    for _ in range(8):
+        first, one = welded(P); t = one[T]; Q = P[first]; r, _ = rows(t); on = np.zeros(len(first), bool); on[r[:, :2]] = True; k = np.flatnonzero(on[t].any(1) & near(P[T].mean(1))); off = teeth(P, T); c = np.cross(P[T[k][:, 1]] - P[T[k][:, 0]], P[T[k][:, 2]] - P[T[k][:, 0]]); c /= np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12); way = skin[2][skin[0].query(P[T[k]].mean(1))[1]]; lean = (c * way).sum(1); bad = k[((off[k] > 45) | (lean < .45)) & (heights(Q, r, t[k], on) < .0125)]; bad = bad[beneath(P, T, bad, way[np.searchsorted(k, bad)]) | (lean[np.searchsorted(k, bad)] < -.35)]  # only what has cloth over it, or shows its wrong side: what lies outside stays, whichever way it looks
+        if not len(bad):
+            break
+        T = np.delete(T, bad, 0)
+        import scipy.sparse as sp
+        import scipy.sparse.csgraph as cg
+        t = one[T]; c = cg.connected_components(sp.csr_matrix((np.ones(t.size), (t.ravel(), np.roll(t, 1, 1).ravel())), (len(first),) * 2), False)[1][t[:, 0]]; T = T[np.bincount(c)[c] > 24]  # shreds that hang on nothing now
+    a["index"] = T.astype(a["index"].dtype); off = {}
+    for k in fits:
+        p = np.asarray(compose.garment_points(a, h, k, fits[k])); go, runs = even(p, T, name); go[~near(p)] = 0; off[k] = a["fit_" + k] * h["step"] + go
+    h["step"] = max(h["step"], float(max(np.abs(v).max() for v in off.values()) / 32700))
+    for k, v in off.items():
+        a["fit_" + k] = np.round(v / h["step"]).astype("i2")
+    P = np.asarray(compose.garment_points(a, h, k0, fits[k0])); left = (teeth(P, T)[near(P[T].mean(1))] > 60).sum(); print("%-14s %d faces of the neck band taken away, %d still bent" % (name, n0 - len(T), left), *["NOTCH %s %s" % (k, x) for k in fits for x in notches(np.asarray(compose.garment_points(a, h, k, fits[k])), T, name) if abs(x[0]) < .14 and x[1] > J[26, 1] - .12]); h.pop("arrays"); h["neck"] = True; pack.write(f, a, **h)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["neck"]:
+        [necks(n) for n in sys.argv[2:] or [os.path.basename(f)[:-7] for f in sorted(glob.glob(os.path.join(paths.PEOPLE, "outfits", "*.people")))]]; sys.exit()
     names = [a for a in sys.argv[1:] if a != "look"] or [os.path.basename(f)[:-7] for f in sorted(glob.glob(os.path.join(paths.PEOPLE, "outfits", "*.people")))]
     for name in names:
         main(name, "look" in sys.argv[1:])

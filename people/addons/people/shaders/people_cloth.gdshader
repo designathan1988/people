@@ -149,6 +149,7 @@ vec4 button(vec2 q, float e, bool metal) {
 
 varying float mirroring; // how much the threads mirror, from sweatshirt (0) to leather (1)
 varying float loose; // loose fibres
+varying float inside; // 1 where the inner side is seen: light comes through thin cloth, whatever it lies behind
 
 void fragment() {
 	vec2 u = vec2(UV.x, 1.0 - UV.y);
@@ -164,7 +165,7 @@ void fragment() {
 		i.a = step(0.75, flat_fold.x);
 	}
 	// a crease that folds over itself stays the outside: only what looks away from us is the inside
-	bool back = !FRONT_FACING && dot(NORMAL, VIEW) > -0.05;
+	bool back = !FRONT_FACING && dot(NORMAL, VIEW) > -0.40;
 	vec3 way = FRONT_FACING || back ? NORMAL : -NORMAL;
 	vec2 metres = u * scale.y;
 	vec4 w = texture(weave, vec2(u.x, -u.y) * scale.x);
@@ -188,6 +189,7 @@ void fragment() {
 	if (!is_shoe && !knob && tilt > 0.42) {
 		m.xy *= (0.42 + (tilt - 0.42) * 0.5) / tilt; // cloth leans no steeper in its small folds
 	}
+	inside = back ? 1.0 : 0.0;
 	if (back) {
 		m.xy = -m.xy;
 	}
@@ -238,14 +240,14 @@ void fragment() {
 	SPECULAR = mix(0.18, 0.55, mirroring) * (1.0 - 0.3 * loose); // for the sky alone: lamps are in light()
 	LIGHT_VERTEX = VERTEX + way * 0.006; // so that a coarse collar does not lie in its own shadow
 	NORMAL = n;
-	AO = mix(mix(0.55, 0.74, pale), 1.0, smoothstep(0.35, 0.85, i.r)) * (back ? 0.55 : 1.0);
+	AO = mix(mix(0.55, 0.74, pale), 1.0, smoothstep(0.35, 0.85, i.r)) * (back ? 0.85 : 1.0); // light comes through thin cloth
 	AO_LIGHT_AFFECT = 0.2;
 }
 
 void light() {
 	float facing = dot(NORMAL, LIGHT);
 	float wrap = 0.12 * loose * (1.0 - METALLIC);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * max((facing + wrap) / (1.0 + wrap), 0.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * (ATTENUATION * max((facing + wrap) / (1.0 + wrap), 0.0) + inside * 0.16 * abs(facing));
 	float nl = max(facing, 0.0);
 	float nv = max(dot(NORMAL, VIEW), 0.001);
 	vec3 h = normalize(VIEW + LIGHT);
