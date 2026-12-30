@@ -53,7 +53,7 @@ def hides(name, folder=None):
             for c0 in range(0, len(at), 500):
                 i = slice(c0, c0 + 500); order = [np.asarray(l, "i4")[np.argsort(((C[l] - x) ** 2).sum(1))] for l, x in zip(tree.query_ball_point(from_[i], .16), from_[i])]; got.append(escapes(from_[i], n[at[i]], WAYS, A, E1, E2, np.concatenate(order), np.r_[0, np.cumsum([len(x) for x in order])], .30))
             open_, ahead = np.concatenate(got, 1)
-            ok = np.zeros(len(quads), bool); ok[at] = (open_ == 0) & (edge > .022) | (ahead == 0) & (edge > .030) | (open_ <= 6) & (edge > .065);  # deep under the cloth nothing is ever seen, whatever a ray finds
+            ok = np.zeros(len(quads), bool); ok[at] = (open_ == 0) & (edge > .022) | (ahead == 0) & (edge > .030) | (open_ <= 6) & (edge > .065) | (edge > .075) & (d0[at] < .05);  # deep under the cloth nothing is ever seen, whatever a ray finds
             all_ += ok; many += 1
     new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more
     old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); new |= old & (name in ("blazer", "blazer_fitted", "coat")); b = compose.Body(compose.cast()[0]["appearance"]); mid = b.p[quads].mean(1); J = b.joints; new &= ~((np.abs(mid[:, 0]) < .062) & (mid[:, 1] > J[26, 1] - .10) & (mid[:, 2] > J[26, 2] + .02));  # the throat, which a collar left open shows
