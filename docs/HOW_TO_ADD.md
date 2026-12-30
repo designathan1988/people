@@ -97,6 +97,8 @@ After the pattern room, once for each new garment and in this order (`python3 he
 - `hems.py`: takes the turned-in strip from under every hem, cuff and neckline (it bent the light and showed as a row of teeth), turns faces as thin as needles (they showed as scratches), and lets every edge run without kinks. It prints `NOTCH` where faces are missing.
 - `waist.py`: evens out creases the points are too coarse for, and which bones carry the cloth round the waist.
 - `clear.py`: measures every top against the real skin of each person who wears that cut and moves it outwards where it is too close. `clear.py look` only counts: it has to say 0.
+- `hems.py neck`: what is left of a turned-in band round a neckline goes, but only where other cloth lies over it.
+- `collar.py` also for shirts, polos and the denim jacket: the fall of the collar in one line, on the cloth.
 - `plate.py`, then `collar.py` (jackets, in place of the three above): the back of stiff cloth without crumples, and the collar in one line, its foot at the neck and its edge on the cloth.
 - `zones.py` (jackets): the edges of a jacket have the jacket's colour, not the shirt's.
 
