@@ -22,6 +22,7 @@ class Data:
 	var skirt: bool
 	var top: bool
 	var lap: float
+	var over: PackedFloat32Array  # how far trousers beneath stand off the middle of each thigh in front, at five places along it; empty: none
 	var fall: Vector4
 	var knee: float = 0.0
 	var lies: bool = false  # a top: on a lap its front lies on the thighs
@@ -268,6 +269,31 @@ static func beneath(w: Dictionary, skin_p: PackedVector3Array, skin_n: PackedVec
 	return o
 
 
+## How far trousers stand off the middle of each thigh in front, at five places along it: a top hangs outside of them, not only of the bare thigh. The same as thick in drape.js.
+static func _thick(under: Dictionary[Vector3i, PackedVector4Array], joints: PackedVector3Array) -> PackedFloat32Array:
+	var o: PackedFloat32Array = PackedFloat32Array()
+	var bins: Array[PackedFloat32Array] = []
+	o.resize(20)
+	o.fill(-9.0)
+	bins.resize(20)
+	for key: Vector3i in under:
+		for q: Vector4 in under[key]:
+			var g: int = 0 if (q.x > 0.0) == (joints[43].x > 0.0) else 1
+			var way: Vector3 = joints[3 + g] - joints[43 + g]
+			var w: Vector3 = Vector3(q.x, q.y, q.z) - joints[43 + g]
+			var t: float = w.dot(way) / way.length_squared()
+			if t < -0.125 or t > 0.7:
+				continue
+			w -= way * t
+			if w.z > 0.5 * w.length():
+				bins[g * 10 + maxi(0, floori(t * 4.0 + 0.5))].append(w.length())
+	for i: int in 20:
+		if not bins[i].is_empty():
+			bins[i].sort()
+			o[i] = bins[i][int((bins[i].size() - 1) * 0.99)] + 0.005
+	return o
+
+
 static func _worn_beneath(under: Dictionary[Vector3i, PackedVector4Array], p: Vector3) -> float:
 	var sum: float = 0.0
 	var all: float = 0.0
@@ -308,6 +334,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 	o.lap = 0.022 if name == "coat" else 0.012 if o.top else 0.010
 	var up: float = joints[43].y
 	var size: float = up / 0.84
+	if o.top and not under.is_empty():
+		o.over = _thick(under, joints)
 	o.knee = joints[3].y
 	o.fall = Vector4(up + 0.015 * size, up - 0.10 * size, joints[PELVIS].z, up)
 	var near: Array[PackedInt32Array] = []
@@ -399,7 +427,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 			if not name.begins_with("skirt"):  # a hem that rests on a shoe keeps its breaks
 				f *= 0.25 + 0.75 * smoothstep(0.07, 0.23, p.y)
 			if hem < 8.0:
-				f *= smoothstep(0.0, 0.06, hem + 0.01 - p.y)
+				f *= smoothstep(0.0, 0.06, hem - 0.025 - p.y)  # and a little below that hem as well, which rises as who wears it moves
 				below = smoothstep(0.0, 0.10, hem + 0.02 - p.y)
 		else:
 			f *= smoothstep(0.0, 0.10, neck + 0.01 - p.y)
@@ -459,7 +487,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		for k: int in 8:
 			var from: Vector3 = joints[LIMBS[k * 2]]
 			var d: Vector3 = joints[LIMBS[k * 2 + 1]] - from
-			raw.encode_half(a + 80 + k * 2, (p - from).distance_to(d * clampf((p - from).dot(d) / d.length_squared(), 0.0, 1.0)))
+			raw.encode_half(a + 80 + k * 2, (p - from).distance_to(d * clampf((p - from).dot(d) / d.length_squared(), 0.0, 1.0)) + (0.010 if k < 4 and not o.over.is_empty() else 0.0))  # a thigh that comes forward takes its trousers along
 			if k < near[i].size():
 				raw.encode_u16(a + 96 + k * 4, near[i][k])
 				raw.encode_half(a + 98 + k * 4, p.distance_to(at[points[near[i][k]]]))
@@ -476,7 +504,7 @@ func _init(library: PeopleLibrary, data: Data, girth_: PackedFloat32Array, leg_r
 	_constants.resize((159 + 16 + 10 + 6 + 3 + 4 + 3 + HANDS) * 4)
 	_tips = girth_.slice(40)
 	for i: int in 40:
-		_constants[(159 + 16) * 4 + i] = girth_[i]
+		_constants[(159 + 16) * 4 + i] = maxf(girth_[i], data.over[i] - data.lap) if i < data.over.size() else girth_[i]
 	for i: int in 9:
 		_constants[(159 + 16 + 10 + 6) * 4 + i] = leg_radii[i]
 	_vector(198, Vector3(data.fall.x, data.fall.y, data.fall.z), data.fall.w)
@@ -537,12 +565,12 @@ func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
 	for i: int in 4:
 		_vector(194 + i, hop.basis[i] if i < 3 else hop.origin, 0.0 if i < 3 else 1.0)
 	var local: Vector3 = _world.basis.inverse() * wind
-	_vector(199, Vector3(1.0 if _data.skirt else 0.0, (2.4 if _data.firm else 2.0) if _data.lies else 1.0 if _data.top else 0.0, _data.lap), local.length())
+	_vector(199, Vector3(1.0 if _data.skirt else 0.0 if _data.over.is_empty() else -1.0, (2.4 if _data.firm else 2.0) if _data.lies else 1.0 if _data.top else 0.0, _data.lap), local.length())
 	_vector(200, local.normalized(), seconds)
 	_hip_before = _hip
 	_world_before = _world
 	var o: Dictionary = {"drape": self, "constants": _constants.to_byte_array(), "first": _first, "steps": steps + (SETTLE if _first else 0)}
-	o["calm"] = _data.lies and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
+	o["calm"] = not _data.over.is_empty() or _data.lies and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
 	_first = false
 	return o
 
@@ -576,6 +604,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	var some: Array[Dictionary] = []
 	var most: int = 0
 	var jackets: bool = false
+	var over: bool = false
 	for o: Dictionary in orders:
 		var d: PeopleDrape = o["drape"]
 		if not d._alive or not d._set.is_valid():
@@ -585,6 +614,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 		some.append(o)
 		most = maxi(most, PeoplePack.count_of(o["steps"]))
 		jackets = jackets or bool(o["calm"])
+		over = over or not d._data.over.is_empty()
 	if some.is_empty():
 		return
 	rd.capture_timestamp("PeopleDrape")
@@ -592,7 +622,8 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	rd.compute_list_bind_compute_pipeline(list, shared[0])
 	# what is done in a step: how, from which stretch, to which
 	var work: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(1, 2, 3), Vector3i(1, 3, 2), Vector3i(2, 2, 3), Vector3i(2, 3, 2), Vector3i(2, 2, 3), Vector3i(3, 3, 0)]
-	var calm: Array[Vector3i] = [Vector3i(2, 3, 2), Vector3i(2, 2, 3)]  # on a lap a top is made smooth some more
+	var calm: Array[Vector3i] = [Vector3i(2, 3, 2), Vector3i(2, 2, 3)]  # a top over trousers, or on a lap, is made smooth some more
+	var after: Array[Vector3i] = [Vector3i(2, 0, 2), Vector3i(2, 2, 3), Vector3i(2, 3, 2), Vector3i(2, 2, 0)]  # what had to come out from the skin and the trousers takes the cloth round it along
 	for step: int in most:
 		for turn: int in work.size() + 8:
 			var more: bool = turn >= work.size() - 1 and turn < work.size() + 7
@@ -602,17 +633,24 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 			for o: Dictionary in some:
 				if step < PeoplePack.count_of(o["steps"]) and (not more or o["calm"]):
 					var d: PeopleDrape = o["drape"]
-					d._dispatch(rd, list, q, step == 0 and o["first"], d._data.count)
+					d._dispatch(rd, list, q, 1 if step == 0 and o["first"] else 0, d._data.count)
+			rd.compute_list_add_barrier(list)
+		for q: Vector3i in after if over else []:
+			for o: Dictionary in some:
+				var d: PeopleDrape = o["drape"]
+				if step < PeoplePack.count_of(o["steps"]) and not d._data.over.is_empty():
+					d._dispatch(rd, list, q, 2, d._data.count)
 			rd.compute_list_add_barrier(list)
 	for o: Dictionary in some:
 		var d: PeopleDrape = o["drape"]
-		d._dispatch(rd, list, Vector3i(4, 0, 0), false, d._data.corners)
+		d._dispatch(rd, list, Vector3i(4, 0, 0), 0, d._data.corners)
 	rd.compute_list_end()
 	rd.capture_timestamp("PeopleDrapeEnd")
 
 
-func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: bool, size: int) -> void:
-	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, 1 if first else 0, _data.corners]).to_byte_array()
+## `first`: 1 lays the cloth down where it is carried; 2 keeps what is worn close with the body.
+func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: int, size: int) -> void:
+	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, first, _data.corners]).to_byte_array()
 	push.append_array(PackedFloat32Array([_data.knee, _data.high]).to_byte_array())
 	rd.compute_list_bind_uniform_set(list, _set, 0)
 	rd.compute_list_set_push_constant(list, push, push.size())

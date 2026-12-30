@@ -1,82 +1,55 @@
-"""Who only stands or sits there is at rest. Recorded bodies tremble (the capture) and jerk (fifteen pictures a second, joined by straight lines), and the calm faces are those of people who listen to a
-conversation: seen alone, their little smiles and pouts look like a tic. Bodies at rest are drawn smooth in time; calm faces keep their blinks, half of their glances and a third of the rest, slowly.
-build_motion.py asks `quiet` for the bodies, before it sets the feet on the ground. For the faces this runs after build_acting.py, once a file: it marks what it has done. Then build_levels.py body."""
+"""calm.py [garment ...] : two things for the trunk of tops and dresses, once a file.
+1. Creases of the cloth's fall that the points are too coarse for: from one face to the next it bent by up to sixty degrees, and that shows as torn steps across the belly. They are evened out, in and out only, so that the
+picture of the cloth stays where it lies; folds longer than some centimetres stay, and the fine ones are in the picture of folds.
+2. It evens out which bones carry the cloth of tops and dresses round the waist. Their shares had been taken point by point from the skin beneath, which bends in one narrow line there; cloth that hangs over it
+does not. Without this a trunk that leans or turns breaks the front into a row of small dents. Collars, sleeves and hems keep theirs. A body may change later."""
+import glob
 import os
+import sys
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+import scipy.sparse as sp
 
+import compose
+import hems
 import pack
 import paths
 
-REST = ("idle", "sitIdle", "crouchIdle", "chairSit", "phone", "read", "listen", "headphones", "umbrella", "cabRide", "carRide", "carRearRide", "motoStop", "bikeStop", "motoRide", "carDrive", "cabDrive", "photo", "workTable", "bag")
-BODY, FACE = .20, .35  # seconds
+ARM = [9, 10, 18, 19, 51, 52, 5, 6]
 
 
-def keep(h):
-    return {k: v for k, v in h.items() if k != "arrays"}
+def calm(a, P, T, J, metres=.13):
+    first, one = hems.welded(P); t = one[T]; Q = P[first]; n = len(Q); S = J[43, 1] / .84; W = np.zeros((n, 53)); np.add.at(W, (np.arange(n)[:, None], a["bones"][first]), a["shares"][first] / a["shares"][first].sum(1, keepdims=True))
+    e = np.unique(np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1), axis=0); e = e[e[:, 0] != e[:, 1]]; l = np.linalg.norm(Q[e[:, 0]] - Q[e[:, 1]], axis=1); w = 1 / np.maximum(l, .003); A = sp.csr_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)); A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1e-9)) @ A
+    arm = W[:, ARM].sum(1) + W[:, 12:26].sum(1) + W[:, 28:40].sum(1); up = J[43, 1]; f = compose.step(up - .16 * S, up - .06 * S, Q[:, 1]) * compose.step(up + .36 * S, up + .24 * S, Q[:, 1]) * (1 - compose.step(.02, .25, arm)); step = np.median(l); k = int(round((metres / step) ** 2 * 2)); V = W.copy()
+    for _ in range(min(k, 400)):
+        V += (A @ V - V) * .6 * f[:, None]
+    o = np.argsort(-V, 1)[:, :4]; s = np.take_along_axis(V, o, 1); s /= s.sum(1, keepdims=True); q = np.floor(s * 255).astype(int); q[:, 0] += 255 - q.sum(1); return o[one].astype("u1"), q[one].astype("u1"), float(np.abs(V - W).max(1)[f > .5].mean()) if (f > .5).any() else 0
 
 
-def quiet(q, p, step, loops):
-    """Local turns (frames, 53, 4) and hips of a body at rest, drawn smooth in time. A loop's last picture is its first."""
-    w = BODY / step; mode = "wrap" if loops else "nearest"; r = (q[:-1] if loops else q).copy(); p = p[:-1] if loops else p
-    for i in range(1, len(r)):  # the same turn has two names: stay with one
-        r[i] *= np.where((r[i] * r[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
-    if loops:  # and come back to it
-        flip = (r[0] * r[-1]).sum(-1, keepdims=True) < 0; k = len(r); r = gaussian_filter1d(np.concatenate([np.where(flip, -r, r), r, np.where(flip, -r, r)]), w, axis=0, mode="nearest")[k:2 * k]
-    else:
-        r = gaussian_filter1d(r, w, axis=0, mode=mode)
-    r /= np.linalg.norm(r, axis=-1, keepdims=True); p = gaussian_filter1d(p, w, axis=0, mode=mode); return (np.concatenate([r, r[:1]]), np.concatenate([p, p[:1]])) if loops else (r, p)
-
-
-def even(q, rate, most=600.0):
-    """Local turns of a ring without the jerks of a recording in which an arm or a hand is lost for a moment: where a bone turns faster than anyone moves, it is drawn smooth around that moment."""
-    q = q.copy(); n = len(q) - 1; x = q[:n]
-    for b in range(q.shape[1]):
-        v = np.degrees(2 * np.arccos(np.abs((x[:, b] * np.roll(x[:, b], -1, 0)).sum(-1)).clip(0, 1))) * rate; k = np.zeros(n)
-        for t in np.flatnonzero(v > most):
-            o = np.arange(-6, 8); k[(t + o) % n] = np.maximum(k[(t + o) % n], np.exp(-((o - .5) / 3.0) ** 2))
-        if k.any():
-            y = np.concatenate([x[:, b]] * 3)
-            for t in range(1, len(y)):
-                y[t] *= -1 if (y[t] * y[t - 1]).sum() < 0 else 1
-            s = gaussian_filter1d(y, 1.7, axis=0)[n:2 * n]; y = y[n:2 * n] * (1 - k[:, None]) + s * k[:, None]; x[:, b] = y / np.linalg.norm(y, axis=1, keepdims=True)
-    for t in range(1, n):
-        x[t] *= np.where((x[t] * x[t - 1]).sum(-1, keepdims=True) < 0, -1, 1)
-    q[n] = x[0] * np.where((x[0] * x[-1]).sum(-1, keepdims=True) < 0, -1, 1); return q
-
-
-def faces():
-    f = os.path.join(paths.PEOPLE, "library", "acting.people"); h, a = pack.read(f)
-    if h.get("calm"):
-        return
-    a = {k: np.array(v) for k, v in a.items()}; B = a["basis"] * h["basis_step"]; C = a["curves"] * h["curve_step"]; back = np.linalg.pinv(B); w = FACE * h["rate"]
-    for t in h["tracks"]:
-        if not t["name"].startswith("calm"):
-            continue
-        s = slice(t["start"], t["start"] + t["frames"]); W = C[s] @ B; slow = gaussian_filter1d(W, w, axis=0, mode="wrap"); out = slow * .3
-        for i, n in enumerate(h["names"]):
-            out[:, i] = W[:, i] if n.startswith("eyeBlink") else gaussian_filter1d(W[:, i], 1.5, mode="wrap") * .5 if n.startswith("eyeLook") else out[:, i]
-        C[s] = out @ back; got = C[s] @ B; a["folds"][s] = np.round(gaussian_filter1d(a["folds"][s].astype(float), w, axis=0, mode="wrap") * .3); print(t["name"], "error %.3f" % np.abs(got - out).max())
-    q = np.round(C / h["curve_step"]); assert np.abs(q).max() < 32767, np.abs(q).max(); a["curves"] = q.astype("i2"); pack.write(f, a, **keep(h), calm=True)
-
-
-def blinks():
-    """The camera takes a lowered lid for a small blink, and misses the bottom of a quick one: seen alone, that is a sleepy face. What is less than a third closed is open; every blink is a whole one, as quick as blinks are."""
-    f = os.path.join(paths.PEOPLE, "library", "acting.people"); h, a = pack.read(f)
-    if h.get("awake"):
-        return
-    a = {k: np.array(v) for k, v in a.items()}; B = a["basis"] * h["basis_step"]; C = a["curves"] * h["curve_step"]; back = np.linalg.pinv(B); i = [h["names"].index("eyeBlink" + s) for s in ("Left", "Right")]; rate = h["rate"]
-    for t in h["tracks"]:
-        s = slice(t["start"], t["start"] + t["frames"]); W = C[s] @ B; v = W[:, i].mean(1); n = len(v)
-        most = 6.5 if t["name"] in ("calm_man", "calm_woman", "warm", "joy", "tense", "sad") else 4.4; out = np.zeros(n); at = [k for k in range(n) if v[k] > .22 and v[k] == max(v[(k + np.arange(-6, 7)) % n])]; at = [k for j, k in enumerate(at) if not j or k - at[j - 1] > 12]; far = np.arange(n)
-        while not at or max(np.diff(at + [at[0] + n])) > most * rate:  # nobody looks for longer than that without a blink, and who talks blinks more often; the camera missed some
-            g = np.diff(at + [at[0] + n]) if at else [n]; k = int(np.argmax(g)); at = sorted(at + [int((at[k] if at else 0) + g[k] * (.40 + .17 * (len(at) * .618 % 1))) % n])
-        for k in at:
-            d = ((far - k + n // 2) % n - n // 2) / rate; out = np.maximum(out, np.where(d < 0, np.clip(1 + (d + .017) / .085, 0, 1), np.clip(1 - (d - .017) / .16, 0, 1) ** 1.5))
-        W[:, i] = out[:, None]; C[s] = W @ back; got = C[s] @ B; print(t["name"], "blinks", len(at), "error %.3f" % np.abs(got - W).max())
-    q = np.round(C / h["curve_step"]); k = max(1.0, np.abs(q).max() / 32700); a["curves"] = np.round(q / k).astype("i2"); h["curve_step"] *= k; pack.write(f, a, **keep(h), awake=True)
+def soft(P, T, J, name, rounds=14, wide=.022):
+    """How far each point goes in or out. Taubin's two steps: what is longer than `wide` a few times over keeps its form and its size."""
+    first, one = hems.welded(P); t = one[T]; Q = P[first].copy(); n = len(Q); S = J[43, 1] / .84; e = np.unique(np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1), axis=0); e = e[e[:, 0] != e[:, 1]]
+    r, _ = hems.rows(t); edge = np.zeros(n, bool); edge[r[:, :2]] = True; d = np.full(n, 9.0); d[edge] = 0; l = np.linalg.norm(Q[e[:, 0]] - Q[e[:, 1]], axis=1)
+    for _ in range(12):
+        np.minimum.at(d, e[:, 0], d[e[:, 1]] + l); np.minimum.at(d, e[:, 1], d[e[:, 0]] + l)
+    y = Q[:, 1]; x = np.abs(Q[:, 0]); f = compose.step(.006, .030, d) * compose.step(J[43, 1] - .22 * S, J[43, 1] - .14 * S, y) * compose.step(J[51, 1] - .10 * S, J[51, 1] - .18 * S, y) * compose.step(.25 * S, .19 * S, x)
+    w = np.exp(-(l / wide) ** 2) + 1e-6; A = sp.csr_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)); A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1e-9)) @ A; start = Q.copy()
+    for k in range(rounds * 2):
+        c = np.cross(Q[t[:, 1]] - Q[t[:, 0]], Q[t[:, 2]] - Q[t[:, 0]]); N = np.zeros((n, 3)); np.add.at(N, t.reshape(-1), np.repeat(c, 3, 0)); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); L = ((A @ Q - Q) * N).sum(1); Q += N * (L * f * (.62 if k % 2 == 0 else -.64))[:, None]
+    return (Q - start)[one]
 
 
 if __name__ == "__main__":
-    faces(); blinks()
+    for name in sys.argv[1:] or [os.path.basename(f)[:-7] for f in sorted(glob.glob(os.path.join(paths.PEOPLE, "outfits", "*.people")))]:
+        f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a)
+        if h["slot"] not in ("top", "full") or h.get("calm"):
+            continue
+        off = {}; T = a["index"].astype(int)
+        for k, w in hems.WHO.items():
+            if "fit_" + k in a:
+                b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); go = soft(P, T, b.joints, name); off[k] = a["fit_" + k] * h["step"] + go; print("%-15s %s creases evened, by %.1f mm at most" % (name, k, np.linalg.norm(go, axis=1).max() * 1000))
+        h["step"] = max(h["step"], float(max(np.abs(v).max() for v in off.values()) / 32700))
+        for k, v in off.items():
+            a["fit_" + k] = np.round(v / h["step"]).astype("i2")
+        fit = next(k for k in hems.WHO if "fit_" + k in a); b = compose.Body(compose.cast()[hems.WHO[fit]]["appearance"]); a = dict(a); a["bones"], a["shares"], d = calm(a, np.asarray(compose.garment_points(a, h, fit, b)), a["index"].astype(int), b.joints); h.pop("arrays"); pack.write(f, a, **{**h, "calm": True}); print("%-15s shares moved by %.2f on the mean" % (name, d))

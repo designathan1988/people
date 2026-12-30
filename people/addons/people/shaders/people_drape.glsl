@@ -26,7 +26,7 @@ layout(set = 0, binding = 3, std140) uniform Person {
 	vec4 leg_radius[3];
 	mat4 hop;          // what the hips and the person's own way did since the step before
 	vec4 fall;         // from where a skirt leaves the legs, and to where; the pelvis' depth; height of the hips
-	vec4 kind;         // skirt, top (2: one that lies on a lap, 2.4: a jacket), clearance of the legs, wind
+	vec4 kind;         // skirt (-1: a top over trousers), top (2: one that lies on a lap, 2.4: a jacket), clearance of the legs, wind
 	vec4 air;          // wind direction, time
 	vec4 hands[42];    // of each: the wrist, then three joints and the tip of every finger; w: how thick
 };
@@ -41,6 +41,7 @@ vec3 carried(int b, vec3 v) { return vec3(dot(bones[b * 3], vec4(v, 1.0)), dot(b
 vec3 turned(int b, vec3 v) { return vec3(dot(bones[b * 3].xyz, v), dot(bones[b * 3 + 1].xyz, v), dot(bones[b * 3 + 2].xyz, v)); }
 int bone(uint four, int k) { return int((four >> (8 * k)) & 255u); }
 vec4 shares(uint a, uint b) { return vec4(unpackUnorm2x16(a), unpackUnorm2x16(b)); }
+bool over() { return kind.x < -0.5; }
 float radius(int i) { return leg_radius[i / 4][i % 4]; }
 
 float past(vec3 p, vec3 e, float lap) {
@@ -116,11 +117,11 @@ vec3 outside(int i, vec3 x, out bool hit) {
 	vec4 near0 = vec4(unpackHalf2x16(p.apart.x), unpackHalf2x16(p.apart.y)), near1 = vec4(unpackHalf2x16(p.apart.z), unpackHalf2x16(p.apart.w));
 	float sat = raised(), held = kind.y > 1.5 && sat > 0.0 ? state[count * 4 + i].w : 0.0, low = lower(i) * (1.0 - sat); vec3 straight = turned(27, normalize(vec3(p.rest.x * 0.6, 0.0, p.rest.z - fall.z) + 1e-9));
 	for (int g = held > 0.6 ? 4 : 0; g < 8; g++) {
-		if ((own == g && !top && !skirt) || (g >= 4 && (own >= 4 || loose(i) < 0.05)) || (g < 4 && (p.way.w < 0.5 || (!top && !skirt) || own >= 4 || fall.w < p.rest.y))) continue;
+		if ((own == g && !top && !skirt) || (g >= 4 && (own >= 4 || loose(i) < 0.05)) || (g < 4 && (p.way.w < 0.5 || (!top && !skirt) || own >= 4 || fall.w + (over() ? 0.05 : 0.0) < p.rest.y))) continue;
 		vec3 a = limbs[g * 2].xyz, b = limbs[g * 2 + 1].xyz - a, w = x - a; float t = clamp(dot(w, b) / dot(b, b), 0.0, 1.0); int n = min(3, int(t * 4.0)), o = g * 5 + n;
 		float r = mix(girth[o / 4][o % 4], girth[(o + 1) / 4][(o + 1) % 4], t * 4.0 - float(n)) + (g < 4 ? kind.z : 0.004); r = min(r, g < 4 ? near0[g] : near1[g - 4]);
 		vec3 d = w - b * t; float l = length(d) + 1e-6;
-		if (l < r) { x += g < 4 ? mix(d * (r - l) / l, straight * (r - l) / max(0.5, dot(d, straight) / l), low) : d * (r - l) / l * 0.6; hit = true; }
+		if (l < r) { float e = (r - l) * (over() ? smoothstep(0.0, 0.12, fall.w + 0.05 - p.rest.y) : 1.0); /* not all at once: that would break the cloth over the hips */ x += g < 4 ? mix(d * e / l, straight * e / max(0.5, dot(d, straight) / l), low) : d * (r - l) / l * 0.6; hit = true; }
 	}
 	if (held > 0.02) x = above(i, x, held, hit);
 	if (p.skin.w > -1.0 && held < 0.6 && !drawn(i)) {
@@ -169,7 +170,7 @@ void main() {
 	} else if (mode == 2) { // what it is away from where it is carried changes smoothly: folds, no crumples
 		vec3 own = x - state[count * 4 + i].xyz, sum = vec3(0.0);
 		for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 4 + o].xyz; }
-		state[to * count + i] = vec4(state[count * 4 + i].xyz + (n > 0 ? mix(own, sum / float(n), 0.6) : own), 0.0);
+		state[to * count + i] = vec4(state[count * 4 + i].xyz + (n > 0 ? mix(own, sum / float(n), 0.6) : own) * (first == 2 ? min(1.0, free * 7.0) : 1.0), 0.0);
 	} else { // the last word: outside of everything, and where it is worn close exactly with the body
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper
