@@ -474,7 +474,13 @@ func _outfit() -> Array[Dictionary]:
 		for i: int in d.hides.size():
 			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
 				hidden[d.hides[i]] = 1
-		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": _n if hang < 0.0 else _worn_n(skin, looks)})
+		var skin_n: PackedVector3Array = _n if hang < 0.0 else _worn_n(skin, looks)
+		if hang >= 0.0:  # what cloth is kept outside of: that form, but the skin itself where the form lies within it, as it does where an arm begins
+			for i: int in _store.body_points:
+				if (skin[i] - _p[i]).dot(_n[i]) < 0.0:
+					skin[i] = _p[i]
+					skin_n[i] = _n[i]
+		list.append({"slot": slot, "under": d.skin_under(_store.fit_of(_a.body), _store.skin_triangles) if _model.close else [d.tie, d.tie_share], "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": skin_n})
 	var trousers: PackedVector3Array = PackedVector3Array()
 	for w: Dictionary in list:
 		if w["slot"] == "bottom":

@@ -58,7 +58,7 @@ def main():
                 fault(p, "its head has lost", k)
         for k, v in names(old).items():
             w = now.get(k)
-            if isinstance(w, list) and w[:len(v)] != v:
+            if isinstance(w, list) and w[:len(v)] != v and k != "beards_of":  # these are marks of what it was made from, not names
                 fault(p, "the order of", k, "has changed")
         if "/shapes/" in p and oa["points"]["shape"] != na["points"]["shape"]:
             fault(p, "another number of points")

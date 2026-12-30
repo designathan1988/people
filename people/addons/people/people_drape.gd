@@ -252,6 +252,9 @@ static func beneath(w: Dictionary, skin_p: PackedVector3Array, skin_n: PackedVec
 	var o: Dictionary[Vector3i, PackedVector4Array] = {}
 	var g: PeopleStore.Garment = w["garment"]
 	var at: PackedVector3Array = w["p"]
+	var on: Array = w["under"]
+	var on_skin: PackedInt32Array = on[0]
+	var on_share: PackedFloat32Array = on[1]
 	var done: Dictionary[int, bool] = {}
 	for c: int in g.index:
 		var v: int = g.same[c]
@@ -260,8 +263,8 @@ static func beneath(w: Dictionary, skin_p: PackedVector3Array, skin_n: PackedVec
 		done[v] = true
 		var s: float = 0.0
 		for k: int in 4:
-			var b: int = g.tie[v * 4 + k]
-			s += g.tie_share[v * 4 + k] * (at[v] - skin_p[b]).dot(skin_n[b])
+			var b: int = on_skin[v * 4 + k]
+			s += on_share[v * 4 + k] * (at[v] - skin_p[b]).dot(skin_n[b])
 		var key: Vector3i = Vector3i((at[v] / CELL).floor())
 		var list: PackedVector4Array = o.get(key, PackedVector4Array())
 		list.append(Vector4(at[v].x, at[v].y, at[v].z, s))
@@ -315,6 +318,9 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 	var g: PeopleStore.Garment = w["garment"]
 	var bones: PackedInt32Array = w["bones"]
 	var weights: PackedFloat32Array = w["weights"]
+	var on: Array = w["under"]
+	var on_skin: PackedInt32Array = on[0]
+	var on_share: PackedFloat32Array = on[1]
 	var o: Data = Data.new()
 	var of_same: Dictionary[int, int] = {}
 	var which: PackedInt32Array = PackedInt32Array()
@@ -368,8 +374,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		var p: Vector3 = at[points[i]]
 		var s: float = 0.0
 		for k: int in 4:
-			var b: int = g.tie[v * 4 + k]
-			s += g.tie_share[v * 4 + k] * (p - skin_p[b]).dot(skin_n[b])
+			var b: int = on_skin[v * 4 + k]
+			s += on_share[v * 4 + k] * (p - skin_p[b]).dot(skin_n[b])
 		gap[i] = s
 		free[i] = smoothstep(0.006, 0.040, absf(s))
 		var most: int = v * 4
@@ -441,8 +447,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		var way: Vector3 = Vector3.ZERO
 		var of_bone: Dictionary[int, float] = {}
 		for k: int in 4:
-			var b: int = g.tie[v * 4 + k]
-			var share: float = g.tie_share[v * 4 + k]
+			var b: int = on_skin[v * 4 + k]
+			var share: float = on_share[v * 4 + k]
 			if share <= 0.0:
 				continue
 			skin += skin_p[b] * share

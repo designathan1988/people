@@ -20,13 +20,40 @@ class Garment:
 	var slot: String
 	var metres: float
 	var fits: Dictionary[String, PackedVector3Array] = {}
+	var beneath: Dictionary[String, PackedInt32Array] = {}  # for each cut, the face of the skin that really lies under each point (the tie may be far from there)
+	var beneath_at: Dictionary[String, PackedInt32Array] = {}  # and the place on it: shares of its first two corners, of 255
 
 	func fit(which: String) -> PackedVector3Array:
+		return fits[cut_for(which)]
+
+
+	## The cut somebody of this kind gets: their own, or the nearest there is.
+	func cut_for(which: String) -> String:
 		if fits.has(which):
-			return fits[which]
+			return which
 		var next: Dictionary[String, String] = {"g": "f", "b": "m", "f": "m", "m": "f"}
 		var other: String = next[which]
-		return fits[other] if fits.has(other) else fits[fits.keys()[0]]
+		return other if fits.has(other) else str(fits.keys()[0])
+
+
+	## The points of the skin cloth is kept outside of, four for each of its own, and their shares. The same as beneath in drape.js.
+	func skin_under(which: String, triangles: PackedInt32Array) -> Array:
+		var cut: String = cut_for(which)
+		if not beneath.has(cut):
+			return [tie, tie_share]
+		var faces: PackedInt32Array = beneath[cut]
+		var at: PackedInt32Array = beneath_at[cut]
+		var skin: PackedInt32Array = PackedInt32Array()
+		var share: PackedFloat32Array = PackedFloat32Array()
+		skin.resize(count * 4)
+		share.resize(count * 4)
+		for i: int in count:
+			for e: int in 3:
+				skin[i * 4 + e] = triangles[faces[i] * 3 + e]
+			share[i * 4] = at[i * 2] / 255.0
+			share[i * 4 + 1] = at[i * 2 + 1] / 255.0
+			share[i * 4 + 2] = maxf(0.0, 1.0 - share[i * 4] - share[i * 4 + 1])
+		return [skin, share]
 
 
 	## The same garment cut shorter: what the cut changed, and the faces it left.
@@ -263,6 +290,9 @@ static func _read_garment(p: PeoplePack) -> Garment:
 		for i: int in g.count:
 			v[i] = Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]) * step
 		g.fits[k] = v
+		if p.has("beneath_" + k):
+			g.beneath[k] = p.small("beneath_" + k)
+			g.beneath_at[k] = p.small("beneath_at_" + k)
 	var seen: Dictionary[Vector4i, int] = {}
 	var fine: bool = p.head.has("hang")  # many points are tied to one face of the skin, told apart by their shares
 	g.same.resize(g.count)
