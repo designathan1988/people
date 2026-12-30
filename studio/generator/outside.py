@@ -27,11 +27,11 @@ def off(P, w):
 
 
 def main(name, look):
-    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); told = []; used = np.unique(T)
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); told = []; used = np.unique(T); used = used[a["layer"][used] == 0] if "layer" in a else used  # shirt and tie of a jacket have their place already, between skin and jacket (front.py)
     for fit, who in WEARERS.items():
         if "fit_" + fit not in a:
             continue
-        P = [np.asarray(compose.garment_points(a, h, fit, body(w)[0]), float) for w in who]; one = np.unique(np.round(P[0], 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; first = np.zeros(n, int); first[one[used]] = used; live = np.unique(one[used]); e = one[np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])]; A = sp.coo_matrix((np.ones(len(e)), e.T), (n, n)).tocsr(); A = ((A + A.T) > 0).astype(float); A = sp.diags(1 / np.maximum(A.sum(1).A1 if hasattr(A.sum(1), "A1") else np.asarray(A.sum(1)).ravel(), 1)) @ A; go = np.zeros((n, 3)); before = after = 0
+        P = [np.asarray(compose.garment_points(a, h, fit, body(w)[0]), float) for w in who]; one = np.unique(np.round(P[0], 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; first = np.zeros(n, int); first[one[used]] = used; live = np.unique(one[used]); held = np.ones(n, bool); held[live] = False; e = one[np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])]; A = sp.coo_matrix((np.ones(len(e)), e.T), (n, n)).tocsr(); A = ((A + A.T) > 0).astype(float); A = sp.diags(1 / np.maximum(A.sum(1).A1 if hasattr(A.sum(1), "A1") else np.asarray(A.sum(1)).ravel(), 1)) @ A; go = np.zeros((n, 3)); before = after = 0
         near = np.min([off(p[first[live]], w)[0] for w, p in zip(who, P)], 0) < .025; live = live[near]
         for turn in range(1 if look else 40):
             need = np.zeros((n, 3)); much = np.zeros(n); count = 0
@@ -43,7 +43,7 @@ def main(name, look):
             soft = need.copy()
             for _ in range(3 if turn < 25 else 0):  # what lies beside goes along
                 soft = .5 * soft + .5 * (A @ soft)
-            go += np.where((np.linalg.norm(soft, axis=1) > much)[:, None], soft, np.where(much[:, None] > 0, need * 1.02, soft))
+            soft[held] = 0; go += np.where((np.linalg.norm(soft, axis=1) > much)[:, None], soft, np.where(much[:, None] > 0, need * 1.02, soft))
         told.append(f"{fit} {before} -> {after} ({np.linalg.norm(go, axis=1).max() * 1000:.0f} mm)")
         if not look and go.any():
             a["fit_" + fit] = np.round((a["fit_" + fit] * h["step"] + go[one]) / h["step"]).astype(a["fit_" + fit].dtype)

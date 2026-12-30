@@ -1,12 +1,12 @@
 // Clothes: each garment's points are tied to the body, so any garment sits on any body and follows its live shape.
-import { readPack } from './pack.js'; import { Drape } from './drape.js'; import { asMade, widened, cuts, trim, bared } from './tailor.js'; import { linear } from './math.js'; import { Solid } from './solid.js'; import { Cloth, WALK, SIT } from './cloth.js'; const NEW = typeof location !== 'undefined' && location.search.includes('cloth');
+import { readPack } from './pack.js'; import { asMade, widened, cuts, trim, bared } from './tailor.js'; import { linear } from './math.js'; import { Solid } from './solid.js'; import { Cloth } from './cloth.js';
 const kept = new Map(), once = (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); };
 export const SLOTS = ['bottom', 'top', 'full', 'shoes', 'accessory'], PATTERNS = { none: 0, stripes: 1, pinstripe: 2, plaid: 3, dots: 4, flowers: 5, leaves: 6 };
 // The trunk as cloth feels it, one smooth form: a tape round it at every height, which spans from breast to breast and over the hollow of the back; below what stands out cloth comes in no steeper than
 // `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. The same as worn in compose.py and in people_composer.gd.
 const ARMS = new Uint8Array(53); for (let i = 0; i < 53; i++) ARMS[i] = i === 9 || i === 10 || i > 11 && i < 26 || i > 27 && i < 40 || i > 44 ? 1 : 0;
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const STEP = .00025; // of `veil` and `layer`, metres
+const STEP = .00025, SIT = 30; // of `veil` and `layer`, metres; sixtieths for a seat to come up
 export function worn(p, hang) {
   const kept = p.wornAs ??= new Map(); if (p.wornFor !== p.shape || p.wornLook !== p.look) { kept.clear(); p.wornFor = p.shape; p.wornLook = p.look; } if (kept.has(hang)) return kept.get(hang);
   const c = p.core, n = c.body_points, B = p.base, J = p.shape.joints, S = J[43 * 3 + 1] / .84, P = B.slice(), N = 56, A = 72, y0 = J[43 * 3 + 1] - .18 * S, y1 = J[51 * 3 + 1] + .02 * S, dy = (y1 - y0) / (N - 1), z0 = J[27 * 3 + 2] + .010, sup = new Float32Array(N * A).fill(-9), arm = new Float32Array(n), si = [], co = []; for (let a = 0; a < A; a++) { const f = ((a + .5) / A * 2 - 1) * Math.PI; si.push(Math.sin(f)); co.push(Math.cos(f)); }
@@ -37,14 +37,14 @@ export class Outfit {
       let index = tri; if (gone) { const out = []; for (let i = 0; i < tri.length; i += 3) if (!(gone[tri[i]] && gone[tri[i + 1]] && gone[tri[i + 2]])) out.push(tri[i], tri[i + 1], tri[i + 2]); index = Uint16Array.from(out); }
       for (let f = 0; f < d.hides.length * 8; f++) if (d.hides[f >> 3] >> (f & 7) & 1 && !(shorter && this.shows(cut, f)) && !(swings && this.shows(swings, f))) hidden[f] = 1;
       if (d.veil) for (let i = 0; i < d.veil.length; i++) if (d.veil[i] * STEP > veil[i] && !(shorter && bared(cut, p.base, p.shape.joints, p.core.bones, this.skinShare ??= Float32Array.from(p.core.shares, x => x / 65535), i))) veil[i] = d.veil[i] * STEP;
-      const [fold, info, weave] = await Promise.all([this.picture(g.name + '_fold.png'), this.picture(g.name + '_info.png'), this.picture(`weaves/${g.weave ?? d.look.weave}.png`, { repeat: 1 })]); list.push({ slot, d, fit: cut_, skin: skin.felt ?? skin, P, N, index, bones, share, look: this.look(d, g, fold, info, weave) });
+      const [fold, info, weave] = await Promise.all([this.picture(g.name + '_fold.png'), this.picture(g.name + '_info.png'), this.picture(`weaves/${g.weave ?? d.look.weave}.png`, { repeat: 1 })]); list.push({ slot, d, P, N, index, bones, share, look: this.look(d, g, fold, info, weave) });
     }
     this.cuffs(list, p); this.layers(list, p.shape.joints);
     // a long coat stays outside of the trousers beneath it: as far from the leg as their cloth at the knee
     const long = list.find(c => c.d.name === 'coat'), under = list.find(c => c.slot === 'bottom'); let far = .012; if (long && under && p.legR) { const J = p.shape.joints, d = []; for (let i = 0; i < under.P.length; i += 3) if (under.P[i] > 0 && Math.abs(under.P[i + 1] - J[10]) < .04) d.push(Math.hypot(under.P[i] - J[9], under.P[i + 2] - J[11])); d.sort((a, b) => a - b); if (d.length) far = Math.min(.06, Math.max(far, d[Math.floor(d.length * .8)] - p.legR[4] + .008)); }
     const skirted = wanted.some(([, g]) => /^(skirt|dress)/.test(g.name)); for (const c of this.s.R.cloth) this.L.G.deleteVertexArray(c.mesh.vao); this.s.R.cloth = list.map(c => ({ mesh: this.s.R.sheet(c.P, c.N, c.d.uvs, Uint32Array.from(c.index), c.bones, c.share, c.back), look: c.look, slot: c.slot, lap: skirted ? { bottom: .005, full: .005, top: .012 }[c.slot] ?? 0 : c === long ? far : 0 })); this.s.R.hide(hidden); this.s.R.veil(veil); this.veil = veil;
     this.solid ??= new Solid(); this.solid.build(p); this.solid.stand(true);
-    this.list = list; this.drapes = list.filter(c => c.slot !== 'shoes' && c.slot !== 'accessory').map(c => NEW ? new Cloth(this, c, this.s.R.cloth[list.indexOf(c)], this.solid) : new Drape(this, c, this.s.R.cloth[list.indexOf(c)], list)); this.inner = [...this.drapes].sort((x, y) => (x.c.slot === 'top') - (y.c.slot === 'top')); /* trousers first: they are solid for the shirt */
+    this.list = list; this.drapes = list.filter(c => c.slot !== 'shoes' && c.slot !== 'accessory').map(c => new Cloth(this, c, this.s.R.cloth[list.indexOf(c)], this.solid)); this.inner = [...this.drapes].sort((x, y) => (x.c.slot === 'top') - (y.c.slot === 'top')); /* trousers first: they are solid for the shirt */
   }
   // The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, by how far they lie above its hem on that side. See LAYERED in scene.glsl.js.
   layers(list, J) {
@@ -53,9 +53,18 @@ export class Outfit {
     for (const c of list) if (c.slot === 'bottom') for (let i = 0; i < c.back.length; i++) { const a = side(c.P, i), y = Math.min(low[a], low[(a + 1) % N], low[(a + N - 1) % N]); c.back[i] = .018 * Math.min(1, Math.max(0, (c.P[i * 3 + 1] - y + .03) / .04)); }
   }
   // the cloth moves: called once a frame, and many times over by a still picture
-  tick(s) { if (s.cloth === false || !this.drapes) { for (const d of this.drapes ?? []) d.mesh.draped = false; return; } if (!this.still) { const n = Math.min(this.slow > 5 ? 1 : 3, Math.max(1, Math.round((s.dt ?? 1 / 60) * 60))), from = performance.now(); for (let i = 0; i < n; i++) this.move(s.wind ?? 0); this.slow = (this.slow ?? 0) * .9 + (performance.now() - from) / n * .1; } this.still = false; for (const d of this.drapes) d.show(); }
-  settle(s, n) { if (s.cloth === false || !this.drapes) return; const p = s.person; for (const d of this.drapes) d.fresh = true; if (NEW) { this.rise = 9; for (let i = 0; i <= WALK; i++) { p.part = i / WALK; p.pose(s.clip, s.t - n / 60); this.move(0); } p.part = undefined; s.seat?.find(s.clip); const seat = s.seat?.box; if (seat) for (let i = 0; i <= SIT; i++) { p.pose(s.clip, s.t - n / 60); this.rise = .5 * (1 - i / SIT); this.move(0); } this.rise = 0; } for (let i = 0; i <= n; i++) { p.pose(s.clip, s.t - (n - i) / 60); this.move(s.wind ?? 0); } this.still = true; }
-  move(wind) { this.time = (this.time ?? 0) + 1 / 60; const p = this.s.person; if (!NEW) Drape.body(p, this.drapes); this.solid.stand(); { const q = this.s.seat?.box, r = this.rise ?? 0; if (NEW) this.solid.sit(q && r < 1 ? [q[0][0], q[0][1] - .1 - r, q[0][2]] : null, q && [q[1][0], q[1][1] - r, q[1][2]]); } for (const d of this.inner) { d.step(p, wind, this.time, this.solid); d.face(); if (d !== this.inner.at(-1)) this.solid.wear(d); } }
+  tick(s) { if (s.cloth === false || !this.drapes) { for (const d of this.drapes ?? []) d.mesh.draped = false; return; } if (this.drapes.some(d => d.fresh)) this.dress(s, s.t); if (!this.still) { const n = Math.min(this.slow > 5 ? 1 : 3, Math.max(1, Math.round((s.dt ?? 1 / 60) * 60))), from = performance.now(); for (let i = 0; i < n; i++) this.move(s.wind ?? 0); this.slow = (this.slow ?? 0) * .9 + (performance.now() - from) / n * .1; } this.still = false; for (const d of this.drapes) d.show(); }
+  // Clothes are put on the standing person, where they are made to fit, and both walk from there into the pose, no joint faster than two centimetres in a sixtieth of a second; then the seat comes up under who sits.
+  dress(s, t) {
+    const p = s.person, J = p.shape.joints, hip = 27; s.seat?.find(s.clip); p.pose(s.clip, t); let far = 0; for (let j = 0; j < J.length / 3; j++) far = Math.max(far, Math.hypot(...[0, 1, 2].map(e => p.world[j][12 + e] - p.world[hip][12 + e] - J[j * 3 + e] + J[hip * 3 + e]))); const n = Math.max(6, Math.ceil(far / .02)); for (const d of this.drapes) d.fresh = true; this.rise = 9;
+    for (let i = 0; i <= n; i++) { p.part = i / n; p.pose(s.clip, t); this.move(0); } p.part = undefined; p.pose(s.clip, t); this.rise = 1; for (let i = 0; i < (s.seat?.box ? SIT : 1); i++) this.move(0); this.rise = 0;
+  }
+  settle(s, n) { if (s.cloth === false || !this.drapes) return; const p = s.person; this.dress(s, s.t - n / 60); for (let i = 1; i <= n; i++) { p.pose(s.clip, s.t - (n - i) / 60); this.move(s.wind ?? 0); } this.still = true; }
+  // A sixtieth of a second. rise: how far below its place the seat still is; a new one comes up when the person has sat down.
+  move(wind) {
+    const s = this.s, seat = s.seat, { solid } = this, last = this.inner.at(-1); if (this.sat !== seat?.at) { this.sat = seat?.at; if (s.live) this.rise = seat?.box ? 2 : 0; } if (this.rise > 0 && this.rise < 3) this.rise = Math.max(0, this.rise - 1 / SIT); const r = this.rise ?? 0, on = r < 1 ? seat?.box : null; this.time = (this.time ?? 0) + 1 / 60;
+    solid.stand(); solid.floor = r < 1 ? seat?.level ?? 0 : 0; solid.sit(on && [on[0][0], on[0][1] - .1 - r * .5, on[0][2]], on && [on[1][0], on[1][1] - r * .5, on[1][2]]); for (const d of this.inner) { d.step(s.person, wind, this.time, solid); d.face(); if (d !== last) solid.wear(d); }
+  }
   // whether a face of the body lies beyond a garment's new hem
   shows(cut, face) { const p = this.s.person, c = p.core; this.corner ??= (() => { const m = new Int32Array(20000).fill(-1), at = this.s.R.bodyIndex; c.face_of.forEach((f, i) => { if (f >= 0) m[f] = c.point[at[i * 3]]; }); return m; })(); const i = this.corner[face]; return i >= 0 && i < c.shares.length / 4 && bared(cut, p.base, p.shape.joints, c.bones, this.skinShare ??= Float32Array.from(c.shares, x => x / 65535), i); }
   // the top as a drum round the hips: how far out its cloth hangs, by height and direction

@@ -5,7 +5,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
 (async () => {
   const [, , folder, people, clips] = process.argv; fs.mkdirSync(folder, { recursive: true }); await new Promise(r => server.listen(0, '127.0.0.1', r));
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }); p.setDefaultTimeout(600000); p.on('pageerror', e => { console.log('error', e.message); process.exitCode = 1; });
-  await p.goto(`http://127.0.0.1:${server.address().port}/studio/index.html${process.env.CLOTH ? '?' + process.env.CLOTH : ''}`); await p.waitForFunction(() => window.app?.studio?.hair);
+  await p.goto(`http://127.0.0.1:${server.address().port}/studio/index.html`); await p.waitForFunction(() => window.app?.studio?.hair);
   for (const one of people.split(',')) for (const c of clips.split(',')) {
     const [who, other] = one.split(':'), [clip, at] = c.split('@'), r = await p.evaluate(async ([who, other, clip, times, what]) => {
       const s = app.studio, R = s.R; s.changing = true; if (!R.told) { const hide = R.hide.bind(R); R.hide = h => { R.told = h; hide(h); }; }
