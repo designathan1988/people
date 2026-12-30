@@ -1,6 +1,6 @@
 """cloth_faults.py folder [show] : what is wrong with the garments in the frames cloth_frames.cjs wrote, measured with libigl (exact predicates, Embree), so that nobody has to find it in a picture.
 skin   cm2 of drawn skin that lies in front of the cloth worn over it and can be seen, and how far it stands out
-under  cm2 of a garment that lies in front of the one worn over it, trousers through a shirt, and can be seen
+under  cm2 of a garment that lies in front of the one worn over it, trousers through a shirt, and can be seen, but not from beneath, where a seat is
 crease cm of sharp folds (over 50 degrees) that the garment does not have where nobody moves: puckers and dents
 cross  pairs of faces of a garment that go through one another, over those it has at rest
 Each with the place where it is worst: height on the upright person, left (+) or right (-) of the middle, front (+) or back (-), in cm. Ends with the worst of each garment."""
@@ -15,7 +15,8 @@ import igl.predicates
 import numpy as np
 from scipy.spatial import cKDTree
 
-SKIN, UNDER, CREASE, CROSS = .4, .4, 150., 400  # cm2, cm2, cm, pairs: more than that is seen
+SKIN, UNDER, CREASE, CROSS = 1., 1.5, 150., 700  # cm2, cm2, cm, pairs: more than that is seen; folds only where nobody sits, crouches or lies: there cloth has to fold
+UPRIGHT = ("idle", "walk", "run", "phone", "talk", "wave", "dance")
 
 
 def normals(V, F):
@@ -55,21 +56,21 @@ def look(h):
     for t, S, at in h["at"]:
         start = np.cumsum([0] + [len(x) for x in at]); V = np.concatenate(at); F = np.concatenate([g["F"] + o for g, o in zip(h["garments"], start)]); whose = np.repeat(np.arange(len(at)), [len(g["F"]) for g in h["garments"]]); rest = np.concatenate([g["rest"] for g in h["garments"]]); n, _ = normals(V, F)
         rim = np.concatenate([V[g["edges"][3] + o] for g, o in zip(h["garments"], start)]); rim = (rim[:, :1] * (1 - np.linspace(0, 1, 5)[:, None]) + rim[:, 1:] * np.linspace(0, 1, 5)[:, None]).reshape(-1, 3)
-        T = h["skin"][h["drawn"]]; m, area = normals(S, T); c = S[T].mean(1); d2, I, C = igl.point_mesh_squared_distance(c, V, F); over = ((c - C) * n[I]).sum(1); ok = (over > .0004) & (d2 < .015 ** 2) & (np.linalg.norm(h["bare"][T].mean(1) - rest[F[I]].mean(1), axis=1) < .06) & ((m * n[I]).sum(1) > .3) & (over > .7 * np.sqrt(d2)); ok[ok] = cKDTree(rim).query(C[ok])[0] > .004
+        T = h["skin"][h["drawn"]]; m, area = normals(S, T); c = S[T].mean(1); d2, I, C = igl.point_mesh_squared_distance(c, V, F); over = ((c - C) * n[I]).sum(1); ok = (over > .0012) & (d2 < .015 ** 2) & (np.linalg.norm(h["bare"][T].mean(1) - rest[F[I]].mean(1), axis=1) < .06) & ((m * n[I]).sum(1) > .3) & (over > .7 * np.sqrt(d2)); ok[ok] = cKDTree(rim).query(C[ok])[0] > .004
         E = igl.embree.EmbreeIntersector(); E.init(V.astype(np.float32), F.astype(np.int32)); seen = np.flatnonzero(ok); seen = np.array([i for i in seen if not E.intersectRay((c[i] + m[i] * 5e-4).astype(np.float32), m[i].astype(np.float32), 0., .12)[0]], int)
         order = [dict(top=2, full=2, bottom=1).get(g["slot"], 0) for g in h["garments"]]
         for k, g in enumerate(h["garments"]):
             deep = 0., 0., ""  # what is worn beneath this one
             for j, u in enumerate(h["garments"]):
                 if order[j] < order[k]:
-                    U = u["F"]; m2, a2 = normals(at[j], U); c2 = at[j][U].mean(1); mine = np.flatnonzero(whose == k); e2, I2, C2 = igl.point_mesh_squared_distance(c2, V, F[mine]); I2 = mine[I2]; o2 = ((c2 - C2) * n[I2]).sum(1); q = (o2 > .0005) & (e2 < .015 ** 2) & ((m2 * n[I2]).sum(1) > .3) & (o2 > .7 * np.sqrt(e2)) & (np.linalg.norm(u["rest"][U].mean(1) - rest[F[I2]].mean(1), axis=1) < .06); q[q] = cKDTree(rim).query(C2[q])[0] > .005
+                    U = u["F"]; m2, a2 = normals(at[j], U); c2 = at[j][U].mean(1); mine = np.flatnonzero(whose == k); e2, I2, C2 = igl.point_mesh_squared_distance(c2, V, F[mine]); I2 = mine[I2]; o2 = ((c2 - C2) * n[I2]).sum(1); q = (o2 > .0012) & (m2[:, 1] > -.5) & (e2 < .015 ** 2) & ((m2 * n[I2]).sum(1) > .3) & (o2 > .7 * np.sqrt(e2)) & (np.linalg.norm(u["rest"][U].mean(1) - rest[F[I2]].mean(1), axis=1) < .06); q[q] = cKDTree(rim).query(C2[q])[0] > .005
                     q = np.array([x for x in np.flatnonzero(q) if E.intersectRay_first((c2[x] + m2[x] * 5e-4).astype(np.float32), m2[x].astype(np.float32), 0., .12)[0] < 0], int)
                     if len(q):
                         deep = max(deep, (a2[q].sum() * 1e4, o2[q].max() * 1000, where(u["rest"][U[q[o2[q].argmax()]]].mean(0))))
             i = seen[whose[I[seen]] == k]; far = over[i].max() * 1000 if len(i) else 0.; r = dict(name=g["name"], who=h["who"], clip=h["clip"], t=t, skin=area[i].sum() * 1e4, far=far, skin_at=where(rest[F[I[i[over[i].argmax()]]]].mean(0)) if len(i) else ""); r["spot"] = None
             if len(i):  # the middle of the largest patch, for a picture straight at it
                 q = cKDTree(c[i]).query_ball_point(c[i], .02); b = i[q[np.argmax([area[i[j]].sum() for j in q])]]; r["spot"] = c[b].mean(0).tolist(), m[b].mean(0).tolist()
-            u, a, b, _ = g["edges"]; trunk = (g["limb"][g["F"]] < 0).any(1); N = normals(at[k], g["F"])[0]; now = (N[a] * N[b]).sum(1); then = (g["n0"][a] * g["n0"][b]).sum(1); s = (now < np.cos(np.radians(50))) & (then > np.cos(np.radians(30))) & trunk[a] & trunk[b]; l = np.linalg.norm(at[k][u[s, 0]] - at[k][u[s, 1]], axis=1); mid = g["rest"][u[s]].mean(1); r["under"], r["under_far"], r["under_at"] = deep; r["crease"] = l.sum() * 100; r["crease_at"] = ""
+            u, a, b, _ = g["edges"]; trunk = (g["limb"][g["F"]] < 0).any(1); N = normals(at[k], g["F"])[0]; now = (N[a] * N[b]).sum(1); then = (g["n0"][a] * g["n0"][b]).sum(1); s = (now < np.cos(np.radians(50))) & (then > np.cos(np.radians(30))) & trunk[a] & trunk[b]; l = np.linalg.norm(at[k][u[s, 0]] - at[k][u[s, 1]], axis=1); mid = g["rest"][u[s]].mean(1); r["under"], r["under_far"], r["under_at"] = deep; r["crease"] = l.sum() * 100 * h["clip"].startswith(UPRIGHT); r["crease_at"] = ""
             if len(l):
                 q = cKDTree(mid).query_ball_point(mid, .05); r["crease_at"] = where(mid[np.argmax([l[j].sum() for j in q])])
             r["cross"] = crossed(at[k], g["F"]) - g["cross0"]; r["cross0"] = g["cross0"]; out.append(r)
