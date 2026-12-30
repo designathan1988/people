@@ -186,7 +186,7 @@ void main() {
 	} else if (mode == 2) { // what it is away from where it is carried changes smoothly: folds, no crumples
 		vec3 base = even(i), own = x - base, sum = vec3(0.0);
 		for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - even(o); }
-		state[to * count + i] = vec4(base + (n > 0 ? mix(own, sum / float(n), 0.6 * (first == 2 ? min(1.0, free * 7.0 + belt(i)) : 1.0)) : own), 0.0);
+		state[to * count + i] = vec4(base + (n > 0 ? mix(own, sum / float(n), 0.6 * (first == 2 ? min(1.0, free * 7.0 + belt(i)) : first == 3 ? belt(i) : 1.0)) : own), 0.0);
 	} else { // the last word: outside of everything, and where it is worn close exactly with the body
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0 + belt(i)));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper

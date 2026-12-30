@@ -571,7 +571,7 @@ func order(steps: int, wind: Vector3, seconds: float) -> Dictionary:
 	_hip_before = _hip
 	_world_before = _world
 	var o: Dictionary = {"drape": self, "constants": _constants.to_byte_array(), "first": _first, "steps": steps + (SETTLE if _first else 0)}
-	o["calm"] = not _data.over.is_empty() or _data.lies and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
+	o["calm"] = not _data.over.is_empty() or _data.skirt and not _data.top or _data.lies and _constants[(43 * 3 + 1) * 4 + 1] + _constants[(44 * 3 + 1) * 4 + 1] < 1.7
 	_first = false
 	return o
 
@@ -635,7 +635,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 			for o: Dictionary in some:
 				if step < PeoplePack.count_of(o["steps"]) and (not more or o["calm"]):
 					var d: PeopleDrape = o["drape"]
-					d._dispatch(rd, list, q, 1 if step == 0 and o["first"] else 0, d._data.count)
+					d._dispatch(rd, list, q, 3 if more and d._data.skirt and not d._data.top else 1 if step == 0 and o["first"] else 0, d._data.count)
 			rd.compute_list_add_barrier(list)
 		for w: Vector3i in after:
 			if not over:
@@ -652,7 +652,7 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	rd.capture_timestamp("PeopleDrapeEnd")
 
 
-## `first`: 1 lays the cloth down where it is carried; 2 keeps what is worn close with the body.
+## `first`: 1 lays the cloth down where it is carried; 2 keeps what is worn close with the body; 3 makes smooth only what lies round the hips.
 func _dispatch(rd: RenderingDevice, list: int, q: Vector3i, first: int, size: int) -> void:
 	var push: PackedByteArray = PackedInt32Array([q.x, _data.count, q.y, q.z, first, _data.corners]).to_byte_array()
 	push.append_array(PackedFloat32Array([_data.knee, _data.high]).to_byte_array())
