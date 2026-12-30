@@ -17,7 +17,7 @@ const float FAST = 4.0;
 const float WHIRL = 50.0;
 
 layout(set = 0, binding = 0, std430) restrict readonly buffer Rest { vec4 rest[]; };  // the haircut as it is combed, on an upright head
-layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third), combed by hand (fourth), how much of it the body carries (fifth); z: pinned; w: how firmly it lies where it lies on the head
+layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third), combed by hand (fourth), how much of it the body carries (fifth), bone and share of the skin at its root (sixth to ninth); z: pinned; w: how firmly it lies where it lies on the head
 layout(set = 0, binding = 2, std430) restrict buffer Place { vec4 place[]; };         // in the head's space
 layout(set = 0, binding = 3, std430) restrict buffer Speed { vec4 speed[]; };
 layout(set = 0, binding = 4, std430) restrict readonly buffer Kin { int kin[]; };
@@ -39,6 +39,7 @@ layout(set = 0, binding = 5, std140) uniform Person {
 layout(set = 0, binding = 6, rgba32f) uniform restrict writeonly image2D result;
 layout(set = 0, binding = 7) uniform sampler3D skull;
 layout(set = 0, binding = 8) uniform sampler3D worn;
+layout(set = 0, binding = 12, std140) uniform Bones { vec4 bones[159]; };             // every bone, rest to person, by rows
 layout(push_constant, std430) uniform Run {
 	float pass; float firm; float dt; float runs;
 	float guides; float first; float spare; float spare2;
@@ -73,6 +74,14 @@ void bend(int k, float steep) {
 	if (w1 > 0.0) R[k] = normalize(a + w1 * mul(b, d)); if (w2 > 0.0) R[k + 1] = normalize(b - w2 * mul(a, d));
 }
 
+// The skin of nape and temples goes with the neck as well as with the head, and every hair with the skin it grows from: else a head that leans back draws its nape over the short hair there. The same in hair.js.
+vec3 slip(int b) {
+	vec4 r = vec4(rest[b].xyz, 1.0); vec3 at = vec3(0.0); float sum = 0.0;
+	for (int e = 0; e < 4; e++) { float q = room[b + 5 + e].y, s = fract(q); int o = int(q) * 3; if (s <= 0.0) continue; at += s * vec3(dot(bones[o], r), dot(bones[o + 1], r), dot(bones[o + 2], r)); sum += s; }
+	return sum > 0.0 ? at / sum - (head * r).xyz : vec3(0.0);
+}
+float with(float own) { return exp(-max(0.0, own - 0.012) / 0.03); }
+
 void main() {
 	int g = int(gl_GlobalInvocationID.x), b = g * K; if (g >= int(guides)) return; float len = room[b].y, swing = smoothstep(9.0, 18.0, len) * (1.0 - min(1.0, firm * 2.5)); bool bound = room[b + 1].y > 0.5, braided = room[b + 2].y > 0.5;
 	if (pass < 0.5) {
@@ -85,14 +94,15 @@ void main() {
 		vec3 d = rest[b + k + 1].xyz - rest[b + k].xyz; float l = length(d); d = l > 1e-7 ? d / l : was; L[k] = max(l, 1e-4); D0[k] = d; vec4 q = k == 0 ? between(vec3(0.0, 0.0, 1.0), d) : normalize(mul(between(was, d), Q)); if (k > 0) B0[k - 1] = mul(inv(Q), q); Q = q; was = d; whole += L[k];
 		if (first > 0.5) turn[b + k] = q;
 	}
+	vec3 gone = slip(b);
 	if (first > 0.5) {
-		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; room[b + k].w = (braided ? 0.03 : 0.006) * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
+		float way = 0.0; for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; room[b + k].w = (braided ? 0.03 : 0.006) * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz + gone * with(way), k == 0 ? len : 1.0)); if (k < K - 1) way += L[k]; }
 		// how much of its form is the body's doing and not the haircut's: it lies on shoulders, back or chest, and leans away from the plumb line further than it could by itself (leans in hair.js)
 		vec3 a = rest[b + 8].xyz, e = rest[b + K - 1].xyz, dir; float near = 9.0; for (int k = 9; k < K; k++) near = min(near, away(worn, worn_box, rest[b + k].xyz, dir));
 		room[b + 4].y = room[b + 3].y > 0.5 ? 0.0 : smoothstep(16.0, 26.0, len) * smoothstep(0.0, 0.015, 0.035 - near) * smoothstep(0.08, 0.30, length(e.xz - a.xz) / max(a.y - e.y, 0.04));
 		turn[b + K - 1] = Q; return;
 	}
-	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
+	if (swing <= 0.0) { float way = 0.0; for (int k = 0; k < K; k++) { imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz + gone * with(way), k == 0 ? len : 1.0)); if (k < K - 1) way += L[k]; } return; } // short hair stands as it was cut
 	float hold = 1.0 - BORNE * room[b + 4].y; int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
 	vec3 side = vec3(0.0); vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * (braided ? 40.0 : 3.0))); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
 	for (int k = 0; k < K; k++) {
@@ -127,6 +137,6 @@ void main() {
 		}
 	}
 	bool lost = !(distance(X[K - 1], X[0]) < whole * 1.2);
-	for (int k = 0; k < K; k++) { if (lost) { X[k] = rest[b + k].xyz; V[k] = S[k] = vec3(0.0); } place[b + k] = vec4(X[k], 1.0); speed[b + k] = vec4(V[k], 0.0); turn[b + k] = R[k]; spin[b + k] = vec4(S[k], 0.0); imageStore(result, ivec2(k, g), vec4((head * vec4(X[k], 1.0)).xyz, k == 0 ? len : 1.0)); }
+	for (int k = 0; k < K; k++) { if (lost) { X[k] = rest[b + k].xyz; V[k] = S[k] = vec3(0.0); } place[b + k] = vec4(X[k], 1.0); speed[b + k] = vec4(V[k], 0.0); turn[b + k] = R[k]; spin[b + k] = vec4(S[k], 0.0); imageStore(result, ivec2(k, g), vec4((head * vec4(X[k], 1.0)).xyz + gone * with(far_[k]), k == 0 ? len : 1.0)); }
 	if (lost) { vec4 q = between(vec3(0.0, 0.0, 1.0), normalize(rest[b + 1].xyz - rest[b].xyz + 1e-9)); turn[b] = q; for (int k = 1; k < K - 1; k++) { q = mul(q, B0[k - 1]); turn[b + k] = q; } turn[b + K - 1] = q; }
 }

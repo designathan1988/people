@@ -153,6 +153,7 @@ func _create(rest: PackedByteArray, room: PackedByteArray, kin: PackedByteArray,
 	for i: int in 3:
 		uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 9 + i, _own[5 + i]))
 	uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 5, _person))
+	uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 12, _worn.bones()))
 	uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 6, picture))
 	for i: int in 2:
 		var u: RDUniform = _uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 7 + i, sampler)

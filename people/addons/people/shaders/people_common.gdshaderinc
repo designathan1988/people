@@ -51,5 +51,10 @@ vec3 bumped(vec3 n, vec3 dpx, vec3 dpy, vec2 dux, vec2 duy, vec3 m) {
 	vec3 t;
 	vec3 b;
 	surface_frame(n, dpx, dpy, dux, duy, t, b);
+	vec3 across = dpx * duy.y - dpy * dux.y;
+	vec3 along_ = dpy * dux.x - dpx * duy.x;
+	float l = length(across);
+	float k = length(along_);
+	m.xy *= smoothstep(0.08, 0.25, min(l, k) / max(max(l, k), 1e-20)); // in a face as thin as a needle the picture runs nowhere
 	return normalize(t * m.x + b * m.y + n * m.z);
 }

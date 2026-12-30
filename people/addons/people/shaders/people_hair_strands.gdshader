@@ -314,7 +314,9 @@ void vertex() {
 		float deep = measured > 0 ? 0.0 : big.z * max(high * 0.92 - 0.0016, 0.0);
 		q += here - n * deep + rn * (measured > 0 ? 0.0009 * smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(2.0, 5.0, s)) : (is_beard ? 0.0026 * smoothstep(0.0, 0.45, s) : 0.0010 * smoothstep(0.0, 1.0, s)) * (1.0 - smoothstep(5.0, 10.0, s)));
 		if (solid) {
-			q = outside(q, 0.0016 + 0.0040 * seed.x + 0.0030 * big.x, smoothstep(2.5, 8.0, s));
+			// a hair of a few millimetres would lie wholly under the skin where a nape is fuller than the one it was cut on
+			float bit = 1.0 - smoothstep(2.0, 5.0, len * cut);
+			q = outside(q, mix(0.0016 + 0.0040 * seed.x + 0.0030 * big.x, 0.0005 + 0.0010 * min(s, 1.5) * (0.5 + seed.x), bit), max(smoothstep(2.5, 8.0, s), bit * smoothstep(0.0, 0.12, s)));
 		}
 		vec3 pv = (VIEW_MATRIX * (MODEL_MATRIX * vec4(q, 1.0))).xyz;
 		vec3 dv = normalize((VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * d, 0.0)).xyz);

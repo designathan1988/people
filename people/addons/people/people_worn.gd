@@ -179,8 +179,13 @@ func stand(rd: RenderingDevice, list: int) -> void:
 		rd.compute_list_add_barrier(list)
 
 
-func update(rd: RenderingDevice, bones: PackedByteArray) -> void:
-	rd.buffer_update(_bones, 0, bones.size(), bones)
+## Every bone, rest to person, by rows; the strands' roots ask for them too.
+func bones() -> RID:
+	return _bones
+
+
+func update(rd: RenderingDevice, now: PackedByteArray) -> void:
+	rd.buffer_update(_bones, 0, now.size(), now)
 
 
 ## Render thread.
