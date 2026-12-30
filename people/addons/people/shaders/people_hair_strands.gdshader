@@ -54,7 +54,7 @@ uniform vec4 worn_box;
 varying vec3 along;
 varying vec3 outward;
 varying vec4 own; // way along, its own number, centimetres from the root, its lock's number
-varying vec2 cover; // how much of a point it fills; how much hair lies over it
+varying vec3 cover; // how much of a point it fills; how much hair lies over it; how far below the top of the head it grows, centimetres
 
 vec3 way_out(sampler3D f, vec3 u, vec3 e) {
 	return normalize(vec3(textureLod(f, u + vec3(e.x, 0.0, 0.0), 0.0).r - textureLod(f, u - vec3(e.x, 0.0, 0.0), 0.0).r, textureLod(f, u + vec3(0.0, e.y, 0.0), 0.0).r - textureLod(f, u - vec3(0.0, e.y, 0.0), 0.0).r, textureLod(f, u + vec3(0.0, 0.0, e.z), 0.0).r - textureLod(f, u - vec3(0.0, 0.0, e.z), 0.0).r) + 1e-7);
@@ -209,6 +209,7 @@ void vertex() {
 		vec3 up = turn[1];
 		vec3 out_ = q - middle;
 		out_ = normalize(out_ - up * min(dot(out_, up), 0.0));
+		float fallen = max(0.0, 8.5 - dot(w.x * root_x.xyz + w.y * root_y.xyz + w.z * root_z.xyz + w.w * root_w.xyz - middle, up) / centimetre);
 		vec3 rn = turn * (grows * vec3(flip, 1.0, 1.0));
 		vec3 n = out_ * 0.8 + rn * 0.2 + turn[0] * 0.06;
 		n = normalize(n - t * dot(n, t) + 1e-6);
@@ -320,7 +321,7 @@ void vertex() {
 		bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 		float px = abs(2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y)) * (flat_view ? 1.0 : -pv.z);
 		float wide = width * (0.72 + 0.56 * seed.x) * mix(1.0, 0.30, h * h * h) * mix(0.55, 1.0, smoothstep(0.0, 0.5, s)) * mix(0.55, 1.0, max(edge, smoothstep(1.0, 4.0, s)));
-		cover = vec2(clamp(wide / max(px, 1e-9), 0.0, 1.0), measured > 0 ? big.z * 1.7 * smoothstep(0.0, 0.25, h) : deep / centimetre);
+		cover = vec3(clamp(wide / max(px, 1e-9), 0.0, 1.0), measured > 0 ? big.z * 1.7 * smoothstep(0.0, 0.25, h) : deep / centimetre, fallen);
 		vec3 to_eye = flat_view ? vec3(0.0, 0.0, 1.0) : -pv;
 		pv += normalize(cross(to_eye, dv) + 1e-7) * VERTEX.x * max(wide, px * least * mix(1.0, 0.6, h * h * h) * mix(0.45, 1.0, max(smoothstep(0.2, 0.9, edge), smoothstep(1.0, 4.0, s))));
 		along = dv;
@@ -363,7 +364,7 @@ void fragment() {
 	float s = mix(0.5, own.y, mix(0.35, 1.0, near));
 	float whole = own.z / max(own.x, 0.02);
 	float small = reach > 0.0 ? step(dot(tip_colour, vec3(1.0)), 2.4 * dot(root_colour, vec3(1.0))) * (1.0 - smoothstep(3.0, 8.0, whole)) : 0.0; // a short hair, as in front of the ear, is not all root; dyed tips stay where they are
-	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.10 * smoothstep(6.0, 14.0, own.z))), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
+	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, (own.z + cover.z * smoothstep(0.0, 6.0, own.z) * smoothstep(14.0, 26.0, reach)) / reach), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
 	c = mix(c, streak_colour, streaks * smoothstep(0.45, 0.75, fract(own.w * 5.3 + s * 0.3)) * smoothstep(0.5, 4.0, own.z));
 	c *= mix(0.74, 1.28, s) * mix(0.90, 1.10, fract(own.w * 9.1));
 	c *= mix(0.42, 0.66, smoothstep(0.06, 0.34, dot(c, vec3(0.4)))); // light goes from hair to hair and gathers colour: what is asked for is what is seen in the end
