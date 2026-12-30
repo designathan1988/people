@@ -345,13 +345,13 @@
    "reference_body": 11,
    "counts": {
     "close": {
-     "triangles": 70652,
-     "points": 54025,
+     "triangles": 70630,
+     "points": 54014,
      "pieces": 12
     },
     "near": {
-     "triangles": 20398,
-     "points": 14767,
+     "triangles": 20380,
+     "points": 14755,
      "pieces": 12
     },
     "medium": {
