@@ -281,7 +281,10 @@ def rest(shoe, leg, joints):
         low = np.full(A, 9.0); wide = np.zeros(A); up = np.zeros(A); y, r, a = lines(leg); ok = r < .2; y, r, a = y[ok], r[ok], a[ok]
         for k in (-1, 0, 1):
             np.minimum.at(low, (a + k) % A, y)
-        ok = y < low[a] + .012; np.maximum.at(wide, a[ok], r[ok]); y, r, a = lines(shoe); ok = (wide[a] > 0) & (r > wide[a] + .001); np.maximum.at(up, a[ok], y[ok] + .003 - low[a[ok]])
+        ok = y < low[a] + .012; np.maximum.at(wide, a[ok], r[ok])
+        if wide.sum() < .062 * joints[27, 1] * (wide > 0).sum():
+            continue  # a tight hem holds where it is, over the sock
+        y, r, a = lines(shoe); ok = (wide[a] > 0) & (r > wide[a] + .001); np.maximum.at(up, a[ok], y[ok] + .003 - low[a[ok]])
         lift = np.minimum(.05, up) * step(.0, .60, np.cos(((np.arange(A) + .5) / A * 2 - 1) * np.pi)); lift = np.max([lift, np.roll(lift, 1), np.roll(lift, -1)], 0)
         for _ in range(14):
             lift = (np.roll(lift, 1) + 2 * lift + np.roll(lift, -1)) / 4

@@ -41,7 +41,7 @@ def task_trims():
     """buttons, washed denim, and the zones carried on round each piece, in the garments' pictures"""
     for n in names("outfits"):
         if n not in SHOES:
-            yield dict(name=n, actions=[run("trims", n)], file_dep=data(f"outfits/{n}_fold.png", f"outfits/{n}_info.png") + code("trims"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))])
+            yield dict(name=n, actions=[run("trims", n)] + ([run("zones", n)] if n in ("blazer", "blazer_fitted", "coat") else []), file_dep=data(f"outfits/{n}_fold.png", f"outfits/{n}_info.png") + code("trims", "zones"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))])
 
 
 TOPS = [n for n in names("outfits") if pack.read(os.path.join(P, "outfits", n + ".people"))[0]["slot"] in ("top", "full")]

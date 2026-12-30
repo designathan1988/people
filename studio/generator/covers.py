@@ -56,7 +56,8 @@ def hides(name, folder=None):
             ok = np.zeros(len(quads), bool); ok[at] = (open_ == 0) & (edge > .022) | (ahead == 0) & (edge > .030) | (open_ <= 6) & (edge > .065);  # deep under the cloth nothing is ever seen, whatever a ray finds
             all_ += ok; many += 1
     new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more
-    old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); new |= old & (name in ("blazer", "blazer_fitted", "coat")); a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
+    old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); new |= old & (name in ("blazer", "blazer_fitted", "coat")); b = compose.Body(compose.cast()[0]["appearance"]); mid = b.p[quads].mean(1); J = b.joints; new &= ~((np.abs(mid[:, 0]) < .062) & (mid[:, 1] > J[26, 1] - .10) & (mid[:, 2] > J[26, 2] + .02));  # the throat, which a collar left open shows
+    a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
 
 
 if __name__ == "__main__":

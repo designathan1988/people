@@ -92,6 +92,13 @@ Colours are never painted in the pictures: every garment takes `colour`, `tint2`
 
 Legs that are too long for the person pile up on the shoe, and the cloth breaks in a sharp pleat beside the knee. Shorten the leg (`long=` in `wardrobe.py`) rather than smoothing the pleat.
 
+After the pattern room, once for each new garment and in this order (`python3 hems.py <name>`, `waist.py`, `clear.py`; not for jackets with a lining of their own):
+
+- `hems.py`: takes the turned-in strip from under every hem, cuff and neckline (it bent the light and showed as a row of teeth), turns faces as thin as needles (they showed as scratches), and lets every edge run without kinks. It prints `NOTCH` where faces are missing.
+- `waist.py`: evens out creases the points are too coarse for, and which bones carry the cloth round the waist.
+- `clear.py`: measures every top against the real skin of each person who wears that cut and moves it outwards where it is too close. `clear.py look` only counts: it has to say 0.
+- `zones.py` (jackets): the edges of a jacket have the jacket's colour, not the shirt's.
+
 Look at a new garment in the studio in `walkN1`, `run`, `sitIdle`, `crouchIdle`, `phone`, `bikePedal`, `carDrive` and `dance` before keeping it.
 
 ## Check a body against real people
@@ -236,10 +243,14 @@ Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.
 
 ## Working fast
 
-Making the models is quick: all 16 people are built again in about a minute (`studio/tools/rebuild.sh`). What takes long is looking and checking on a machine without a graphics card. So:
+Making the models is quick; what takes long is looking and checking on a machine without a graphics card. So:
 
-1. `python3 studio/tools/check.py` after a change. Every check remembers the files it depends on and is left out when they are the same. `check.py clean` once, before a delivery: an empty project, no caches.
-2. Look on the page first (`shots.cjs`, some seconds a picture), only at who changed, and always from the side as well as from the front and the back.
-3. Pictures out of Godot (`studio/tools/godot`): while hair comes to rest nothing is drawn (`RenderingServer.render_loop_enabled = false`), only the last three frames are. The picture is the same to the pixel, and settling takes one second in place of twenty-two. Put many people in one run: starting costs more than a picture.
-4. A test measures what a person would see, not that a button was pressed (`try_moves.cjs`: how far the body goes).
-5. With a real graphics card set `GODOT` and `PEOPLE_WORK` and run the same commands there.
+1. `cd studio && doit -n 4` makes again only what a change touches, by the content of the files (`pip install doit`). Nothing changed: 5 seconds, against 6 to 7 minutes for everything. `doit list` names the steps, `doit info people:8` says why one would run.
+2. `python3 studio/tools/check.py` after a change. Every check remembers the files it depends on and is left out when they are the same. `check.py clean` once, before a delivery: an empty project, no caches.
+3. `studio/tools/parity.py` compares page, game and generator in numbers: bodies, clothes and all 53 bones of the 16 people in the 61 movements, in half a minute. What agrees there needs no second look in Godot; `same_numbers.py` does the same for the constants of hair and cloth. A change of a shader is compiled in a second by `check.py shaders` (`apt install glslang-tools`).
+4. Correct on the page (some seconds a picture), Godot once at the end of a stage.
+5. `studio/tools/album.py` takes the ten pictures of a person, keeps those that came out the same, and remembers which were looked at (`album.py ok 0:01,02`, `album.py left`): only what changed is looked at again. Look at each picture alone, in full size, never as a sheet.
+6. What was found by eye once becomes a number: `through.cjs` (trousers through tops, in movement), `stray.cjs` (locks left in the air), `clear.py look` (skin through cloth), `hems.py look` (notches in edges).
+7. Prove a change on one woman and one man (0 and 8), then on everybody.
+8. Pictures out of Godot (`studio/tools/godot`): while hair comes to rest nothing is drawn (`RenderingServer.render_loop_enabled = false`), only the last three frames are. Put many people in one run: starting costs more than a picture.
+9. With a real graphics card set `GODOT` and `PEOPLE_WORK` and run the same commands there.

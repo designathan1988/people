@@ -38,7 +38,7 @@ git clone --depth 1 https://github.com/designathan1988/people.git citizens
 ```
 python3 studio/serve.py                                          # the studio
 python3 studio/tools/one.py 8 body 25 .55 0 .2 idle 1 day man8   # one person, one big picture
-bash studio/tools/rebuild.sh                                     # everything the game reads, about 6 minutes
+cd studio && doit -n 4                                          # everything the game reads; only what changed, 5 seconds when nothing did
 python3 studio/tools/check.py [clean] [names]                    # all checks; only those whose files changed
 python3 studio/tools/build_web.py <out>                          # the page for the web (limit 268,435,456 bytes)
 ```

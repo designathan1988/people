@@ -45,7 +45,7 @@ def heights(Q, r, faces, on):
     line = np.concatenate([Q[r[:, 0]] + (Q[r[:, 1]] - Q[r[:, 0]]) * k for k in np.linspace(0, 1, 9)]); d = cKDTree(line).query(Q[faces])[0]; return np.where(on[faces], 0, d).max(1)
 
 
-def coarse(P, T, name, done, more=1.2):
+def coarse(P, T, name, done, more=1.2, bottom=False):
     """The faces of the strips to take away: a strip is one run of edge pieces with the faces that touch it. Coarse is one whose row above has `more` times as many points as its edge."""
     first, one = welded(P); t = one[T]; Q = P[first]; n = len(first); r, _ = rows(t); on = np.zeros(n, bool); on[r[:, :2]] = True; own = np.arange(n)
     def head(i):
@@ -59,8 +59,14 @@ def coarse(P, T, name, done, more=1.2):
     for g in np.unique(mine):
         k = touch[mine == g]; v = np.unique(t[k]); below = np.count_nonzero(on[v]); above = np.count_nonzero(~on[v]); turned = (off[k] > 25).mean(); high = np.linalg.norm(Q[t[k]] - np.roll(Q[t[k]], 1, 1), axis=2).min(1)
         neck = not done and name not in SEWN and np.median(Q[v][:, 1]) > P[:, 1].min() + .6 * np.ptp(P[:, 1]) and np.abs(Q[v][:, 0]).max() < .15 and abs(Q[v][:, 0].mean()) < .03  # there it comes through the band outside of it
-        if (above > more * below or neck) and turned > (.4 if neck else .7) and np.median(high) < .014:
-            tall = heights(Q, r[label[r[:, 0]] == g], t[k], on); strip = (off[k] > 20) & (tall < .0095); gone[k[strip]] = True; loose = k[~strip]; held = ~touching
+        leg = below > 9 and np.median(Q[v][:, 1]) < P[:, 1].max() - .25 and bottom
+        if done:  # what is still folded back behind the cloth, on a part of the edge only
+            back = k[(off[k] > 95) & (heights(Q, r[label[r[:, 0]] == g], t[k], on) < .0095)]
+            if len(back) and name not in SEWN:
+                gone[back] = True; told.append((len(back), 0, float(np.median(Q[v][:, 1]))))
+            continue
+        if (above > more * below or neck or leg) and turned > (.4 if neck else .7) and np.median(high) < .014:
+            tall = heights(Q, r[label[r[:, 0]] == g], t[k], on); strip = (off[k] > 20) & (tall < .0095) | (off[k] > 50) & (tall < .017); gone[k[strip]] = True; loose = k[~strip]; held = ~touching
             while len(loose):  # what is left of the strip hangs on nothing; the outside holds together
                 on_ = edges_of(t, loose, held)
                 if not on_.any():
@@ -172,7 +178,11 @@ def main(name, look):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f)
     if h.get("slot") == "shoes":
         return
-    a = dict(a); fits = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in WHO.items() if "fit_" + k in a}; first = next(iter(fits)); T = a["index"].astype(int); P = {k: np.asarray(compose.garment_points(a, h, k, b)) for k, b in fits.items()}; gone, told = coarse(P[first], T, name, False) if not h.get("even") else (np.zeros(len(T), bool), [])
+    a = dict(a); fits = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in WHO.items() if "fit_" + k in a}; first = next(iter(fits)); T = a["index"].astype(int); P = {k: np.asarray(compose.garment_points(a, h, k, b)) for k, b in fits.items()}; gone = np.zeros(len(T), bool); told = []
+    for turn in range(5 if not h.get("even") else 0):  # some hems were turned in twice
+        k = np.flatnonzero(~gone); more, said = coarse(P[first], T[k], name, turn > 0, bottom=h["slot"] == "bottom"); gone[k[more]] = True; told += said
+        if not more.any():
+            break
     print("%-15s %5d faces, %4d under hems taken away: %s" % (name, len(T), gone.sum(), ", ".join("%d under %d at %.2f m" % x for x in told)))
     a["index"] = a["index"][~gone]; was = a["index"].astype(int); at = np.stack(list(P.values())); new, turned, joined = whole(at, a["uv"], was); print("   needles %d, now %d; %d edges turned, %d points joined" % (needles(at, was).sum(), needles(at, new).sum(), turned, joined)); a["index"] = new.astype(a["index"].dtype)
     if not h.get("even"):

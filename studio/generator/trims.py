@@ -93,7 +93,9 @@ def trims(name):
                 continue
             metal = info[ci][3] > 128; info[..., 1][on] = np.round((q[on][:, 0] / 3 + .5) * 255); info[..., 3][on] = np.round((q[on][:, 1] / 3 + .5) * 255); fold[on] = (0, 128, 255 if metal else 128); done += 1
             # its hole, in the cloth beneath
-            mid = P[v].mean(0); near = T[rest][tree.query(mid, k=12)[1]]; t = min(near, key=lambda t: np.linalg.norm(P[t].mean(0) - mid)); e, E = np.stack([uv[t[1]] - uv[t[0]], uv[t[2]] - uv[t[0]]]) * m, np.stack([P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]]); M = np.linalg.pinv(E) @ e; up = M.T @ np.array([0, 1.0, 0]); up /= max(np.linalg.norm(up), 1e-9); side = np.array([-up[1], up[0]]); o = uv[t[0]] * m + (mid - P[t[0]]) @ M
+            mid = P[v].mean(0); near = T[rest][tree.query(mid, k=12)[1]]; t = min(near, key=lambda t: np.linalg.norm(P[t].mean(0) - mid)); e, E = np.stack([uv[t[1]] - uv[t[0]], uv[t[2]] - uv[t[0]]]) * m, np.stack([P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]]); M = np.linalg.pinv(E) @ e
+            size = np.linalg.norm(np.cross(P[near[:, 1]] - P[near[:, 0]], P[near[:, 2]] - P[near[:, 0]]), axis=1); front = near[(np.linalg.norm(uv[near].mean(1) - uv[t].mean(0), axis=1) * m < .05) & (size > .3 * size.max())]; front = front if len(front) else t[None]  # which way up is there: from the broad faces round it, not from a sliver at its edge
+            D = np.concatenate([np.stack([uv[q[1]] - uv[q[0]], uv[q[2]] - uv[q[0]]]) * m for q in front]); G = np.concatenate([np.stack([P[q[1]] - P[q[0]], P[q[2]] - P[q[0]]]) for q in front]); up = np.linalg.lstsq(G, D, rcond=1e-3)[0].T @ np.array([0, 1.0, 0]); up /= max(np.linalg.norm(up), 1e-9); side = np.array([-up[1], up[0]]); o = uv[t[0]] * m + (mid - P[t[0]]) @ M
             for p, tr in others:  # on other bodies the button lies a little elsewhere on the cloth: the middle of them all
                 c_ = p[v].mean(0); q_ = T[rest][tr.query(c_)[1]]; at = uv[q_].mean(0) * m + (c_ - p[q_].mean(0)) @ M; o = np.stack([o, at]) if o.ndim == 1 else np.concatenate([o, at[None]])
             if o.ndim > 1:

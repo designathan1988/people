@@ -93,6 +93,13 @@ func _rest(shoe: Dictionary, leg: Dictionary, sign_: float) -> void:
 		var a: int = floori(q.z) % A
 		if q.y < 0.2 and q.x < low[a] + 0.012:
 			wide[a] = maxf(wide[a], q.y)
+	var sum: float = 0.0
+	var set_: int = 0
+	for v: float in wide:
+		sum += v
+		set_ += 1 if v > 0.0 else 0
+	if sum < 0.062 * _hip * set_:
+		return  # a tight hem holds where it is, over the sock
 	for q: Vector3 in leather:
 		var a: int = floori(q.z) % A
 		if wide[a] > 0.0 and q.y > wide[a] + 0.001:
