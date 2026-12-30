@@ -363,7 +363,7 @@ void fragment() {
 	float s = mix(0.5, own.y, mix(0.35, 1.0, near));
 	float whole = own.z / max(own.x, 0.02);
 	float small = reach > 0.0 ? step(dot(tip_colour, vec3(1.0)), 2.4 * dot(root_colour, vec3(1.0))) * (1.0 - smoothstep(3.0, 8.0, whole)) : 0.0; // a short hair, as in front of the ear, is not all root; dyed tips stay where they are
-	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.40 * smoothstep(6.0, 14.0, own.z))), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
+	vec3 c = mix(root_colour, tip_colour, reach > 0.0 ? mix(smoothstep(0.15, 0.85, mix(own.z / reach, own.x, 0.10 * smoothstep(6.0, 14.0, own.z))), smoothstep(-0.2, 0.95, own.x), small) : smoothstep(0.10, 0.95, own.x));
 	c = mix(c, streak_colour, streaks * smoothstep(0.45, 0.75, fract(own.w * 5.3 + s * 0.3)) * smoothstep(0.5, 4.0, own.z));
 	c *= mix(0.74, 1.28, s) * mix(0.90, 1.10, fract(own.w * 9.1));
 	c *= mix(0.42, 0.66, smoothstep(0.06, 0.34, dot(c, vec3(0.4)))); // light goes from hair to hair and gathers colour: what is asked for is what is seen in the end

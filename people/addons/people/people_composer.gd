@@ -1244,6 +1244,7 @@ func _hair(worn: Array[Dictionary]) -> void:
 				was = now
 		h.room[(o + 1) * 4 + 1] = 1.0 if bound else 0.0
 		h.room[(o + 2) * 4 + 1] = 1.0 if str(made["width"]).to_float() > 3.0 else 0.0
+		h.room[(o + 3) * 4 + 1] = 1.0 if by_hand.has(str(i)) else 0.0
 		texels[o * 4 + 3] = h.room[o * 4 + 1]
 		if h.cut != "hair":
 			texels[(o + 2) * 4 + 3] = knots[i]

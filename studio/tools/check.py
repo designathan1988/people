@@ -57,10 +57,12 @@ def godot(arguments, window=True, copy=False):
 
 CHECKS = [  # name, what it depends on, how it is run
     ("delivery", GAME, python(f"python3 {DELIVERY} people", "no fault")),
+    ("numbers", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/same_numbers.py"], python(f"python3 {TOOLS}/same_numbers.py", r"\b0 faults")),
     ("strands", ["people/hair/*", "studio/tools/check_strands.py"], python(f"python3 {TOOLS}/check_strands.py", r"\b0 faults|no fault")),
     ("levels", GAME, python(f"python3 {TOOLS}/check_levels.py", r"\b0 faults")),
     ("movements", [*PAGE, "people/library/*", "studio/tools/try_moves.cjs"], page("try_moves.cjs", "faults 0")),
     ("import", GAME, godot("--headless --import", False, True)),
+    ("parity", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/parity.*", "studio/tools/godot/parity.gd"], python(f"python3 {TOOLS}/parity.py", r"\b0 faults")),
     ("page", [*PAGE, "people/library/*", "people/outfits/*.json", "people/hair/*.json", "studio/tools/try_page.cjs"], page("try_page.cjs " + WORK, r"without effect \[\][\s\S]*errors \[\]", 1200)),
     ("live hair", ["studio/src/*", "people/hair/*", "studio/tools/try_live.cjs"], page("try_live.cjs", "faults 0", 1500)),
     ("demo", [*GAME, "studio/tools/godot/demo_shot.gd"], godot(f"-s {TOOLS}/godot/demo_shot.gd")),
@@ -80,7 +82,9 @@ def main():
     words = sys.argv[1:]; clean = "clean" in words; names = [w for w in words if w != "clean"]; os.makedirs(WORK, exist_ok=True); book = json.load(open(BOOK)) if os.path.exists(BOOK) else {}; failed = []; whole = time.time()
     for name, needs, run in CHECKS:
         mark = fingerprint(needs)
-        if names and name not in names or not clean and not names and book.get(name) == mark:
+        if names and name not in names:
+            continue
+        if not clean and not names and book.get(name) == mark:
             print(f"  same   {name}"); continue
         t = time.time()
         try:

@@ -10,13 +10,14 @@ const int K = 20;
 const int KIN = 6;
 const float G = 9.81;
 const float FELT = 0.3;
+const float BORNE = 0.85; // of a lock that lies on the body so much of its weight is carried by the body, not by its own stiffness: it falls when the body goes from beneath it (the same in hair.js)
 const float INERTIA = 10.0;
 const float FRICTION = 0.30;
 const float FAST = 4.0;
 const float WHIRL = 50.0;
 
 layout(set = 0, binding = 0, std430) restrict readonly buffer Rest { vec4 rest[]; };  // the haircut as it is combed, on an upright head
-layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third); z: pinned; w: how firmly it lies where it lies on the head
+layout(set = 0, binding = 1, std430) restrict buffer Room { vec4 room[]; };           // x: how far from the head it keeps; y: the guide's length (first point), whether it is bound (second) or braided (third), combed by hand (fourth), how much of it the body carries (fifth); z: pinned; w: how firmly it lies where it lies on the head
 layout(set = 0, binding = 2, std430) restrict buffer Place { vec4 place[]; };         // in the head's space
 layout(set = 0, binding = 3, std430) restrict buffer Speed { vec4 speed[]; };
 layout(set = 0, binding = 4, std430) restrict readonly buffer Kin { int kin[]; };
@@ -86,10 +87,13 @@ void main() {
 	}
 	if (first > 0.5) {
 		for (int k = 0; k < K; k++) { vec3 dir, p = rest[b + k].xyz; place[b + k] = vec4(p, 1.0); speed[b + k] = spin[b + k] = mean[b + k] = vec4(0.0); float d = clamp(away(skull, head_box, p, dir), -0.004, 0.010) * (k < 2 ? 1.0 : 0.85); room[b + k].x = k > 3 && !bound ? max(d, 0.002) : d; room[b + k].w = (braided ? 0.03 : 0.006) * (1.0 - smoothstep(0.014, 0.032, away(skull, head_box, p, dir))); imageStore(result, ivec2(k, g), vec4((head * vec4(p, 1.0)).xyz, k == 0 ? len : 1.0)); }
+		// how much of its form is the body's doing and not the haircut's: it lies on shoulders, back or chest, and leans away from the plumb line further than it could by itself (leans in hair.js)
+		vec3 a = rest[b + 8].xyz, e = rest[b + K - 1].xyz, dir; float near = 9.0; for (int k = 9; k < K; k++) near = min(near, away(worn, worn_box, rest[b + k].xyz, dir));
+		room[b + 4].y = room[b + 3].y > 0.5 ? 0.0 : smoothstep(16.0, 26.0, len) * smoothstep(0.0, 0.015, 0.035 - near) * smoothstep(0.08, 0.30, length(e.xz - a.xz) / max(a.y - e.y, 0.04));
 		turn[b + K - 1] = Q; return;
 	}
 	if (swing <= 0.0) { for (int k = 0; k < K; k++) imageStore(result, ivec2(k, g), vec4((head * vec4(rest[b + k].xyz, 1.0)).xyz, k == 0 ? len : 1.0)); return; } // short hair stands as it was cut
-	int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
+	float hold = 1.0 - BORNE * room[b + 4].y; int many = int(runs); float h = dt / runs, damp = exp(-6.0 * h), pace = 1.0 - exp(-12.0 * dt), steep = 1.0 / (h * h), ease = h * 360.0, stretch = 1e-8 * steep; vec3 grav = -tilt[1].xyz * G, wind = gust.xyz * (0.5 + 0.4 * sin(gust.w * 1.7) + 0.3 * sin(gust.w * 4.3));
 	vec3 side = vec3(0.0); vec4 surface[2 * K]; vec3 carried[2 * K]; float own = 0.0, limp = max(1e-4, pow(whole / float(K - 1), 2.0) / (4.0 * 1.25e-4 * G * (braided ? 40.0 : 3.0))); // a lock three times as stiff as a hair of 80 thousandths of a millimetre
 	for (int k = 0; k < K; k++) {
 		float f = float(k) / float(K - 1); pinned[k] = k < 2 || room[b + k].z > 0.5; soft[k] = limp; X[k] = place[b + k].xyz; V[k] = speed[b + k].xyz; R[k] = turn[b + k]; S[k] = spin[b + k].xyz; surface[k] = surface[K + k] = vec4(0.0); if (k > 0) own += L[k - 1]; far_[k] = own;
@@ -104,7 +108,7 @@ void main() {
 		for (int k = 1; k < K; k++) {
 			O[k] = X[k]; OR[k] = R[k];
 			if (!pinned[k]) { // moved from where weight and stiffness balance, a rod is drawn back by its weight
-				vec3 t = axis(R[k - 1]), u = k > 1 ? D0[k - 1] : t; float c = dot(u, t); vec3 a = cross(u, t), held = grav * c + cross(a, grav) + a * dot(a, grav) / max(1.0 + c, 0.05); V[k] = (V[k] + ((grav - held) * 0.6 + wind * float(k) / float(K - 1)) * h) * damp; X[k] += V[k] * h;
+				vec3 t = axis(R[k - 1]), u = k > 1 ? D0[k - 1] : t; float c = dot(u, t); vec3 a = cross(u, t), held = grav * c + cross(a, grav) + a * dot(a, grav) / max(1.0 + c, 0.05); V[k] = (V[k] + ((grav - hold * held) * (1.0 - 0.4 * hold) + wind * float(k) / float(K - 1)) * h) * damp; X[k] += V[k] * h;
 			}
 			if (k < K - 1 && !(pinned[k] && pinned[k + 1])) { S[k] *= damp; R[k] = normalize(R[k] + 0.5 * h * mul(vec4(S[k], 0.0), R[k])); }
 		}
