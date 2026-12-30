@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PeopleMotion
 extends RefCounted
 ## The sixty-one movements of women or of men: turns of the 53 bones, and the way of the pelvis.

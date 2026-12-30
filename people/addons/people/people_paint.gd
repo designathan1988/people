@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PeoplePaint
 extends RefCounted
 ## Paints one small picture for a whole person seen from afar: the lines of the skin, eye and cloth shaders, on the processor.

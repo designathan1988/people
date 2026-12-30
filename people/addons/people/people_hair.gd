@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleHair
 extends Node3D
 ## Strand hair or a beard of one person. Up to 60,000 strands follow 640 guides; a compute shader moves the guides.

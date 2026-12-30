@@ -1,5 +1,6 @@
 ## Clothes cut to measure, the same as tailor.js in the studio: `long` and `sleeve` (0 to 1, 1 as made) shorten a garment with a clean new hem,
 ## `wide` (1 as made) lets it out or takes it in.
+@warning_ignore_start("return_value_discarded")
 class_name PeopleTailor
 extends RefCounted
 

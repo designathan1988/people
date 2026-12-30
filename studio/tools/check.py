@@ -2,12 +2,13 @@
 
 Every check remembers a fingerprint of the files it depends on, written only when it passes. Nothing changed: it is not run again.
 "clean" is for a delivery, once: every check, and Godot imports into an empty project with no caches.
-Settings: GODOT (the program), PEOPLE_WORK (where the test project and the pictures go), CHECK_DELIVERY (the order's own check).
+Settings: GODOT (the program), PEOPLE_WORK (where the test project and the pictures go), CHECK_DELIVERY (the order's own check), GAME (a clone of the game that takes this in, only read).
 """
 import filecmp, glob, hashlib, json, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")); TOOLS = os.path.join(ROOT, "studio/tools"); WORK = os.environ.get("PEOPLE_WORK", "/home/user/cache/check"); EMPTY = os.path.join(WORK, "empty"); BOOK = os.path.join(WORK, "passed.json")
 GODOT = os.environ.get("GODOT", "/home/user/dl/x/godot/Godot_v4.7.2-stable_linux.x86_64"); DELIVERY = os.environ.get("CHECK_DELIVERY", "/home/user/kit/kit-pessoas/check_delivery.py")
+THEGAME = os.environ.get("GAME", "/home/user/urbs-001")  # a clone of the game that takes this in; only read
 PAGE = ["studio/src/*", "studio/index.html", "studio/studio.css"]; GAME = ["people/**"]
 
 
@@ -59,6 +60,8 @@ CHECKS = [  # name, what it depends on, how it is run
     ("delivery", GAME, python(f"python3 {DELIVERY} people", "no fault")),
     ("shaders", ["people/addons/people/shaders/*.glsl"], python("for f in people/addons/people/shaders/*.glsl; do sed 's/^#\\[compute\\]//' $f > /tmp/x.comp; glslangValidator -V --target-env vulkan1.1 -o /dev/null /tmp/x.comp || exit 1; done; echo compiled", "compiled")),
     ("numbers", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/same_numbers.py"], python(f"python3 {TOOLS}/same_numbers.py", r"\b0 faults")),
+    ("as in game", ["people/addons/**", "people/demo/**", "people/library/*.json", "studio/tools/as_in_game.py", "studio/tools/godot/wardrobe.gd"], python(f"python3 {TOOLS}/as_in_game.py", r"settings, 0 faults")),
+    ("fits game", [*GAME, "studio/tools/fits_game.py"], python(f"[ -d '{THEGAME}' ] || {{ echo 'no clone of the game: 0 faults'; exit; }}; python3 {TOOLS}/fits_game.py '{THEGAME}'", r"\b0 faults")),
     ("strands", ["people/hair/*", "studio/tools/check_strands.py"], python(f"python3 {TOOLS}/check_strands.py", r"\b0 faults|no fault")),
     ("levels", GAME, python(f"python3 {TOOLS}/check_levels.py", r"\b0 faults")),
     ("movements", [*PAGE, "people/library/*", "studio/tools/try_moves.cjs"], page("try_moves.cjs", "faults 0")),

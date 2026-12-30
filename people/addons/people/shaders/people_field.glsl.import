@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bd71haljrlsv6"
+path="res://.godot/imported/people_field.glsl-dcd9bd4dc2db940e4366c17102f73043.res"
+
+[deps]
+
+source_file="res://people/addons/people/shaders/people_field.glsl"
+dest_files=["res://.godot/imported/people_field.glsl-dcd9bd4dc2db940e4366c17102f73043.res"]
+
+[params]
+

@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleWorn
 extends RefCounted
 ## What hair lies on, as pictures of space on the graphics card: the head by itself, worked out once, and round the chest skin and simulated clothes as they stand in each moment.
@@ -180,7 +180,7 @@ func stand(rd: RenderingDevice, list: int) -> void:
 
 
 ## Every bone, rest to person, by rows; the strands' roots ask for them too.
-func bones() -> RID:
+func bone_table() -> RID:
 	return _bones
 
 

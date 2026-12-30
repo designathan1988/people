@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleDrape
 extends RefCounted
 ## One garment with weight on the graphics card: what the composer worked out for it, its buffers, and what changes every frame. The same as studio/src/drape.js.
@@ -461,8 +461,9 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 		elif low > 0.5:
 			least = room
 		var a: int = i * POINT * 4
+		var told: PackedFloat32Array = PackedFloat32Array([p.x, p.y, p.z, f, skin.x, skin.y, skin.z, least, way.x, way.y, way.z, below])
 		for k: int in 12:
-			raw.encode_float(a + k * 4, [p.x, p.y, p.z, f, skin.x, skin.y, skin.z, least, way.x, way.y, way.z, below][k])
+			raw.encode_float(a + k * 4, told[k])
 		var kept: Array[int] = of_bone.keys()
 		kept.sort_custom(func(x: int, y: int) -> bool: return of_bone[x] > of_bone[y])
 		var sum: float = 0.0
@@ -613,7 +614,8 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 		rd.buffer_update(d._person, 0, constants.size(), constants)
 		some.append(o)
 		most = maxi(most, PeoplePack.count_of(o["steps"]))
-		jackets = jackets or bool(o["calm"])
+		var stiff: bool = o["calm"]
+		jackets = jackets or stiff
 		over = over or not d._data.over.is_empty()
 	if some.is_empty():
 		return

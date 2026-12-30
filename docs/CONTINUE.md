@@ -6,6 +6,8 @@ State of 26 December 2026. Read this whole file, then `docs/HOW_TO_ADD.md` (how 
 
 Sixteen realistic people for a city-building game (Godot 4.7.2, Forward+, D3D12): bodies, faces, hair, beards, 32 garments, 7 shoes, 61 movements, facial acting. Two versions that must be the same: the studio, a web page (`studio/`, WebGL2), and the game add-on (`people/addons/people`, demo in `people/demo`). Scripts in `studio/generator` make all data.
 
+The game that will take this in is `urbs-001`; look, but change nothing there. What it needs from here is told in `docs/HOW_TO_ADD.md`, "The game that takes this in".
+
 ## What the owner has ordered, and still wants
 
 1. Commit and push after every step, without being asked.

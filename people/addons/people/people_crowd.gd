@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleCrowd
 extends Node3D
 ## People at a distance: one draw for everybody with the same look, the movement read from pictures on the graphics card.

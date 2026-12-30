@@ -242,6 +242,17 @@ Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.
 - No face of a real, known person.
 - A body is never exported or shown without clothes; `core.always_clothed` keeps those triangles out.
 
+## The game that takes this in
+
+It is `urbs-001` (private, by the same owner). It is only ever read from here; nothing is changed there. Its copy of this project stands in its `references/people`, and its plan in its `_refactor/notes/references/people.md` and `_refactor/notes/design/port-people-vehicles.md`. What that means for this side:
+
+- Its core, in C++, reads the `.people` files as they are, and draws people by piece: one mesh for all who wear a garment. So the data are the contract, not the scripts. **Do not rename, drop or reorder** files, arrays, bones, movements, garments, haircuts, bodies or faces; new arrays and new files may come. One list of 40,165 points for every body; one topology for all cuts of a garment and all its levels.
+- `python3 studio/tools/fits_game.py <clone>` holds all of that against the copy the game has, and the movements its `people_draw.json` plays. It is one of the checks (`GAME` names the clone).
+- Its project stops a script at any warning. `python3 studio/tools/as_in_game.py` compiles the add-on under those very settings.
+- It dresses children by their own closed list. Here too: `PeopleLibrary.dressed` is the one door every look goes through; the lists are `children` in `variety.json`.
+- `crowd_motion.people` tells how fast the ground goes by in each movement, for each of the four fits: `clips` men, `clips_f` women, `clips_g` girls, `clips_b` boys. Multiply by the hip of the body over `height`. Until 30 December 2026 the first two held the children's.
+- It draws with a lens of 35 to 55 degrees and changes levels by height on the screen, with MSAA, SMAA and FSR 1, never TAA.
+
 ## Working fast
 
 Making the models is quick; what takes long is looking and checking on a machine without a graphics card. So:

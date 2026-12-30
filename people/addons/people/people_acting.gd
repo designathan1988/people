@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PeopleActing
 extends RefCounted
 ## Faces of real actors for the game's movements: a few modes that add up to the whole face, blinks and glances with it, and how deep the skin folds.

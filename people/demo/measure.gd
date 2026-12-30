@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 extends Control
 ## Measures on this machine what the people cost at 1920 x 1080: milliseconds of the graphics card, triangles, draws, memory.
 ## Prints the table, shows it, and keeps it in user://people_measure.txt.

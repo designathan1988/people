@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PersonModel
 extends RefCounted
 ## What the composer worked out for one appearance, and the meshes made from it. People with the same shape share one.

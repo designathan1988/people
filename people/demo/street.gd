@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 extends Node3D
 ## Light, ground and houses for the demo and the measurement, and the people who walk there.
 

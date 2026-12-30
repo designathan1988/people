@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PersonAppearance
 extends RefCounted
 ## Body, face, skin, hair, clothes and colours of one person. It saves itself as text, the same text the studio copies and pastes.

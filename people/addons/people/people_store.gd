@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleStore
 extends RefCounted
 ## The library's data in memory, once each, for every worker that composes a person.

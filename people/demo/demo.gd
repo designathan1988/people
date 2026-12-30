@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 extends Node3D
 ## Sixteen people up close and two hundred down the street. Drag turns the camera, the wheel brings it nearer, the keys are written on the screen.
 

@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleComposer
 extends RefCounted
 ## Works out one person's points on a worker thread: body, face, clothes, hair. The same steps as studio/src/person.js, outfit.js and hair.js.
@@ -107,7 +107,9 @@ func _body() -> void:
 	for name: String in lasting:
 		if lasting[name] > 0.001:
 			_express(_p, name, lasting[name])
-	_open_eyes(h[0], shape, w["older"], w.get("asian", 0.0))
+	var older: float = w["older"]
+	var asian: float = w.get("asian", 0.0)
+	_open_eyes(h[0], shape, older, asian)
 	_close_eyes()
 	_short_hairs(_p)
 	_n = _normals(_p)
@@ -298,7 +300,7 @@ func _close_eyes() -> void:
 		_express(m, "eyeBlink" + SIDES[e], 1.0)
 		var row: Array[int] = []
 		row.assign(range(low.size()))
-		row.sort_custom(func(a: int, b: int) -> bool: return _p[low[a]].x * side < _p[low[b]].x * side)
+		row.sort_custom(func(i: int, j: int) -> bool: return _p[low[i]].x * side < _p[low[j]].x * side)
 		var n: int = up.size()
 		var need: PackedVector3Array = PackedVector3Array()  # for each place of the upper edge the way to the lower one, and what the blink does to that way
 		var does: PackedVector3Array = PackedVector3Array()
@@ -421,7 +423,7 @@ func _outfit() -> Array[Dictionary]:
 		var name: String = g["name"]
 		var d: PeopleStore.Garment = _store.garment(name)
 		var fit: PackedVector3Array = d.fit(_store.fit_of(_a.body))
-		var hang: float = float(_store.pack("outfits/" + name).head.get("hang", -1.0))
+		var hang: float = _store.pack("outfits/" + name).head.get("hang", -1.0)
 		var looks: PackedVector4Array = PackedVector4Array()
 		looks.resize(_store.body_points)
 		var skin: PackedVector3Array = _p if hang < 0.0 else _worn(hang, looks)  # what it is tied to
@@ -751,7 +753,9 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 	if level < 2:
 		for w: Dictionary in worn:
 			if w["slot"] == "bottom" and not str(_a.garment("bottom")["name"]).begins_with("skirt"):
-				beneath = PeopleDrape.beneath(w, w["skin"], w["skin_n"], _model.joints[43].y + 0.16)
+				var under: PackedVector3Array = w["skin"]
+				var under_n: PackedVector3Array = w["skin_n"]
+				beneath = PeopleDrape.beneath(w, under, under_n, _model.joints[43].y + 0.16)
 	for w: Dictionary in worn:
 		var g: PeopleStore.Garment = w["garment"]
 		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
@@ -771,7 +775,12 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if level < 2 and (slot == "top" or slot == "bottom" or slot == "full"):
 			var arrays: Array = piece["arrays"]
 			var use: PackedInt32Array = piece["use"]
-			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, w["skin"], w["skin_n"], slot, str(_a.garment(slot)["name"]), w, use, arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]), _model.leg_radii[1], str(_a.garment("bottom").get("name", "")).begins_with("skirt") or _a.garment("full").has("name"))
+			var skin: PackedVector3Array = w["skin"]
+			var skin_n: PackedVector3Array = w["skin_n"]
+			var faces: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, skin, skin_n, slot, str(_a.garment(slot)["name"]), w, use, faces, places, normals, _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]), _model.leg_radii[1], str(_a.garment("bottom").get("name", "")).begins_with("skirt") or _a.garment("full").has("name"))
 		rest.append(piece)
 	if level < 2:
 		_model.face_pieces[level] = face

@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleLibrary
 extends Node
 ## Reads people.json and everything beside it, hands out meshes, pictures and movements, each loaded once.
@@ -139,6 +139,32 @@ func person(seed_: int, body: int = -1) -> PersonAppearance:
 	return PersonAppearance.from_seed(seed_, _variety, body)
 
 
+## The look as it may be worn, a copy; every look comes through here, wherever it was made. Nobody goes without what covers the trunk, and a child wears children's clothes only, no beard and no makeup:
+## what a text, a save or another program put on them from an adult's wardrobe is changed for the child's own.
+func dressed(a: PersonAppearance) -> PersonAppearance:
+	var d: PersonAppearance = a.duplicated()
+	var own: PersonAppearance = _cast[d.body]
+	if is_child(d.body):
+		var lists: Dictionary = _variety["children"]
+		var may: Array = lists[_fits[d.body]]
+		for slot: String in ["top", "bottom", "full", "shoes", "accessory"]:
+			var g: Dictionary = d.garment(slot)
+			if not g.is_empty() and not may.has(g.get("name", "")):
+				d.put("outfit." + slot, null)
+		d.put("beard.style", "none")
+		d.put("beard.shadow", 0.0)
+		for part: String in ["lips", "gloss", "blush", "eyes", "mascara"]:
+			d.put("makeup." + part, 0.0)
+	if str(d.garment("full").get("name", "")) == "":
+		var bare: Array[String] = []
+		bare.assign(["top", "bottom"].filter(func(slot: String) -> bool: return str(d.garment(slot).get("name", "")) == ""))
+		if bare.size() == 2 and not own.garment("full").is_empty():
+			bare.assign(["full"])
+		for slot: String in bare:
+			d.put("outfit." + slot, own.garment(slot).duplicate(true))
+	return d
+
+
 func clip_names() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for c: Dictionary in PeoplePack.list(_crowd_motion.head["clips"]):
@@ -148,12 +174,12 @@ func clip_names() -> PackedStringArray:
 
 ## How long a movement lasts for this body, seconds.
 func clip_seconds(body: int, clip: StringName) -> float:
-	return _crowd_clip(is_woman(body), clip)[2]
+	return _crowd_clip(_fits[body], clip)[2]
 
 
 ## How fast a person must be moved so that the feet do not slide: metres a second, x to the left, z ahead. Zero for movements on the spot.
 func clip_speed(a: PersonAppearance, clip: StringName) -> Vector3:
-	var c: PackedFloat32Array = _crowd_clip(is_woman(a.body), clip)
+	var c: PackedFloat32Array = _crowd_clip(_fits[a.body], clip)
 	var size: float = _store.shape(a.body).vectors("joints")[PersonView.PELVIS].y / c[6] * a.stature
 	return Vector3(c[5], 0.0, c[4]) * size
 
@@ -215,10 +241,11 @@ func bone_names() -> PackedStringArray:
 # ---- models, composed on worker threads
 ## `close`: with expressions and strands, for close and near; otherwise the light one for medium and far.
 func acquire(appearance: PersonAppearance, close: bool) -> PersonModel:
-	var key: String = appearance.shape_key() + ("" if close else "|far")
+	var look: PersonAppearance = dressed(appearance)
+	var key: String = look.shape_key() + ("" if close else "|far")
 	if not _models.has(key):
 		var m: PersonModel = PersonModel.new()
-		m.appearance = appearance.duplicated()
+		m.appearance = look
 		m.key = key
 		m.close = close
 		_models[key] = m
@@ -629,22 +656,23 @@ func forget_look(key: String) -> void:
 
 ## The row of the crowd's pictures where a clip stands at a time. Women and men have their own movements, of different lengths.
 func crowd_row(body: int, clip: StringName, seconds: float) -> float:
-	var c: PackedFloat32Array = _crowd_clip(is_woman(body), clip)
+	var c: PackedFloat32Array = _crowd_clip(_fits[body], clip)
 	var t: float = fposmod(seconds, c[2]) if c[3] > 0.5 else clampf(seconds, 0.0, c[2])
 	return c[0] + minf(t / c[2] * (c[1] - 1.0), c[1] - 1.001)
 
 
-var _crowd_clips: Dictionary[bool, Dictionary] = {}
+var _crowd_clips: Dictionary[String, Dictionary] = {}
 
 
-func _crowd_clip(female: bool, clip: StringName) -> PackedFloat32Array:
+## By fit: women, men, girls and boys each walk on their own bodies, at their own speed.
+func _crowd_clip(fit: String, clip: StringName) -> PackedFloat32Array:
 	if _crowd_clips.is_empty():
-		for f: bool in [true, false]:
+		for f: String in ["f", "m", "g", "b"]:
 			var clips: Dictionary[StringName, PackedFloat32Array] = {}
-			for c: Dictionary in PeoplePack.list(_crowd_motion.head["clips_f" if f else "clips"]):
+			for c: Dictionary in PeoplePack.list(_crowd_motion.head["clips" if f == "m" else "clips_" + f]):
 				clips[StringName(str(c["name"]))] = PackedFloat32Array([str(c["start"]).to_float(), str(c["frames"]).to_float(), str(c["seconds"]).to_float(), 1.0 if c["loops"] else 0.0, str(c["speed"]).to_float(), str(c["side"]).to_float(), str(c["height"]).to_float()])
 			_crowd_clips[f] = clips
-	var all: Dictionary[StringName, PackedFloat32Array] = _crowd_clips[female]
+	var all: Dictionary[StringName, PackedFloat32Array] = _crowd_clips[fit]
 	if not all.has(clip):
 		push_error("People: there is no movement called %s" % clip)
 		return all[&"idle"]

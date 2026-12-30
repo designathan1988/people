@@ -1,4 +1,5 @@
 @tool
+@warning_ignore_start("return_value_discarded")
 extends EditorPlugin
 ## Only needed to export: it adds the .people and .json files the library reads. The addon itself works without it.
 

@@ -1,5 +1,6 @@
 ## Where trousers and shoes meet: a wide hem hangs over the shaft, a tight one goes into it.
 ## What lies beneath is drawn in, moves with the shin and is left out where nobody can see it (as Outfit.cuffs in outfit.js).
+@warning_ignore_start("return_value_discarded")
 class_name PeopleCuffs
 extends RefCounted
 

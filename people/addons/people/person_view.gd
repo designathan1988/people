@@ -1,4 +1,4 @@
-@warning_ignore_start("integer_division")
+@warning_ignore_start("integer_division", "return_value_discarded")
 class_name PersonView
 extends Node3D
 ## One person in the scene. The game says where, in which movement, with which face and at which level; the rest happens here.
@@ -75,7 +75,7 @@ func setup(library: PeopleLibrary, appearance_: PersonAppearance) -> void:
 	var asked: int = level
 	release()
 	_library = library
-	appearance = appearance_.duplicated()
+	appearance = library.dressed(appearance_)
 	if not library.model_ready.is_connected(_on_model_ready):
 		library.model_ready.connect(_on_model_ready)
 	level = asked if asked >= 0 else 2
@@ -403,7 +403,8 @@ func _make_parts() -> void:
 				var weighty: bool = _library.can_drape() and _model.drapes[level].has(name_)
 				look.set_shader_parameter("draped", weighty)
 				if weighty:
-					var d: PeopleDrape = PeopleDrape.new(_library, _model.drapes[level][name_], _model.girth, _model.leg_radii)
+					var hung: PeopleDrape.Data = _model.drapes[level][name_]
+					var d: PeopleDrape = PeopleDrape.new(_library, hung, _model.girth, _model.leg_radii)
 					_drapes.append(d)
 					if name_ == PeopleComposer.CLOTH["top"] or name_ == PeopleComposer.CLOTH["full"]:
 						over = d

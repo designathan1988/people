@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PeoplePack
 extends RefCounted
 ## One .people file: a JSON head and typed arrays, as studio/generator/pack.py writes them.

@@ -44,8 +44,8 @@ def motion():
             Q = Q[:, keep]; Q[Q[..., 3] < 0] *= -1; rows_r.append(Q); rows_p.append(P[:, keep]); feet = P[:, [names.index("foot_l"), names.index("foot_r")]]; way = np.diff(feet, axis=0) * (n - 1) / c["seconds"]; high = (feet[1:, :, 1] + feet[:-1, :, 1]) / 2; stands = high < high.min(0) + .025
             speed, side = (float(-np.median(way[..., k][stands])) if c["name"].startswith(("walk", "run")) else 0.0 for k in (2, 0))  # how fast the ground goes by under the standing foot
             book.append(dict(name=c["name"], speed=round(speed, 3), side=round(side, 3), height=round(float(J[27, 1]), 4), start=at, frames=n, seconds=c["seconds"], loops=c["loops"])); at += n
-        r = np.concatenate(rows_r); p = np.concatenate(rows_p); arrays["turn_" + g] = picture(r); arrays["place_" + g] = picture(np.concatenate([p, p[..., :1] * 0], -1)); arrays["joints_" + g] = J[keep].astype("f4"); clips["f" if g in "fg" else "m"] = book; print(g, r.shape)
-    size = pack.write(os.path.join(compose.LIB, "crowd_motion.people"), arrays, kind="crowd_motion", rate=RATE, bones=len(keep), keep=keep, home=[home(i) for i in range(53)], clips=clips["m"], clips_f=clips["f"]); print(size / 1e6, "MB")
+        r = np.concatenate(rows_r); p = np.concatenate(rows_p); arrays["turn_" + g] = picture(r); arrays["place_" + g] = picture(np.concatenate([p, p[..., :1] * 0], -1)); arrays["joints_" + g] = J[keep].astype("f4"); clips[g] = book; print(g, r.shape)
+    size = pack.write(os.path.join(compose.LIB, "crowd_motion.people"), arrays, kind="crowd_motion", rate=RATE, bones=len(keep), keep=keep, home=[home(i) for i in range(53)], clips=clips["m"], clips_f=clips["f"], clips_g=clips["g"], clips_b=clips["b"]); print(size / 1e6, "MB")
 
 
 def picture(a):

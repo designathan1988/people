@@ -1,3 +1,4 @@
+@warning_ignore_start("return_value_discarded")
 class_name PeopleTie
 extends RefCounted
 ## Hair that is tied and hair that hangs, for one head of guides at rest. The same as studio/src/tie.js, and fall() and neighbours() in hair.js.
