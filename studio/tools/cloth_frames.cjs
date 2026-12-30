@@ -5,7 +5,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
 (async () => {
   const [, , folder, people, clips] = process.argv; fs.mkdirSync(folder, { recursive: true }); await new Promise(r => server.listen(0, '127.0.0.1', r));
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }); p.setDefaultTimeout(600000); p.on('pageerror', e => { console.log('error', e.message); process.exitCode = 1; });
-  await p.goto(`http://127.0.0.1:${server.address().port}/studio/index.html`); await p.waitForFunction(() => window.app?.studio?.hair);
+  await p.goto(`http://127.0.0.1:${server.address().port}/studio/index.html${process.env.CLOTH ? '?' + process.env.CLOTH : ''}`); await p.waitForFunction(() => window.app?.studio?.hair);
   for (const one of people.split(',')) for (const c of clips.split(',')) {
     const [who, other] = one.split(':'), [clip, at] = c.split('@'), r = await p.evaluate(async ([who, other, clip, times, what]) => {
       const s = app.studio, R = s.R; s.changing = true; if (!R.told) { const hide = R.hide.bind(R); R.hide = h => { R.told = h; hide(h); }; }
@@ -14,8 +14,9 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
       const T = Uint32Array.from(R.bodyIndex, i => core.point[i]), drawn = Uint32Array.from(core.face_of, f => f < 0 || !R.told?.[f] ? 1 : 0); let most = 0; for (const i of T) most = Math.max(most, i); head.points = most + 1; head.skin = put(T); head.drawn = put(drawn); head.bare = put(Float32Array.from(P.base.subarray(0, head.points * 3)));
       for (const d of s.outfit.drapes) head.garments.push({ name: d.c.d.name, slot: d.c.slot, points: d.c.P.length / 3, index: put(Uint32Array.from(d.c.index, i => d.c.d.same[i])), rest: put(Float32Array.from(d.c.P)), limb: put(Float32Array.from(d.limb)) });
       const skin = () => { const m = P.matrices, B = P.now ?? P.base, A = new Float32Array(head.points * 3); for (let i = 0; i < head.points; i++) for (let k = 0; k < 4; k++) { const w = core.shares[i * 4 + k] / 65535; if (!w) continue; const q = core.bones[i * 4 + k] * 16, o = i * 3; for (let e = 0; e < 3; e++) A[o + e] += w * (m[q + e] * B[o] + m[q + 4 + e] * B[o + 1] + m[q + 8 + e] * B[o + 2] + m[q + 12 + e]); } return A; };
-      s.clip = clip; let t = Math.max(0, times[0] - 1); s.t = t; P.pose(clip, t); s.outfit.settle(s, 40);
-      for (const at of times) { while (t < at - 1e-6) { t += 1 / 60; s.t = t; P.pose(clip, t); s.outfit.move(0); } put(skin()); for (const d of s.outfit.drapes) put(Float32Array.from(d[what])); head.frames.push(at); }
+      head.of = (await import('/studio/tools/chance.js')).chance(P, clip);
+      s.clip = head.of ? 'idle' : clip; let t = Math.max(0, times[0] - 1); s.t = t; P.pose(s.clip, t); s.outfit.settle(s, 40);
+      for (const at of times) { while (t < at - 1e-6) { t += 1 / 60; s.t = t; P.pose(s.clip, t); s.outfit.move(0); } put(skin()); for (const d of s.outfit.drapes) put(Float32Array.from(d[what])); head.frames.push(at); }
       let size = 0; for (const q of parts) size += q.length; const all = new Uint8Array(size); size = 0; for (const q of parts) { all.set(q, size); size += q.length; } let text = ''; for (let i = 0; i < all.length; i += 32768) text += String.fromCharCode(...all.subarray(i, i + 32768)); return { head, data: btoa(text) };
     }, [who, other ?? '', clip, at.split('+').map(Number), process.argv[5] ?? 'at']); const f = path.join(folder, `${who}_${(other ?? '').replace(/[=+]/g, '-')}_${clip}`); fs.writeFileSync(f + '.json', JSON.stringify(r.head)); fs.writeFileSync(f + '.bin', Buffer.from(r.data, 'base64')); console.log(path.basename(f));
   }

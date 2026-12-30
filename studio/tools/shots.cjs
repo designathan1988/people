@@ -9,8 +9,8 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
   process.on('exit', () => fs.rmSync(slot, { force: true }));
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: job.width, height: job.height } });
   p.setDefaultTimeout(600000); p.on('pageerror', e => console.log('error', e.message)); p.on('console', m => { if (m.type() === 'error') console.log(m.text().slice(0, 600)); });
-  await p.goto(`http://127.0.0.1:${server.address().port}/studio/shot.html#` + encodeURIComponent(JSON.stringify({ width: job.width, height: job.height })));
+  await p.goto(`http://127.0.0.1:${server.address().port}/studio/shot.html${process.env.CLOTH ? "?" + process.env.CLOTH : ""}#` + encodeURIComponent(JSON.stringify({ width: job.width, height: job.height })));
   await p.waitForFunction(() => document.title !== 'shot'); if (await p.title() === 'failed') { console.log(await p.innerText('#log')); process.exit(1); }
-  for (const s of job.shots) { const t = Date.now(); await p.evaluate(q => window.shoot(q), s); const d = await p.evaluate(() => document.getElementById('view').toDataURL('image/png')); fs.mkdirSync(path.dirname(s.file), { recursive: true }); fs.writeFileSync(s.file, Buffer.from(d.split(',')[1], 'base64')); console.log(s.file, Date.now() - t, 'ms'); }
+  for (const s of job.shots) { const t = Date.now(); await p.evaluate(async q => { const c = q.set?.clip; if ((await import('/studio/tools/chance.js')).chance(window.studio.person, c)) q.set.clip = 'idle'; return window.shoot(q); }, s); const d = await p.evaluate(() => document.getElementById('view').toDataURL('image/png')); fs.mkdirSync(path.dirname(s.file), { recursive: true }); fs.writeFileSync(s.file, Buffer.from(d.split(',')[1], 'base64')); console.log(s.file, Date.now() - t, 'ms'); }
   await b.close(); server.close();
 })().catch(e => { console.error(e); process.exit(1); });

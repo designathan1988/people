@@ -2,7 +2,7 @@
 // length of its threads, and is held outside the skin that lies beneath it, the legs and the arms. One step is one sixtieth of a second. The same is in people_drape.glsl.
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, ROUNDS = 3, KEEP = .965;
 const LIMBS = [[43, 3], [3, 7], [44, 4], [4, 8], [51, 18], [18, 9], [52, 19], [19, 10]]; // thigh, shin, upper arm, forearm; left, right
-const OWN = { 43: 0, 3: 1, 7: 1, 44: 2, 4: 3, 8: 3, 51: 4, 18: 5, 9: 5, 52: 6, 19: 7, 10: 7 };
+export const OWN = { 43: 0, 3: 1, 7: 1, 44: 2, 4: 3, 8: 3, 51: 4, 18: 5, 9: 5, 52: 6, 19: 7, 10: 7 };
 const FINGERS = [[12, 14, 16], [20, 22, 24], [34, 36, 38], [28, 30, 32], [45, 47, 49]]; // of the left hand; the right one's follow each
 export class Drape {
   constructor(outfit, c, mesh, list) {
@@ -118,7 +118,7 @@ export class Drape {
     if (this.over) this.calm(5); /* what had to come out from the skin and the trousers takes the cloth round it along */
     this.hold();
     // whatever was drawn together: in the end cloth lies outside of the skin it is worn on
-    for (const i of U) { const o = i * 3, most = gap[i] > 0 ? this.over && limb[i] < 4 && P[o + 1] < this.up + .14 ? min[i] /* over trousers it is these it stays outside of */ : Math.min(.0025, gap[i] * .5) : gap[i]; /* what is turned in stays turned in, and no deeper */ let s = 0, nx = 0, ny = 0, nz = 0; for (let k = 0; k < 4; k++) { const w = this.on_share[i * 4 + k]; if (!w) continue; const b = this.on_skin[i * 4 + k] * 3; s += w * ((X[o] - V[b]) * W[b] + (X[o + 1] - V[b + 1]) * W[b + 1] + (X[o + 2] - V[b + 2]) * W[b + 2]); nx += w * W[b]; ny += w * W[b + 1]; nz += w * W[b + 2]; } let t = most - s; if (t <= 0 || this.lower?.[i] * up_ > .5 || lay && on[i] > .6) continue; const e = t / Math.max(.3, nx * nx + ny * ny + nz * nz); X[o] += nx * e; X[o + 1] += ny * e; X[o + 2] += nz * e; }
+    for (const i of U) { const o = i * 3, most = gap[i] > 0 ? this.over && limb[i] < 4 && P[o + 1] < this.up + .14 ? min[i] /* over trousers it is these it stays outside of */ : Math.min(.0025, gap[i] * .5) : gap[i]; /* what is turned in stays turned in, and no deeper */ let s = 0, nx = 0, ny = 0, nz = 0; for (let k = 0; k < 4; k++) { const w = this.on_share[i * 4 + k]; if (!w) continue; const b = this.on_skin[i * 4 + k] * 3; s += w * ((X[o] - V[b]) * W[b] + (X[o + 1] - V[b + 1]) * W[b + 1] + (X[o + 2] - V[b + 2]) * W[b + 2]); nx += w * W[b]; ny += w * W[b + 1]; nz += w * W[b + 2]; } let t = most - s; if (sat && limb[i] < 4) t = Math.min(t, Math.max(0, .024 - t)); if (t <= 0 || this.lower?.[i] * up_ > .5 || lay && on[i] > .6) continue; const e = t / Math.max(.3, nx * nx + ny * ny + nz * nz); X[o] += nx * e; X[o + 1] += ny * e; X[o + 2] += nz * e; }
     if (sat) for (const i of U) if (press[i]) { const o = i * 3; way[0] = X[o]; way[1] = X[o + 1]; way[2] = X[o + 2]; Drape.pressed(p, way, press[i], under, lay ? .022 : .01, lay ? ease(on[i] / .35) : 1, belly, o); X[o] = way[0]; X[o + 1] = way[1]; X[o + 2] = way[2]; }
   }
   // The lap of who sits: for each thigh the hip joint, the way along it, its upper side and its outer side, how high it is; the way up the hips; the height of the seat.

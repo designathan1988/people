@@ -1,0 +1,55 @@
+"""veil.py [garment ...] : how far each point of the skin steps back behind each garment. Not in space: only in the order in which things are drawn. What lies beneath a garment is drawn as if it were up to DEEP further from the eye, at the
+same place of the picture, so cloth wins over the skin it covers in every pose, also in one nobody has made yet, and with a garment nobody has tried with it. Nothing changes where no cloth is in front.
+`veil`: one number for each point of the body (quarter millimetres): nothing outside of the garment, all from 3 cm within its edges on. `layer` for each point of a jacket: its shirt and tie step back behind the jacket, less than the skin.
+Covered is a point from which the way out of the skin meets cloth (Embree), on any wearer. May run again; has to after a garment's form has changed."""
+import os
+import sys
+
+import cv2
+import igl.embree
+import numpy as np
+from scipy.spatial import cKDTree
+
+import compose
+import pack
+import paths
+
+ARM = [9, 10, 18, 19, 51, 52, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]; DEEP, OUT, IN, UNIT = .035, .008, .032, .00025; SHIRT, TIE = .010, .005; WEARERS = dict(f=(0, 5), m=(8, 13), g=(6,), b=(14,)); BODIES = {}
+CONE = np.array([[0, 0, 1.], [.5, 0, .87], [-.5, 0, .87], [0, .5, .87], [0, -.5, .87]])
+
+
+def body(w):
+    if w not in BODIES:
+        b = compose.Body(compose.cast()[w]["appearance"]); n = b.normals(b.p)[:b.b]; s = np.where(np.abs(n[:, 1:2]) < .9, [[0., 1., 0.]], [[1., 0., 0.]]); u = np.cross(s, n); u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-9); v = np.cross(n, u); BODIES[w] = b, b.p[:b.b], (CONE[None, :, :1] * u[:, None] + CONE[None, :, 1:2] * v[:, None] + CONE[None, :, 2:] * n[:, None])
+    return BODIES[w]
+
+
+def arms(bones, shares):
+    return np.where(np.isin(bones, ARM), shares.astype(float), 0).sum(1) / np.maximum(shares.astype(float).sum(1), 1e-9)
+
+
+def main(name):
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype("i4"); far = .40 if name.startswith(("skirt", "dress", "coat")) else .12; back = 0; sleeve = arms(a["bones"], a["shares"])[T].mean(1)
+    for fit, who in WEARERS.items():
+        if "fit_" + fit not in a:
+            continue
+        for w in who:
+            b, p, D = body(w); P = np.asarray(compose.garment_points(a, h, fit, b)); lo, hi = P[T].min((0, 1)) - .03, P[T].max((0, 1)) + .03; at = np.flatnonzero(((p > lo) & (p < hi)).all(1)); O = (p[at] - .012 * D[at, 0]).astype("f4"); W = D[at].astype("f4")
+            hit = np.zeros(len(p), bool); arm = arms(b.c["bones"][:b.b], b.c["shares"][:b.b])[at] > .5
+            for mine, F in ((arm, T[sleeve > .3]), (~arm, T[sleeve < .7])):  # a hand beside a hip is not beneath the trousers
+                if len(F) and mine.any():
+                    E = igl.embree.EmbreeIntersector(); E.init(P.astype("f4"), F); hit[at[mine]] = [E.intersectRay_first(o, d[0], 0., far)[0] >= 0 and sum(E.intersectRay_first(o, x, 0., far)[0] >= 0 for x in d[1:]) >= 2 for o, d in zip(O[mine], W[mine])]
+            if not hit.any():
+                continue
+            s = np.where(hit, cKDTree(p[~hit]).query(p)[0], -cKDTree(p[hit]).query(p)[0]); back = np.maximum(back, np.clip((s + OUT) / (OUT + IN), 0, 1) * DEEP)
+    a["veil"] = np.round(back / UNIT).astype("u1"); told = [int((back > 0).sum()), int((back > .034).sum())]
+    if name in ("blazer", "blazer_fitted", "coat"):
+        I = cv2.imread(f[:-7] + "_info.png", -1); m = I.shape[0]; c = a["uv"][T].mean(1) / 65535; zone = I[np.clip(((1 - c[:, 1]) * m).astype(int), 0, m - 1), np.clip((c[:, 0] * m).astype(int), 0, m - 1), 0]; layer = np.zeros(len(a["uv"]), "u1")
+        layer[np.unique(T[zone > 64])] = round(SHIRT / UNIT); layer[np.unique(T[zone > 180])] = round(TIE / UNIT); layer[np.unique(T[zone <= 64])] = 0; a["layer"] = layer; told.append(f"shirt and tie {(layer > 0).sum()} points")
+    h.pop("arrays"); pack.write(f, a, **h); print(name, "points of the skin that step back", *told, flush=True)
+
+
+if __name__ == "__main__":
+    for name in sys.argv[1:] or [n[:-7] for n in sorted(os.listdir(os.path.join(paths.PEOPLE, "outfits"))) if n.endswith(".people")]:
+        if pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))[0]["slot"] != "accessory":
+            main(name)

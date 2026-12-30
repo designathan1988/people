@@ -197,7 +197,7 @@ void main() {
 		vec3 y = outside(i, x, hit); vec3 aim = state[count * 4 + i].xyz; y = mix(aim, y, min(1.0, free * 7.0 + belt(i)));
 		// whatever was drawn together: in the end cloth lies outside of the skin it is worn on, and what is turned in is turned in no deeper
 		vec4 s = shares(p.more.x, p.more.y); vec3 q = vec3(0.0), m = vec3(0.0); for (int k = 0; k < 4; k++) { int b = bone(p.worn.w, k); q += s[k] * carried(b, p.skin.xyz); m += s[k] * turned(b, p.way.xyz); }
-		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? (over() && int(p.more.z & 255u) < 5 && p.rest.y < fall.w + 0.14 ? p.skin.w : min(0.0025, room * 0.5)) : room, deep = most - dot(y - q, m); if (deep > 0.0 && lower(i) * (1.0 - raised()) <= 0.5 && !(kind.y > 1.5 && raised() > 0.0 && state[count * 4 + i].w > 0.6) ) y += m * deep; y = pressed(i, y, state[count * 4 + i].w, near_hands());
+		m = normalize(m + 1e-9); float room = dot(p.rest.xyz - p.skin.xyz, p.way.xyz), most = room > 0.0 ? (over() && int(p.more.z & 255u) < 5 && p.rest.y < fall.w + 0.14 ? p.skin.w : min(0.0025, room * 0.5)) : room, deep = most - dot(y - q, m); if (deep > 0.0 && lower(i) * (1.0 - raised()) <= 0.5 && !(kind.y > 1.5 && raised() > 0.0 && state[count * 4 + i].w > 0.6) ) y += m * (raised() > 0.0 && int(p.more.z & 255u) < 5 ? min(deep, max(0.0, 0.024 - deep)) : deep); /* who sits: what hangs before the belly lies on the thighs, and the skin it hung over says nothing any more */ y = pressed(i, y, state[count * 4 + i].w, near_hands());
 		if (hit) state[count + i].xyz = mix(state[count + i].xyz, y, 0.5);
 		state[i] = vec4(y, 0.0);
 	}

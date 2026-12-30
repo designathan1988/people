@@ -8,11 +8,12 @@ export class Seat {
   constructor(s) { this.s = s; this.at = ''; this.level = 0; this.mesh = null; const R = s.R; this.P = s.L.program('seat', CLOTH_V, SEAT_F); R.extra.shadow.unshift(c => this.bare(c)); R.extra.scene.unshift(c => this.draw(c)); }
   // measured once for each movement and body
   find(clip) {
-    const { person: p } = this.s, key = clip + '|' + this.s.a.body + '|' + p.shape.joints[27 * 3 + 1]; if (key === this.at) return; this.at = key; const was = this.level; this.level = 0; this.mesh = null; const kind = KIND[clip];
+    const { person: p } = this.s, key = clip + '|' + this.s.a.body + '|' + p.shape.joints[27 * 3 + 1]; if (key === this.at) return; this.at = key; const was = this.level; this.level = 0; this.mesh = null; this.box = null; const kind = KIND[clip];
     if (kind) { let low = 9, hip = null; const c = p.clip(clip).c; for (let i = 0; i <= 16; i++) { p.pose(clip, c.seconds * i / 16); for (const j of [1, 2, 7, 8]) low = Math.min(low, p.world[j][13] - p.shape.joints[j * 3 + 1]); const h = p.world[27]; if (!hip || h[13] < hip[1] - .004) hip = [h[12], h[13], h[14]]; } low += p.ground?.[this.s.a.body] ?? 0; this.level = Math.abs(low) > .05 ? low : 0; const k = p.shape.joints[27 * 3 + 1] / .84; this.build(BOXES[kind], [hip[0], hip[1] - .105 * k, hip[2] + { stool: .07, car: .09, moto: .03, bike: .03 }[kind]], kind === 'stool' ? 1 : k); }
     if (was !== this.level) { const y = this.level; this.s.R.resend(this.s.R.floor, new Float32Array([-9, y, 9, 9, y, 9, 9, y, -9, -9, y, -9]), new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])); }
   }
   build(boxes, o, k) {
+    this.box = boxes[0].map(q => q.map((v, e) => o[e] + v * k)); // what cloth is kept out of (solid.js)
     const P = [], N = [], I = []; for (const [a, b] of boxes) { const lo = a.map((v, e) => v === null ? this.level : o[e] + v * k), hi = b.map((v, e) => o[e] + v * k); if (hi[1] - lo[1] < .005) continue; for (let f = 0; f < 6; f++) { const e = f >> 1, u = (e + 1) % 3, w = (e + 2) % 3, up = f & 1, n = P.length / 3; for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = [0, 0, 0]; q[e] = up ? hi[e] : lo[e]; q[u] = x ? hi[u] : lo[u]; q[w] = y ? hi[w] : lo[w]; P.push(...q); const m = [0, 0, 0]; m[e] = up ? 1 : -1; N.push(...m); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
     const n = P.length / 3; if (n) this.mesh = this.s.R.sheet(new Float32Array(P), new Float32Array(N), new Float32Array(n * 2), new Uint32Array(I), new Uint8Array(n * 4), new Float32Array(n * 4));
   }

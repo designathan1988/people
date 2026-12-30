@@ -2,6 +2,7 @@
 skin   cm2 of drawn skin that lies in front of the cloth worn over it and can be seen, and how far it stands out
 under  cm2 of a garment that lies in front of the one worn over it, trousers through a shirt, and can be seen, but not from beneath, where a seat is
 crease cm of sharp folds (over 50 degrees) that the garment does not have where nobody moves: puckers and dents
+cut    cm2 of drawn skin and of trousers beneath a top whose faces the garment goes through, wherever that is, seen or not
 cross  pairs of faces of a garment that go through one another, over those it has at rest
 Each with the place where it is worst: height on the upright person, left (+) or right (-) of the middle, front (+) or back (-), in cm. Ends with the worst of each garment."""
 import glob
@@ -16,7 +17,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 SKIN, UNDER, CREASE, CROSS = 1., 1.5, 150., 700  # cm2, cm2, cm, pairs: more than that is seen; folds only where nobody sits, crouches or lies: there cloth has to fold
-UPRIGHT = ("idle", "walk", "run", "phone", "talk", "wave", "dance")
+UPRIGHT = ("random", "idle", "walk", "run", "phone", "talk", "wave", "dance")
 
 
 def normals(V, F):
@@ -49,6 +50,14 @@ def crossed(V, F):
     return len(igl.predicates.find_self_intersections(np.ascontiguousarray(V), np.ascontiguousarray(F))[1])
 
 
+def cut(S, h, at, k):
+    """The plainest question: cm2 of the skin, drawn or not, and of what is worn beneath, whose faces this garment's own faces go through (exact predicates)."""
+    g = h["garments"][k]; F = np.ascontiguousarray(g["F"]); V = np.ascontiguousarray(at[k]); under = [(S, h["skin"][h["drawn"]])] + [(at[j], u["F"]) for j, u in enumerate(h["garments"]) if g["slot"] == "top" and u["slot"] == "bottom"]; out = 0.
+    for W, T in under:
+        W, T = np.ascontiguousarray(W), np.ascontiguousarray(T.astype(np.int64)); i = np.unique(igl.predicates.find_intersections(W, T, V, F)[1][:, 0]); out += normals(W, T[i])[1].sum() * 1e4 if len(i) else 0
+    return out
+
+
 def look(h):
     out = []
     for g in h["garments"]:
@@ -73,6 +82,7 @@ def look(h):
             u, a, b, _ = g["edges"]; trunk = (g["limb"][g["F"]] < 0).any(1); N = normals(at[k], g["F"])[0]; now = (N[a] * N[b]).sum(1); then = (g["n0"][a] * g["n0"][b]).sum(1); s = (now < np.cos(np.radians(50))) & (then > np.cos(np.radians(30))) & trunk[a] & trunk[b]; l = np.linalg.norm(at[k][u[s, 0]] - at[k][u[s, 1]], axis=1); mid = g["rest"][u[s]].mean(1); r["under"], r["under_far"], r["under_at"] = deep; r["crease"] = l.sum() * 100 * h["clip"].startswith(UPRIGHT); r["crease_at"] = ""
             if len(l):
                 q = cKDTree(mid).query_ball_point(mid, .05); r["crease_at"] = where(mid[np.argmax([l[j].sum() for j in q])])
+            r["cut"] = cut(S, h, at, k)
             r["cross"] = crossed(at[k], g["F"]) - g["cross0"]; r["cross0"] = g["cross0"]; out.append(r)
     return out
 
@@ -90,7 +100,7 @@ def main():
         print(f"{name:14}", " | ".join(line), f"| crossed at rest {max(r['cross0'] for r in mine)}")
         if show:
             for r in mine:
-                print("     ", r["who"], f"{r['clip']:10} {r['t']:4} skin {r['skin']:5.1f} ({r['far']:4.1f}) {r['skin_at']:24} under {r['under']:5.1f} {r['under_at']:24} crease {r['crease']:5.1f} {r['crease_at']:24} cross {r['cross']}")
+                print("     ", r["who"], f"{r['clip']:10} {r['t']:4} skin {r['skin']:5.1f} ({r['far']:4.1f}) {r['skin_at']:24} under {r['under']:5.1f} {r['under_at']:24} crease {r['crease']:5.1f} {r['crease_at']:24} cut {r['cut']:5.1f} cross {r['cross']}")
     print("faults", bad); sys.exit(bad > 0)
 
 
