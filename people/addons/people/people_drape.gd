@@ -270,7 +270,7 @@ static func beneath(w: Dictionary, skin_p: PackedVector3Array, skin_n: PackedVec
 
 
 ## How far trousers stand off the middle of each thigh in front, at five places along it: a top hangs outside of them, not only of the bare thigh. The same as thick in drape.js.
-static func _thick(under: Dictionary[Vector3i, PackedVector4Array], joints: PackedVector3Array) -> PackedFloat32Array:
+static func _off_thighs(under: Dictionary[Vector3i, PackedVector4Array], joints: PackedVector3Array) -> PackedFloat32Array:
 	var o: PackedFloat32Array = PackedFloat32Array()
 	var bins: Array[PackedFloat32Array] = []
 	o.resize(20)
@@ -335,7 +335,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, skin_p: Pac
 	var up: float = joints[43].y
 	var size: float = up / 0.84
 	if o.top and not under.is_empty():
-		o.over = _thick(under, joints)
+		o.over = _off_thighs(under, joints)
 	o.knee = joints[3].y
 	o.fall = Vector4(up + 0.015 * size, up - 0.10 * size, joints[PELVIS].z, up)
 	var near: Array[PackedInt32Array] = []
@@ -635,11 +635,13 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 					var d: PeopleDrape = o["drape"]
 					d._dispatch(rd, list, q, 1 if step == 0 and o["first"] else 0, d._data.count)
 			rd.compute_list_add_barrier(list)
-		for q: Vector3i in after if over else []:
+		for w: Vector3i in after:
+			if not over:
+				break
 			for o: Dictionary in some:
 				var d: PeopleDrape = o["drape"]
 				if step < PeoplePack.count_of(o["steps"]) and not d._data.over.is_empty():
-					d._dispatch(rd, list, q, 2, d._data.count)
+					d._dispatch(rd, list, w, 2, d._data.count)
 			rd.compute_list_add_barrier(list)
 	for o: Dictionary in some:
 		var d: PeopleDrape = o["drape"]

@@ -57,6 +57,7 @@ def godot(arguments, window=True, copy=False):
 
 CHECKS = [  # name, what it depends on, how it is run
     ("delivery", GAME, python(f"python3 {DELIVERY} people", "no fault")),
+    ("shaders", ["people/addons/people/shaders/*.glsl"], python("for f in people/addons/people/shaders/*.glsl; do sed 's/^#\\[compute\\]//' $f > /tmp/x.comp; glslangValidator -V --target-env vulkan1.1 -o /dev/null /tmp/x.comp || exit 1; done; echo compiled", "compiled")),
     ("numbers", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/same_numbers.py"], python(f"python3 {TOOLS}/same_numbers.py", r"\b0 faults")),
     ("strands", ["people/hair/*", "studio/tools/check_strands.py"], python(f"python3 {TOOLS}/check_strands.py", r"\b0 faults|no fault")),
     ("levels", GAME, python(f"python3 {TOOLS}/check_levels.py", r"\b0 faults")),

@@ -16,7 +16,7 @@ import pack  # noqa: E402
 from doit.tools import config_changed  # noqa: E402
 
 os.makedirs(check.WORK, exist_ok=True)
-DOIT_CONFIG = dict(default_tasks=["trims", "levels", "tie", "faces", "body_levels", "crowd", "hair_far", "people", "book", "imports", "delivery"], dep_file=os.path.join(check.WORK, "doit.db"), verbosity=1, continue_=True)
+DOIT_CONFIG = dict(default_tasks=["trims", "covers", "levels", "tie", "faces", "body_levels", "crowd", "hair_far", "people", "book", "imports", "delivery"], dep_file=os.path.join(check.WORK, "doit.db"), verbosity=1, continue_=True)
 os.environ.update(OMP_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
 names = lambda folder: sorted(os.path.basename(f)[:-7] for f in glob.glob(os.path.join(P, folder, "*.people")))
 code = lambda *n: [os.path.join(GEN, f + ".py") for f in n]
@@ -44,11 +44,20 @@ def task_trims():
             yield dict(name=n, actions=[run("trims", n)], file_dep=data(f"outfits/{n}_fold.png", f"outfits/{n}_info.png") + code("trims"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))])
 
 
+TOPS = [n for n in names("outfits") if pack.read(os.path.join(P, "outfits", n + ".people"))[0]["slot"] in ("top", "full")]
+
+
+def task_covers():
+    """what each top and dress hides of the skin: by looking from the skin outwards, so it follows every change of their cloth"""
+    for n in TOPS:
+        yield dict(name=n, actions=[run("covers", n)], file_dep=data(*("library/shapes/shape_%02d.people" % i for i in (0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 13, 14))) + code("covers"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=["trims:" + n])
+
+
 def task_levels():
     """the lighter versions of each garment (near, medium, far)"""
     for n in names("outfits"):
         f, = data(f"outfits/{n}.people"); fit = next(k for k in "fmgb" if "fit_" + k in pack.read(f)[1]); own = arrays(f, LEVELS) if n != "blazer" else hashlib.sha1(pack.read(f)[1]["index"].tobytes() + pack.read(f)[1]["fit_m"][:int(pack.read(f)[1]["index"].max()) + 1].tobytes()).hexdigest()
-        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie"), uptodate=[config_changed(own)], task_dep=["trims:" + n] if n not in SHOES else [])
+        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie"), uptodate=[config_changed(own)], task_dep=(["trims:" + n] if n not in SHOES else []) + (["covers:" + n] if n in TOPS else []))
 
 
 def task_tie():

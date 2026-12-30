@@ -6,6 +6,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 import compose
 import pack
@@ -33,6 +34,17 @@ def teeth(P, T):
     want = np.where(on[t][..., None], 0, above[t]).sum(1); k = np.linalg.norm(want, axis=1); ok = touch & (k > 0) & (size > 1e-9); angle = np.zeros(len(T)); angle[ok] = np.degrees(np.arccos(np.clip((n[ok] / size[ok][:, None] * want[ok] / k[ok][:, None]).sum(1), -1, 1))); return angle
 
 
+def edges_of(t, faces, others):
+    """Which of `faces` share a whole edge with one of the `others`."""
+    code = lambda x: np.sort(np.stack([x, np.roll(x, -1, 1)], 2), 2)[..., 0] * 1000003 + np.sort(np.stack([x, np.roll(x, -1, 1)], 2), 2)[..., 1]
+    return np.isin(code(t[faces]), code(t[others])).any(1) if len(faces) else np.zeros(0, bool)
+
+
+def heights(Q, r, faces, on):
+    """How far each face reaches up from the edge `r`: the strip is some millimetres high, a face of the outside centimetres."""
+    line = np.concatenate([Q[r[:, 0]] + (Q[r[:, 1]] - Q[r[:, 0]]) * k for k in np.linspace(0, 1, 9)]); d = cKDTree(line).query(Q[faces])[0]; return np.where(on[faces], 0, d).max(1)
+
+
 def coarse(P, T, name, done, more=1.2):
     """The faces of the strips to take away: a strip is one run of edge pieces with the faces that touch it. Coarse is one whose row above has `more` times as many points as its edge."""
     first, one = welded(P); t = one[T]; Q = P[first]; n = len(first); r, _ = rows(t); on = np.zeros(n, bool); on[r[:, :2]] = True; own = np.arange(n)
@@ -43,11 +55,18 @@ def coarse(P, T, name, done, more=1.2):
     for i, j in r[:, :2]:
         own[head(i)] = head(j)
     label = np.array([head(i) if on[i] else -1 for i in range(n)]); touch = np.flatnonzero(on[t].any(1)); mine = label[t[touch]].max(1); off = teeth(P, T); gone = np.zeros(len(T), bool); told = []
+    touching = np.zeros(len(T), bool); touching[touch] = True
     for g in np.unique(mine):
         k = touch[mine == g]; v = np.unique(t[k]); below = np.count_nonzero(on[v]); above = np.count_nonzero(~on[v]); turned = (off[k] > 25).mean(); high = np.linalg.norm(Q[t[k]] - np.roll(Q[t[k]], 1, 1), axis=2).min(1)
         neck = not done and name not in SEWN and np.median(Q[v][:, 1]) > P[:, 1].min() + .6 * np.ptp(P[:, 1]) and np.abs(Q[v][:, 0]).max() < .15 and abs(Q[v][:, 0].mean()) < .03  # there it comes through the band outside of it
         if (above > more * below or neck) and turned > (.4 if neck else .7) and np.median(high) < .014:
-            gone[k] = True; told.append((below, above, float(np.median(Q[v][:, 1]))))
+            tall = heights(Q, r[label[r[:, 0]] == g], t[k], on); strip = (off[k] > 20) & (tall < .0095); gone[k[strip]] = True; loose = k[~strip]; held = ~touching
+            while len(loose):  # what is left of the strip hangs on nothing; the outside holds together
+                on_ = edges_of(t, loose, held)
+                if not on_.any():
+                    break
+                held[loose[on_]] = True; loose = loose[~on_]
+            gone[loose] = True; told.append((below, above, float(np.median(Q[v][:, 1]))))  # a face of the outside that reaches down to the edge stays: without it the hem has a notch
     return gone, told
 
 
@@ -66,7 +85,6 @@ def loops(rim):
 def even(P, T, name, wave=.05):
     """How far each point has to go for the edges to run without kinks: what is shorter than `wave` metres along an edge goes, longer folds stay. The rows next to an edge go along, less and less."""
     from scipy.interpolate import make_smoothing_spline
-    from scipy.spatial import cKDTree
     first, one = welded(P); t = one[T]; Q = P[first]; n = len(first); go = np.zeros((n, 3)); e = np.unique(np.sort(np.stack([t, np.roll(t, -1, 1)], 2).reshape(-1, 2), 1), axis=0); told = []
     for run in loops(rows(t)[0]):
         q = Q[run]; l = np.linalg.norm(np.roll(q, -1, 0) - q, axis=1); long = l.sum()
@@ -77,7 +95,10 @@ def even(P, T, name, wave=.05):
         ring = np.full(n, 99); ring[run] = 0
         for r in range(1, 4):
             m = np.zeros(n, bool); near = ring == r - 1; m[e[near[e[:, 0]], 1]] = True; m[e[near[e[:, 1]], 0]] = True; ring[m & (ring == 99)] = r
-        u = s[:-1]; pointed = name in POINTED and neck; U = u if pointed else np.concatenate([u - long, u, u + long]); y = q if pointed else np.concatenate([q] * 3); f = make_smoothing_spline(U, y, lam=len(run) / long * (wave / 6.2832) ** 4); go[run] = f(u) - q
+        u = s[:-1]; pointed = name in POINTED and neck; U = u if pointed else np.concatenate([u - long, u, u + long]); y = q if pointed else np.concatenate([q] * 3); w = np.ones(len(U))
+        for _ in range(5):  # what stands out of line is not what the line is drawn by
+            f = make_smoothing_spline(U, y, w=w, lam=len(run) / long * (wave / 6.2832) ** 4); w = np.maximum(1 / (1 + (np.linalg.norm(f(U) - y, axis=1) / .003) ** 2), .06)
+        go[run] = f(u) - q
         for r, share in ((1, .6), (2, .3), (3, .1)):  # what is next to it goes along: its picture, with the seams on it, stays where it lies on the cloth
             i = np.flatnonzero(ring == r); d, k = tree.query(Q[i]); i, k = i[d < .05], k[d < .05]; go[i] += (f(at[k]) - fine[k]) * share
         told.append((len(run), float(np.linalg.norm(go[run], axis=1).max() * 1000)))
@@ -130,11 +151,28 @@ def whole(P, uv, T):
     return np.array(T), turned, joined
 
 
+def notches(P, T, name, deep=.009):
+    """Places where an edge goes in and out again by more than `deep` within some centimetres: faces are missing there."""
+    first, one = welded(P); Q = P[first]; out = []
+    for run in loops(rows(one[T])[0]):
+        q = Q[run]; l = np.linalg.norm(np.roll(q, -1, 0) - q, axis=1); long = l.sum()
+        if long < .12 or np.ptp(q, axis=0).max() < .05 or name in SEWN and (np.ptp(q[:, 1]) > .10 * long or np.ptp(q[:, 0]) < .2):
+            continue
+        s = np.concatenate([[0], np.cumsum(l)])[:-1]
+        for i in range(len(q)):
+            d = np.abs((s - s[i] + long / 2) % long - long / 2); near = (d > .012) & (d < .05)
+            if name in SEWN and abs(q[i, 0]) < .03:  # where it opens in front an edge has corners
+                continue
+            if near.sum() > 3 and np.linalg.norm(q[i] - q[near].mean(0)) > .5 * d[near].max() + deep - .012 and l[i] + l[i - 1] > 1.6 * np.linalg.norm(q[(i + 1) % len(q)] - q[i - 1]) and l[i] > .004:
+                out.append(np.round(q[i], 2).tolist())
+    return out
+
+
 def main(name, look):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f)
     if h.get("slot") == "shoes":
         return
-    a = dict(a); fits = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in WHO.items() if "fit_" + k in a}; first = next(iter(fits)); T = a["index"].astype(int); P = {k: np.asarray(compose.garment_points(a, h, k, b)) for k, b in fits.items()}; gone, told = coarse(P[first], T, name, bool(h.get("even")))
+    a = dict(a); fits = {k: compose.Body(compose.cast()[w]["appearance"]) for k, w in WHO.items() if "fit_" + k in a}; first = next(iter(fits)); T = a["index"].astype(int); P = {k: np.asarray(compose.garment_points(a, h, k, b)) for k, b in fits.items()}; gone, told = coarse(P[first], T, name, False) if not h.get("even") else (np.zeros(len(T), bool), [])
     print("%-15s %5d faces, %4d under hems taken away: %s" % (name, len(T), gone.sum(), ", ".join("%d under %d at %.2f m" % x for x in told)))
     a["index"] = a["index"][~gone]; was = a["index"].astype(int); at = np.stack(list(P.values())); new, turned, joined = whole(at, a["uv"], was); print("   needles %d, now %d; %d edges turned, %d points joined" % (needles(at, was).sum(), needles(at, new).sum(), turned, joined)); a["index"] = new.astype(a["index"].dtype)
     if not h.get("even"):
@@ -144,6 +182,10 @@ def main(name, look):
         h["step"] = max(h["step"], float(max(np.abs(v).max() for v in off.values()) / 32700))
         for k, v in off.items():
             a["fit_" + k] = np.round(v / h["step"]).astype("i2")
+    for k in fits:
+        bad = notches(np.asarray(compose.garment_points(a, h, k, fits[k])), a["index"].astype(int), name)
+        if bad:
+            print("   NOTCH on", k, bad)
     if not look:
         h.pop("arrays"); h["even"] = True; pack.write(f, a, **h)
 
