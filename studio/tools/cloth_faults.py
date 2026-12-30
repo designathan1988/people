@@ -66,7 +66,9 @@ def look(h):
                     q = np.array([x for x in np.flatnonzero(q) if E.intersectRay_first((c2[x] + m2[x] * 5e-4).astype(np.float32), m2[x].astype(np.float32), 0., .12)[0] < 0], int)
                     if len(q):
                         deep = max(deep, (a2[q].sum() * 1e4, o2[q].max() * 1000, where(u["rest"][U[q[o2[q].argmax()]]].mean(0))))
-            i = seen[whose[I[seen]] == k]; far = over[i].max() * 1000 if len(i) else 0.; r = dict(name=g["name"], who=h["who"], clip=h["clip"], t=t, skin=area[i].sum() * 1e4, far=far, skin_at=where(rest[F[I[i[over[i].argmax()]]]].mean(0)) if len(i) else "")
+            i = seen[whose[I[seen]] == k]; far = over[i].max() * 1000 if len(i) else 0.; r = dict(name=g["name"], who=h["who"], clip=h["clip"], t=t, skin=area[i].sum() * 1e4, far=far, skin_at=where(rest[F[I[i[over[i].argmax()]]]].mean(0)) if len(i) else ""); r["spot"] = None
+            if len(i):  # the middle of the largest patch, for a picture straight at it
+                q = cKDTree(c[i]).query_ball_point(c[i], .02); b = i[q[np.argmax([area[i[j]].sum() for j in q])]]; r["spot"] = c[b].mean(0).tolist(), m[b].mean(0).tolist()
             u, a, b, _ = g["edges"]; trunk = (g["limb"][g["F"]] < 0).any(1); N = normals(at[k], g["F"])[0]; now = (N[a] * N[b]).sum(1); then = (g["n0"][a] * g["n0"][b]).sum(1); s = (now < np.cos(np.radians(50))) & (then > np.cos(np.radians(30))) & trunk[a] & trunk[b]; l = np.linalg.norm(at[k][u[s, 0]] - at[k][u[s, 1]], axis=1); mid = g["rest"][u[s]].mean(1); r["under"], r["under_far"], r["under_at"] = deep; r["crease"] = l.sum() * 100; r["crease_at"] = ""
             if len(l):
                 q = cKDTree(mid).query_ball_point(mid, .05); r["crease_at"] = where(mid[np.argmax([l[j].sum() for j in q])])

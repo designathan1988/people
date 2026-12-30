@@ -111,6 +111,18 @@ vec3 pressed(int i, vec3 v, float on, float round_) {
 }
 float near_hands() { return kind.y > 1.5 ? 0.022 : 0.01; }
 
+// A cuff reaches past the wrist. When the hand bends there it pushes the cuff out, away from the middle of the forearm, instead of coming through it. The same as cuffed in drape.js.
+vec3 cuffed(vec3 v, int g) {
+	int o = g == 5 ? 0 : 21; vec3 w = v - hands[o].xyz; if (dot(w, w) > 0.0169) return v;
+	vec3 a = limbs[g * 2].xyz, d = limbs[g * 2 + 1].xyz - a; float bent = eased((0.98 - dot(normalize(hands[o + 5].xyz - hands[o].xyz), normalize(d))) / 0.12); if (bent <= 0.0) return v;
+	vec3 e = v - a - d * (dot(v - a, d) / dot(d, d)); float q = length(e); if (q < 0.004) return v; e /= q; float most = -0.05;
+	for (int f = 0; f < 5; f++) {
+		int b = o + 1 + f * 4; vec3 u = hands[b].xyz - hands[o].xyz; float uu = dot(u, u), ue = dot(u, e), t = clamp((dot(u, w) - ue * dot(e, w)) / max(uu - ue * ue, 1e-6), 0.0, 1.0);
+		for (int k = 0; k < 2; k++) { float r = mix(hands[o].w, hands[b].w, t) * 1.2 + 0.010; vec3 y = w - u * t; float c = -dot(e, y), n = sqrt(max(dot(y, y) - c * c, 0.0)), s = c + (n < r * 0.7071 ? sqrt(r * r - n * n) : r * 1.41421 - n); if (n < r * 1.6) most = max(most, s); t = clamp(dot(w + e * s, u) / uu, 0.0, 1.0); }
+	}
+	return v + e * bent * 0.5 * (most + sqrt(most * most + 0.00002));
+}
+
 // How far the arm on this point's side hangs down, from where garments are cut for it.
 float hangs(int i) { int g = points[i].rest.x > 0.0 ? 0 : 1; vec3 d = normalize(limbs[g * 4 + 9].xyz - limbs[g * 4 + 8].xyz); int b = (51 + g) * 3; float from = -(bones[b].y * d.x + bones[b + 1].y * d.y + bones[b + 2].y * d.z), now = -dot(d, vec3(bones[126].y, bones[127].y, bones[128].y)); return clamp((now - from) / (0.90 - from), 0.0, 1.0); }
 bool drawn(int i) { return int(points[i].more.z & 255u) < 5 && dot(abs(points[i].pit.xyz), vec3(1.0)) * hangs(i) > 0.004; } // drawn tight beside an armpit: the skin there says nothing
@@ -157,7 +169,7 @@ void main() {
 		float fold = kind.y < 0.5 && kind.x > 0.5 ? sat * smoothstep(0.0, 1.0, (knee + 0.05 - p.rest.y) / 0.11) * (1.0 - smoothstep(0.0, 1.0, (p.rest.z - fall.z + 0.02) / 0.10)) : 0.0; // what reaches below the knees behind the legs bends there with them
 		for (int k = 0; k < 4; k++) { int b = bone(p.worn.x, k); if (fold > 0.0 && (b == 43 || b == 44)) { float w = s[k] * fold; int shin = b - 40; aim += w * carried(shin, p.rest.xyz); up += w * vec3(bones[shin * 3].y, bones[shin * 3 + 1].y, bones[shin * 3 + 2].y); e += w * turned(shin, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); s[k] -= w; } else if (lies_ && (b == 43 || b == 44 || b == 3 || b == 4)) { float w = s[k] * sat; aim += w * carried(27, p.rest.xyz); up += w * vec3(bones[27 * 3].y, bones[27 * 3 + 1].y, bones[27 * 3 + 2].y); s[k] -= w; } aim += s[k] * carried(b, p.rest.xyz); up += s[k] * vec3(bones[b * 3].y, bones[b * 3 + 1].y, bones[b * 3 + 2].y); e += s[k] * turned(b, vec3(p.rest.x, 0.0, p.rest.z - fall.z)); }
 		if (kind.x > 0.5) { float on = smoothstep(fall.x, fall.y, p.rest.y) * p.way.w; if (on > 0.0) { e = normalize(e + 1e-9); float v = past(aim, e, kind.z); aim += e * on * 0.5 * (v + sqrt(v * v + 0.00012)); } }
-		float on = lies_ && own < 4 ? laid(i, aim) : 0.0; aim = pressed(i, aim, on, lies_ ? 0.035 : 0.045); state[count * 4 + i] = vec4(aim, on);
+		float on = lies_ && own < 4 ? laid(i, aim) : 0.0; aim = pressed(i, aim, on, lies_ ? 0.035 : 0.045); if (own == 5 || own == 7) aim = cuffed(aim, own); state[count * 4 + i] = vec4(aim, on);
 		if (first == 1) { state[i] = state[count + i] = state[count * 2 + i] = vec4(aim, 0.0); return; }
 		vec3 now = state[i].xyz, old = state[count + i].xyz; now = mix(now, (hop * vec4(now, 1.0)).xyz, 0.8); old = mix(old, (hop * vec4(old, 1.0)).xyz, 0.8);
 		vec3 v = (now - old) * 0.965; float l = length(v); if (l > 0.03) v *= 0.03 / l;
