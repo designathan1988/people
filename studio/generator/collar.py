@@ -1,5 +1,5 @@
 """collar.py [look] [garment ...] : the collar of a jacket falls in one clean line and lies on its back and shoulders, on everyone who wears that cut. Its outer edge had come out in waves, and in places had sunk into the cloth beneath.
-A collar is two layers of 440 points and the narrow band between them. What stands round the neck is left as it is; only the half that falls moves, most at its edge. Once per garment (flag "collar"). look : only tells."""
+A collar is two layers and the narrow band between them (756 faces each and 244 in a jacket, some 1,350 and 208 in a shirt, whose foot is sewn on where it belongs). What stands round the neck is left as it is; only the half that falls moves, most at its edge. Once per garment (flag "collar"). look : only tells."""
 import os
 import sys
 
@@ -14,7 +14,7 @@ import hems
 import pack
 import paths
 
-ROOM = .0045; G = np.linspace(0, 1, 5); SPOT = np.array([(i, j, 1 - i - j) for i in G for j in G if i + j <= 1.001]); BINS = 61
+SHIRTS = ("shirt", "shirt_fitted", "shirt_short", "polo", "denim_jacket"); ROOM = .0045; G = np.linspace(0, 1, 5); SPOT = np.array([(i, j, 1 - i - j) for i in G for j in G if i + j <= 1.001]); BINS = 61
 
 
 def cloud(P, T):
@@ -39,7 +39,7 @@ def main(name, look):
     f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); uv = a["uv"] / 65535 * h["metres"]; off = {k: a["fit_" + k] * h["step"] for k in clear.WEARERS if "fit_" + k in a}
     import scipy.sparse as sp
     import scipy.sparse.csgraph as cg
-    part = cg.connected_components(sp.csr_matrix((np.ones(T.size), (T.ravel(), np.roll(T, 1, 1).ravel())), (len(uv), len(uv))), False)[1][T[:, 0]]; ids, size = np.unique(part, return_counts=True); layers = [k for k, s in zip(ids, size) if s == 756]; band = next(k for k, s in zip(ids, size) if s == 244)
+    part = cg.connected_components(sp.csr_matrix((np.ones(T.size), (T.ravel(), np.roll(T, 1, 1).ravel())), (len(uv), len(uv))), False)[1][T[:, 0]]; ids, size = np.unique(part, return_counts=True); shirt = name in SHIRTS; layers = [k for k, s in zip(ids, size) if (1200 < s < 1500 if shirt else s == 756)]; band = [k for k, s in zip(ids, size) if (59 < s < 261 if shirt else s == 244)]; layers = sorted(layers, key=lambda k: np.ptp(uv[T[part == k]].reshape(-1, 2), axis=0).min())[:2]; assert len(layers) == 2, name  # the two of them are the narrowest pieces of that size
     if h.get("collar") and not look:
         return print(name, "has been done")
     points = lambda fit, w: np.asarray(compose.garment_points({**a, "fit_" + fit: off[fit] / h["step"]}, h, fit, clear.body(w)[0])); most = 0
@@ -54,7 +54,7 @@ def main(name, look):
         if look:
             continue
         def carry():
-            go = np.zeros((len(uv), 3)); v = np.concatenate([c["v"] for c in all_]); go[v] = np.concatenate([c["go"] for c in all_]); b = np.unique(T[part == band]); go[b] = go[v[cKDTree(P[v]).query(P[b])[1]]]; off[fit] = off[fit] + go; return np.linalg.norm(go, axis=1).max()
+            go = np.zeros((len(uv), 3)); v = np.concatenate([c["v"] for c in all_]); go[v] = np.concatenate([c["go"] for c in all_]); b = np.unique(T[np.isin(part, band)]); b = b[cKDTree(P[v]).query(P[b])[0] < .012]; go[b] = go[v[cKDTree(P[v]).query(P[b])[1]]]; off[fit] = off[fit] + go; return np.linalg.norm(go, axis=1).max()
         most = max(most, carry()); u = np.linspace(0, 1, BINS); smooth = lambda x, k: gaussian_filter1d(x, k, axis=0, mode="nearest")
         def spread(move, whole_=False):
             for c in all_:
@@ -63,7 +63,8 @@ def main(name, look):
         def filled(x, many):
             have = many > 0; x[have] /= many[have, None]; return np.stack([np.interp(u, u[have], x[have, i]) for i in range(3)], 1)
         rim = np.unique(hems.rows(one[jacket])[0][:, :2]); first = hems.welded(P)[0]
-        for turn in range(3):  # behind the neck the foot of the collar comes to where the jacket ends; in front it meets the lapels and stays
+        part_ = np.ones((BINS, 1)); room = ROOM + .0012 * shirt
+        for turn in range(0 if shirt else 3):  # behind the neck the foot of the collar comes to where the jacket ends; in front it meets the lapels and stays
             pull = np.zeros((BINS, 3)); many = np.zeros(BINS); back = np.zeros((BINS, 3))
             for w in clear.WEARERS[fit]:
                 P_ = points(fit, w); J = clear.body(w)[0].joints; r = P_[first[rim]]; r = r[(r[:, 1] > J[26, 1] - .07) & (np.abs(r[:, 0]) < .11)]; tree, S, N = cloud(P_, T[out])
@@ -75,7 +76,7 @@ def main(name, look):
             for w in clear.WEARERS[fit]:
                 P_ = points(fit, w); tree, S, N = cloud(P_, T[out]); near = cKDTree(P_[first[rim]])
                 for c in all_:
-                    q = P_[c["s"]]; d, i = tree.query(q); g = ((q - S[i]) * N[i]).sum(1); ok = near.query(S[i])[0] > .009; b = np.round(c["l"] * (BINS - 1)).astype(int)[ok]; np.add.at(pull, b, (N[i] * np.clip(ROOM - g, -.015, .015)[:, None])[ok]); np.add.at(many, b, 1)
+                    q = P_[c["s"]]; d, i = tree.query(q); g = ((q - S[i]) * N[i]).sum(1); ok = near.query(S[i])[0] > .009; b = np.round(c["l"] * (BINS - 1)).astype(int)[ok]; np.add.at(pull, b, (N[i] * np.clip(room - g, -.015, .015)[:, None])[ok]); np.add.at(many, b, 1)
             most = max(most, spread(smooth(filled(pull, many) * part_, 3) * .7))
         lie = [((q - S[i]) * N[i]).sum(1) for w in clear.WEARERS[fit] for P_ in [points(fit, w)] for tree, S, N in [cloud(P_, T[out])] for c in all_ for q in [P_[c["s"]]] for i in [tree.query(q)[1]]]; print("   %s %s: the edge lies %.1f to %.1f mm over the cloth" % (name, fit, min(x.min() for x in lie) * 1000, max(x.max() for x in lie) * 1000))
     if look:
@@ -87,5 +88,5 @@ def main(name, look):
 
 
 if __name__ == "__main__":
-    for name in [x for x in sys.argv[1:] if x != "look"] or ["blazer", "blazer_fitted", "coat"]:
+    for name in [x for x in sys.argv[1:] if x != "look"] or ["blazer", "blazer_fitted", "coat", *SHIRTS]:
         main(name, "look" in sys.argv[1:])
