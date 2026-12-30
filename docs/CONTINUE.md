@@ -1,6 +1,6 @@
 # Continue here
 
-State of 26 December 2026. Read this whole file, then `docs/HOW_TO_ADD.md` (how every piece is made). The order itself is `kit-pessoas/PROMPT.md`, which the owner attaches; it still holds. Talk to the owner in Brazilian Portuguese, in short sentences. Code, file names, documents and commit messages in English.
+State of 30 December 2026. Read this whole file, then `docs/HOW_TO_ADD.md` (how every piece is made). The order itself is `kit-pessoas/PROMPT.md`, which the owner attaches; it still holds. Talk to the owner in Brazilian Portuguese, in short sentences. Code, file names, documents and commit messages in English.
 
 ## What this is
 
@@ -60,7 +60,11 @@ python3 studio/tools/build_web.py <out>                          # the page for 
 2. The ten pictures of each of the 16 people (`pictures/`) and the street of 50 again; open each one alone.
 3. The live page of the owner holds the state of 26 December, 23:13 UTC (263 MB of 268). After any change of the page or its data: `build_web.py`, test the result, update it; smaller files first, the limit counts at every step.
 4. Speed on a real graphics card was never measured: open `res://people/demo/measure.tscn`, F6, or press M in the demo.
-5. Known flaws: the corners of the hood of `hoodie` stand over the shoulders like small horns (solving it as a plate, whole or at the corners only, drew the hood together or tore its cords: another way is needed); a small rip in the side of `skirt_midi` when sitting; the dress of 4 crumples between the knees; the jacket of 11 bulges behind the arm when sitting; pocket flaps are only drawn; `tee` hem on 8 at `motoRide`; the tie of 11 is ragged at medium when seen closer than it ever is; ears lack fine relief; women 0 to 4 are more alike than real people; boys' shoulders are 4 to 5 cm wide of the mean, because the joints are fixed; index finger tips of men have one corner.
+5. Known flaws, after everything was measured with `cloth_faults.py`: a spot of skin behind the arm of 0 in `angry` and `nervous` (`tee_fitted` has very short sleeves), the shirt tail of 8 and trousers through one another beneath the seat when sitting or crouching; the corners of the hood of `hoodie` stand over the shoulders like small horns (solving it as a plate, whole or at the corners only, drew the hood together or tore its cords: another way is needed); a small rip in the side of `skirt_midi` when sitting; the dress of 4 crumples between the knees; the jacket of 11 bulges behind the arm when sitting; pocket flaps are only drawn; `tee` hem on 8 at `motoRide`; the tie of 11 is ragged at medium when seen closer than it ever is; ears lack fine relief; women 0 to 4 are more alike than real people; boys' shoulders are 4 to 5 cm wide of the mean, because the joints are fixed; index finger tips of men have one corner.
+
+## How cloth faults are found
+
+Not by looking. `studio/tools/cloth_frames.cjs` writes down what the page works out, `studio/tools/cloth_faults.py` measures it with libigl, and prints who, when and where. When a fault has a number, find the step it is born in: take out one step of `drape.js` at a time, measure again (seconds), and correct that step in `drape.js` and in `people_drape.glsl` alike. On 30 December this found in an afternoon what pictures had not in days: cloth tied to far skin, threads that would not give way at the belly, a shirt front 15 mm inside the chest.
 
 ## Do not do again
 
