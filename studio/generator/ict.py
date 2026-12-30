@@ -33,11 +33,31 @@ def closed(d, touch=.012):
     return d
 
 
+def trimmed(d, keep=.45, neck=.86):
+    """The tips of gum between the teeth reached a third of the way down them, and under a smiling lip showed as a row of thorns. They keep `keep` of that length, and every tooth is as wide at its neck as `neck` of its widest place, so that no gap opens where they were."""
+    p = d["p"] = d["p"].copy(); q = p.astype(float); span = list(zip(TEETH[:-1], TEETH[1:])); gum = np.unique(d["fv"][d["material"] == "M_GumsTongue"])
+    from scipy.spatial import cKDTree
+    for row, up in ((span[:16], 1), (span[16:], -1)):  # up: away from the biting edge
+        mid = np.array([q[a:b].mean(0) for a, b in row]); a, b = row[0][0], row[-1][1]; near = gum[cKDTree(q[a:b]).query(q[gum])[0] < .16]; near = near[q[near, 2] > 5]
+        k = np.linalg.norm(q[near][:, None, [0, 2]] - mid[None][..., [0, 2]], axis=2).argmin(1); edge = np.zeros(16)
+        for i in range(16):
+            v = mid[min(i + 1, 15)] - mid[max(i - 1, 0)]; v[1] = 0; v /= np.linalg.norm(v); m = near[(k == i) & (np.abs((q[near] - mid[i]) @ v) < .14)]; edge[i] = np.nan if not len(m) else (q[m, 1] * up).min()  # where the gum ends in the middle of the tooth
+        edge = np.interp(np.arange(16), np.flatnonzero(np.isfinite(edge)), edge[np.isfinite(edge)])
+        order = np.linalg.norm(q[near][:, None, [0, 2]] - mid[None][..., [0, 2]], axis=2); w = 1 / (order + .05) ** 3; line = (w * edge).sum(1) / w.sum(1); y = q[near, 1] * up; low = np.maximum(line - y, 0); p[near, 1] = ((y + low * (1 - keep)) * up).astype(p.dtype)
+        for i, (a, b) in enumerate(row):
+            v = mid[min(i + 1, 15)] - mid[max(i - 1, 0)]; v[1] = 0; v /= np.linalg.norm(v); s = (q[a:b] - mid[i]) @ v; h = q[a:b, 1] * up; wide = np.abs(s).max(); want = np.ones(b - a)
+            for j in range(b - a):
+                level = np.abs(h - h[j]) < .07; want[j] = max(1, min(1.5, neck * wide / max(np.abs(s[level]).max(), 1e-6)))
+            fade = np.clip((edge[i] + .25 - h) / .12, 0, 1)  # what lies in the gum stays as slim as it is
+            p[a:b] += ((s * (want - 1) * fade)[:, None] * v).astype(p.dtype)
+    return d
+
+
 @functools.lru_cache(None)
 def load():
     """p neutral points, identity 100 modes, expression named moves, vt/fv/ft/material. Its own unit is about a centimetre."""
     if os.path.exists(CACHED):
-        return closed(dict(np.load(CACHED)))
+        return trimmed(closed(dict(np.load(CACHED))))
     files = sorted(f[:-4] for f in os.listdir(paths.ICT) if f.endswith(".obj"))
     names = [f for f in files if not f.startswith("identity") and f != "generic_neutral_mesh"]
     modes = ["identity%03d" % i for i in range(100)]
@@ -56,4 +76,4 @@ def load():
     d = dict(p=r[0], identity=np.stack(r[1:101]) - r[0], expression=np.stack(r[101:]) - r[0], names=np.array(names),
              vt=np.array(vt, "f4"), fv=np.array(fv, "i4"), ft=np.array(ft, "i4"), material=np.array(mat))
     np.savez(CACHED, **d)
-    return closed(d)
+    return trimmed(closed(d))
