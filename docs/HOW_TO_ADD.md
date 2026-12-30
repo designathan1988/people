@@ -250,7 +250,7 @@ It is `urbs-001` (private, by the same owner). It is only ever read from here; n
 - `python3 studio/tools/fits_game.py <clone>` holds all of that against the copy the game has, and the movements its `people_draw.json` plays. It is one of the checks (`GAME` names the clone).
 - Its project stops a script at any warning. `python3 studio/tools/as_in_game.py` compiles the add-on under those very settings.
 - It dresses children by their own closed list. Here too: `PeopleLibrary.dressed` is the one door every look goes through; the lists are `children` in `variety.json`.
-- `crowd_motion.people` tells how fast the ground goes by in each movement, for each of the four fits: `clips` men, `clips_f` women, `clips_g` girls, `clips_b` boys. Multiply by the hip of the body over `height`. Until 30 December 2026 the first two held the children's.
+- `crowd_motion.people` tells how fast the ground goes by in each movement, for each of the four fits: `clips` men, `clips_f` women, `clips_g` girls, `clips_b` boys. Multiply by the hip of the body over `height`. Until 30 December 2026 the first two held the children's. The speeds are measured at the soles since that day (`footing.pace`); by the ankles they had been 5 to 19 per cent too slow, and feet slid 3 to 4 cm. Now none slides more than 18 mm in any walk or run (`check_feet.py`), the five movements told as sliding before (`walkN2`, `walkShuffle`, `walkDrunk`, `runInjured`, `standUp`) no more than 16.
 - It draws with a lens of 35 to 55 degrees and changes levels by height on the screen, with MSAA, SMAA and FSR 1, never TAA.
 
 ## Working fast

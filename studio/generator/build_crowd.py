@@ -7,8 +7,10 @@ import os
 import numpy as np
 
 import compose
+import footing
 import pack
 import paths
+import retarget
 from build_people import picture as picture_of
 from compose import read, unit
 
@@ -43,6 +45,9 @@ def motion():
                 go(b_)
             Q = Q[:, keep]; Q[Q[..., 3] < 0] *= -1; rows_r.append(Q); rows_p.append(P[:, keep]); feet = P[:, [names.index("foot_l"), names.index("foot_r")]]; way = np.diff(feet, axis=0) * (n - 1) / c["seconds"]; high = (feet[1:, :, 1] + feet[:-1, :, 1]) / 2; stands = high < high.min(0) + .025
             speed, side = (float(-np.median(way[..., k][stands])) if c["name"].startswith(("walk", "run")) else 0.0 for k in (2, 0))  # how fast the ground goes by under the standing foot
+            if speed or side:  # that was by the ankles, fifteen times a second: a first guess for the soles
+                fine = int(c["seconds"] * 60) + 1; x = np.linspace(0, c["seconds"], fine); i = np.clip(np.searchsorted(t, x, "right") - 1, 0, max(len(t) - 2, 0)); f = np.clip((x - t[i]) / np.maximum(t[i + 1] - t[i], 1e-6), 0, 1)[:, None]; turn = unit(m["rotation"][c["start"]:c["start"] + c["frames"]] / 32767); a, d = turn[i], turn[i + 1]; d = np.where((a * d).sum(-1, keepdims=True) < 0, -d, d)
+                W = retarget.globals_(unit(a * (1 - f[..., None]) + d * f[..., None])); A = retarget.places(W, J, (pel[i] * (1 - f) + pel[i + 1] * f - h["pelvis_rest"]) * k + J[27])[:, footing.FEET]; U = footing.under(W[:, footing.FEET], W[:, footing.TOES], A, body); was = footing.slides(U, (side, speed), 60); side, speed = (float(v) for v in footing.pace(U, (side, speed), 60)); print("   %s %-12s %.3f m/s, soles slide %2.0f mm (%2.0f before)" % (g, c["name"], speed, footing.slides(U, (side, speed), 60) * 1000, was * 1000))
             book.append(dict(name=c["name"], speed=round(speed, 3), side=round(side, 3), height=round(float(J[27, 1]), 4), start=at, frames=n, seconds=c["seconds"], loops=c["loops"])); at += n
         r = np.concatenate(rows_r); p = np.concatenate(rows_p); arrays["turn_" + g] = picture(r); arrays["place_" + g] = picture(np.concatenate([p, p[..., :1] * 0], -1)); arrays["joints_" + g] = J[keep].astype("f4"); clips[g] = book; print(g, r.shape)
     size = pack.write(os.path.join(compose.LIB, "crowd_motion.people"), arrays, kind="crowd_motion", rate=RATE, bones=len(keep), keep=keep, home=[home(i) for i in range(53)], clips=clips["m"], clips_f=clips["f"], clips_g=clips["g"], clips_b=clips["b"]); print(size / 1e6, "MB")

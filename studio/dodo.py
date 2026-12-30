@@ -78,7 +78,7 @@ def task_body_levels():
 def task_crowd():
     """what the game reads for everybody: movements from afar, strands, small pictures"""
     hair = data(*(f"hair/{n}.people" for n in names("hair"))); cuts = config_changed({n: arrays(f, ("strands_game",)) for n, f in zip(names("hair"), hair)})
-    yield dict(name="motion", actions=[run("build_crowd", "motion")], file_dep=data("library/core.people", *("library/motion_%s.people" % w for w in ("man", "woman", "boy", "girl"))) + code("build_crowd"), targets=data("library/crowd_motion.people"))
+    yield dict(name="motion", actions=[run("build_crowd", "motion")], file_dep=data("library/core.people", *("library/motion_%s.people" % w for w in ("man", "woman", "boy", "girl"))) + code("build_crowd", "footing", "retarget"), targets=data("library/crowd_motion.people"))
     yield dict(name="strands", actions=[run("build_crowd", "strands", "same_strands")], file_dep=code("build_crowd"), uptodate=[cuts], targets=data("library/strands.people"))
     yield dict(name="paint", actions=[run("build_crowd", "paint")], file_dep=data("skins/face_marks.png", "skins/body_marks.png", *(f"outfits/{n}_info.png" for n in names("outfits"))) + code("build_crowd"), targets=data("library/paint.people"), task_dep=["trims"])
 

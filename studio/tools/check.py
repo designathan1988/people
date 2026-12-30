@@ -62,6 +62,7 @@ CHECKS = [  # name, what it depends on, how it is run
     ("numbers", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/same_numbers.py"], python(f"python3 {TOOLS}/same_numbers.py", r"\b0 faults")),
     ("as in game", ["people/addons/**", "people/demo/**", "people/library/*.json", "studio/tools/as_in_game.py", "studio/tools/godot/wardrobe.gd"], python(f"python3 {TOOLS}/as_in_game.py", r"settings, 0 faults")),
     ("fits game", [*GAME, "studio/tools/fits_game.py"], python(f"[ -d '{THEGAME}' ] || {{ echo 'no clone of the game: 0 faults'; exit; }}; python3 {TOOLS}/fits_game.py '{THEGAME}'", r"\b0 faults")),
+    ("feet", ["people/library/*motion*", "studio/generator/footing.py", "studio/tools/check_feet.py"], python(f"python3 {TOOLS}/check_feet.py", r"\b0 faults")),
     ("strands", ["people/hair/*", "studio/tools/check_strands.py"], python(f"python3 {TOOLS}/check_strands.py", r"\b0 faults|no fault")),
     ("levels", GAME, python(f"python3 {TOOLS}/check_levels.py", r"\b0 faults")),
     ("movements", [*PAGE, "people/library/*", "studio/tools/try_moves.cjs"], page("try_moves.cjs", "faults 0")),

@@ -129,3 +129,27 @@ def planted(R, hip, ref, step, loop, walk=False, flat=False, apart=None, turnout
         need = np.maximum(-higher(full if walk or seat else bent), 0).max(1); hip[:, 1] -= gaussian_filter1d(maximum_filter1d(need, 5), 1.5, mode="nearest")
     R = r.legs(R, J, hip, B, F, T, K - (H + A0) / 2)
     return (np.concatenate([R[n:2 * n], R[n:n + 1]]), np.concatenate([hip[n:2 * n], hip[n:n + 1]])) if loop else (R, hip)
+
+
+def slides(U, v, rate):
+    """The farthest a point of the soles goes over the ground while it carries, metres, where the ground goes by at `v` (x, z; metres a second). U: see under. Touching is not enough: a foot dragged forward touches too."""
+    W = U + (np.arange(len(U)) / rate)[:, None, None, None] * np.array([v[0], 0, v[1]]); low = U[..., 1] - np.percentile(U[..., 1].min((1, 2)), 20); fast = np.linalg.norm(np.gradient(W[..., [0, 2]], axis=0), axis=-1) * rate; most = 0.0
+    for e in range(2):
+        for k in range(4):
+            on = np.r_[False, (low[:, e, k] < .006) & (fast[:, e, k] < .5 * max(np.hypot(*v), .5)), False]
+            for i, j in zip(np.flatnonzero(~on[:-1] & on[1:]), np.flatnonzero(on[:-1] & ~on[1:])):
+                if j - i > 4:
+                    q = W[i + 1:j - 1, e, k][:, [0, 2]]; most = max(most, np.linalg.norm(q - np.median(q, 0), axis=1).max())
+    return most
+
+
+def pace(U, first, rate):
+    """How fast the ground goes by (x, z) for the feet that carry to stand still upon it: the way of the points that touch, begun at a first guess; of all guesses the one with which they slide least. From the ankles, which rise and fall
+    while the sole still stands, it came out 5 to 19 per cent too slow."""
+    w = -np.gradient(U[..., [0, 2]], axis=0) * rate; on = U[..., 1] - np.percentile(U[..., 1].min((1, 2)), 20) < .004; v = np.array(first, float); tried = [v]
+    for _ in range(4):
+        near = on & (np.linalg.norm(w - v, axis=-1) < .35 * max(np.hypot(*v), .5))
+        if near.sum() < 12:
+            break
+        v = np.median(w[near], 0); tried += [v, (v + tried[0]) / 2]
+    return min(tried, key=lambda v: slides(U, v, rate))
