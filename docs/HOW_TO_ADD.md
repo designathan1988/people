@@ -206,6 +206,8 @@ Pull, comb, cut and grow work with a round brush; its size is the slider beside 
 
 - `node studio/tools/try_hands.cjs 0 "tool=pull;drag=.62,.55>.85,.35:50;shot=a;up;wait=120;shot=b"` works the page's own loop with a mouse and takes pictures.
 - `node studio/tools/try_live.cjs` goes through 38 situations of use. `node studio/tools/measure_calm.cjs 0 4` tells what moves by itself. `node studio/tools/measure_eyes.cjs all` tells how far eyes are open.
+- `node studio/tools/cloth_frames.cjs FOLDER who[:slot=garment+slot=garment],... clip@second+second,...` then `python3 studio/tools/cloth_faults.py FOLDER [show]` measures garments in motion with libigl instead of by eye: cm2 of skin that comes in front of its cloth, cm2 of a garment that comes through the one over it, cm of sharp folds that are not there at rest, faces that cross. Each with the person, the movement and the place on the body. A frame takes about 0.06 s to judge. Do this before taking any picture.
+- `python3 studio/generator/front.py [garment]`: the shirt front, collar and tie of a jacket, set between skin and jacket for everyone who wears it (OSQP). Needed again when bodies or a jacket change; then doit.
 - `node studio/tools/measure_physics.cjs 0,6 walkN1,run 1.5` counts the points of hair and cloth that are inside of skin or cloth, against the real surfaces and not against the simulation's own field. Keep hair under 0.5 % and cloth under 1.5 %.
 
 ## Build everything again
@@ -259,7 +261,7 @@ It is `urbs-001` (private, by the same owner). It is only ever read from here; n
 
 Making the models is quick; what takes long is looking and checking on a machine without a graphics card. So:
 
-1. `cd studio && doit -n 4` makes again only what a change touches, by the content of the files (`pip install doit`). Nothing changed: 5 seconds, against 6 to 7 minutes for everything. `doit list` names the steps, `doit info people:8` says why one would run.
+1. `cd studio && doit -n 4` makes again only what a change touches, by the content of the files (`pip install doit libigl osqp`). Nothing changed: 5 seconds, against 6 to 7 minutes for everything. `doit list` names the steps, `doit info people:8` says why one would run.
 2. `python3 studio/tools/check.py` after a change. Every check remembers the files it depends on and is left out when they are the same. `check.py clean` once, before a delivery: an empty project, no caches.
 3. `studio/tools/parity.py` compares page, game and generator in numbers: bodies, clothes and all 53 bones of the 16 people in the 61 movements, in half a minute. What agrees there needs no second look in Godot; `same_numbers.py` does the same for the constants of hair and cloth. A change of a shader is compiled in a second by `check.py shaders` (`apt install glslang-tools`).
 4. Correct on the page (some seconds a picture), Godot once at the end of a stage.

@@ -1,0 +1,23 @@
+// node cloth_frames.cjs folder who[:slot=garment+slot=garment],... clip@second+second,... : what the page works out, written down for cloth_faults.py: the skin (which faces are drawn) and every garment that moves, at those moments of those movements.
+// One .json and one .bin (float32 and uint32 one after the other) for each person and movement.
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '../..'), kind = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.css': 'text/css' };
+const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': kind[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+(async () => {
+  const [, , folder, people, clips] = process.argv; fs.mkdirSync(folder, { recursive: true }); await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }); p.setDefaultTimeout(600000); p.on('pageerror', e => { console.log('error', e.message); process.exitCode = 1; });
+  await p.goto(`http://127.0.0.1:${server.address().port}/studio/index.html`); await p.waitForFunction(() => window.app?.studio?.hair);
+  for (const one of people.split(',')) for (const c of clips.split(',')) {
+    const [who, other] = one.split(':'), [clip, at] = c.split('@'), r = await p.evaluate(async ([who, other, clip, times]) => {
+      const s = app.studio, R = s.R; s.changing = true; if (!R.told) { const hide = R.hide.bind(R); R.hide = h => { R.told = h; hide(h); }; }
+      if (window.dressed !== who + other) { const a = structuredClone((await (await fetch('../people/library/cast.json')).json()).cast[+who].appearance); for (const q of (other ?? '').split('+').filter(Boolean)) { const [slot, name] = q.split('='); if (slot === 'full') a.outfit.top = a.outfit.bottom = null; else a.outfit.full = null; a.outfit[slot] = name === 'none' ? null : { name }; } await app.wear(a); window.dressed = who + other; }
+      s.changing = true; const P = s.person, core = P.core, n = core.body_points ?? P.count, parts = [], head = { who, other, clip, points: n, garments: [], frames: [] }, put = a => { parts.push(new Uint8Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength))); return a.length; };
+      const T = Uint32Array.from(R.bodyIndex, i => core.point[i]), drawn = Uint32Array.from(core.face_of, f => f < 0 || !R.told?.[f] ? 1 : 0); let most = 0; for (const i of T) most = Math.max(most, i); head.points = most + 1; head.skin = put(T); head.drawn = put(drawn); head.bare = put(Float32Array.from(P.base.subarray(0, head.points * 3)));
+      for (const d of s.outfit.drapes) head.garments.push({ name: d.c.d.name, slot: d.c.slot, points: d.c.P.length / 3, index: put(Uint32Array.from(d.c.index, i => d.c.d.same[i])), rest: put(Float32Array.from(d.c.P)), limb: put(Float32Array.from(d.limb)) });
+      const skin = () => { const m = P.matrices, B = P.now ?? P.base, A = new Float32Array(head.points * 3); for (let i = 0; i < head.points; i++) for (let k = 0; k < 4; k++) { const w = core.shares[i * 4 + k] / 65535; if (!w) continue; const q = core.bones[i * 4 + k] * 16, o = i * 3; for (let e = 0; e < 3; e++) A[o + e] += w * (m[q + e] * B[o] + m[q + 4 + e] * B[o + 1] + m[q + 8 + e] * B[o + 2] + m[q + 12 + e]); } return A; };
+      s.clip = clip; let t = Math.max(0, times[0] - 1); s.t = t; P.pose(clip, t); s.outfit.settle(s, 40);
+      for (const at of times) { while (t < at - 1e-6) { t += 1 / 60; s.t = t; P.pose(clip, t); s.outfit.move(0); } put(skin()); for (const d of s.outfit.drapes) put(Float32Array.from(d.at)); head.frames.push(at); }
+      let size = 0; for (const q of parts) size += q.length; const all = new Uint8Array(size); size = 0; for (const q of parts) { all.set(q, size); size += q.length; } let text = ''; for (let i = 0; i < all.length; i += 32768) text += String.fromCharCode(...all.subarray(i, i + 32768)); return { head, data: btoa(text) };
+    }, [who, other ?? '', clip, at.split('+').map(Number)]); const f = path.join(folder, `${who}_${(other ?? '').replace(/[=+]/g, '-')}_${clip}`); fs.writeFileSync(f + '.json', JSON.stringify(r.head)); fs.writeFileSync(f + '.bin', Buffer.from(r.data, 'base64')); console.log(path.basename(f));
+  }
+  await b.close(); server.close();
+})().catch(e => { console.error(e); process.exit(1); });
