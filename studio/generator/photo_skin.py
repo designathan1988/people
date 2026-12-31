@@ -12,6 +12,7 @@ import numpy as np
 import scipy.io
 from numba import njit
 
+import bare_brow
 import pack
 import paths
 from real_faces import HOME, meet, model, vertex_normals
@@ -126,7 +127,7 @@ def one(job):
     E = E + here * (.30 + .70 * fair) * (1 - edge) * (1 - .8 * lip) * (flush * (1 + .22 * cloud) + .11 * cloud); D = D + here * fair * (1 - edge) * .035 * cloud; E = E - lip * (.55 if look["skin"]["age"] == 0 else 0)  # a child's lips are pale beside a woman's
     # an ear has one colour from rim to bowl, a little redder than the cheek; the shared skin has a red rim, a pale bowl and a red stain on the skull above
     v_, u_ = 1 - (np.arange(SIZE)[:, None] + .5) / SIZE, (np.arange(SIZE)[None] + .5) / SIZE; ear = step(.095, .075, .4 - np.abs(u_ - .4)) * step(.545, .565, v_) * step(.775, .755, v_) * here; near = here * step(5.6, 6.8, X) * step(-4.6, -3.4, y) * step(8.6, 7.0, y) * step(4.5, 2.5, z); L = blood_s / B0 + E; lb = even(L, here * (lip < .05), 5); E = E - (lb - cb * (1.0 + .16 * fair)) * .9 * blur(ear, 1.5) - np.maximum(lb - cb, 0) * .9 * near * (1 - blur(ear, 1.5))
-    out = np.dstack([.5 + D / (2 * RANGE), .5 + E / (2 * RANGE), hair]); cv2.imwrite(os.path.join(paths.PEOPLE, "faces", name + "_skin.jpg"), np.round(np.clip(out, 0, 1) * 255).astype("u1")[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]); del from_mark, lm
+    out = np.dstack([.5 + D / (2 * RANGE), .5 + E / (2 * RANGE), hair]); cv2.imwrite(os.path.join(paths.PEOPLE, "faces", name + "_skin.jpg"), bare_brow.clean(np.round(np.clip(out, 0, 1) * 255).astype("u1"))[0][..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]); del from_mark, lm
     return "%s photo %d tone %.2f brow %.2f says %.2f" % (name, photo, T0, strong, say.mean())
 
 
