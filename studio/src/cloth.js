@@ -4,7 +4,7 @@
 //   2 threads do not stretch; that they are pushed together they do not resist, cloth folds, but it bends evenly
 //   3 what is worn close goes with the body, what hangs is free: by how far it is made to stand off the skin, and a top below the hips; open edges bend along themselves
 //   4 the body is solid as it stands now, so are floor and seat, and a garment is for what is worn over it
-//   5 buttons, zip pulls and strips are no cloth of their own: each goes with the face of the garment it is sewn to (generator/sewn.py)
+//   5 buttons, zip pulls and strips are no cloth of their own: each goes with the face of the garment it is sewn to (generator/fastened.py)
 import { LIMB } from './solid.js';
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const STEPS = 4, H = 1 / 60 / STEPS, G = 9.8, SWIFT = 6, TURNS = 2, STRETCH = .95, SOFT = .2, EVEN = 4, PULL = .0004; // small steps in a sixtieth of a second; the fastest a point goes, metres a second; the most the body draws it in a small step, metres
