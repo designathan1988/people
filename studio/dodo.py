@@ -31,7 +31,7 @@ def arrays(path, leave=()):
     for k in sorted(a):
         if not k.startswith(tuple(leave) or ("\0",)):
             s.update(k.encode()); s.update(memoryview(a[k]).tobytes())
-    s.update(json.dumps({k: v for k, v in h.items() if k not in ("arrays", "tied", "outside")}, sort_keys=True).encode()); return s.hexdigest()
+    s.update(json.dumps({k: v for k, v in h.items() if k not in ("arrays", "tied", "outside", "pressed")}, sort_keys=True).encode()); return s.hexdigest()
 
 
 LEVELS = ("index_1", "index_2", "index_3", "hides", "veil", "layer")
