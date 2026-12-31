@@ -110,18 +110,18 @@
      "pieces": 12
     },
     "near": {
-     "triangles": 21627,
-     "points": 14509,
+     "triangles": 21628,
+     "points": 14510,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5733,
-     "points": 3820,
+     "triangles": 5734,
+     "points": 3824,
      "pieces": 7
     },
     "far": {
-     "triangles": 1351,
-     "points": 1093,
+     "triangles": 1350,
+     "points": 1091,
      "pieces": 7
     }
    }
@@ -350,13 +350,13 @@
      "pieces": 12
     },
     "near": {
-     "triangles": 21051,
-     "points": 15165,
+     "triangles": 21052,
+     "points": 15167,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5589,
-     "points": 3839,
+     "triangles": 5588,
+     "points": 3837,
      "pieces": 7
     },
     "far": {

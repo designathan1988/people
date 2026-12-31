@@ -7,6 +7,7 @@ import sys
 import cv2
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import compose
@@ -14,7 +15,7 @@ import outside
 import pack
 import paths
 
-SHARP, FAR, LEAN, CORNER = 60., .015, .60, 40.; FOLDED = ("blazer", "blazer_fitted", "coat", "denim_jacket", "hoodie", "polo", "shirt", "shirt_fitted", "shirt_short", "track_jacket")
+SHARP, FAR, LEAN, CORNER, FRONT = 60., .015, .60, 40., 35.; FOLDED = ("blazer", "blazer_fitted", "coat", "denim_jacket", "hoodie", "polo", "shirt", "shirt_fitted", "shirt_short", "track_jacket")
 
 
 def even(n, t, uv):
@@ -63,6 +64,28 @@ def main(name):
         h.pop("arrays"); h["pressed"] = "neck 3"; pack.write(f, a, **h)
 
 
+
+def front(name):
+    """The front of the shirt within a jacket was crumpled between neck and jacket when it was sewn: that piece alone is ironed, beside the collar, by its pattern; jacket, collar and tie stay. Once a file (`ironed`)."""
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); told = []
+    if h.get("ironed") or "layer" not in a:
+        return
+    for fit, who in outside.WEARERS.items():
+        if "fit_" + fit not in a:
+            continue
+        b = outside.body(who[len(who) // 2])[0]; P = np.asarray(compose.garment_points(a, h, fit, b), float); one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; Q = np.zeros((n, 3)); Q[one] = P; start = Q.copy(); t = one[T]; ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+        piece = connected_components(sp.coo_matrix((np.ones(2 * len(t)), np.concatenate([t[:, :2], t[:, 1:]]).T), (n, n)), False)[1][t[:, 0]]; many = np.bincount(piece[ok & (a["layer"][T].min(1) > 0)]); ok &= piece == many.argmax(); flat = (a["uv"].astype(float) / 65535)[T[ok]]; t = t[ok]; neck = b.joints[26]; S = b.joints[43][1] / .84
+        e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); of = np.tile(np.arange(len(t)), 3); key = e[:, 0] * n + e[:, 1]; o = np.argsort(key, kind="stable"); two = np.flatnonzero(key[o][1:] == key[o][:-1]); f1, f2, E = of[o[two]], of[o[two + 1]], e[o[two]]; u, c = np.unique(key, return_counts=True); on = np.zeros(n, bool); on[np.stack([u[c == 1] // n, u[c == 1] % n], 1)] = True
+        A, d = even(n, t, flat); near = (A > 0).astype(float); mine = np.zeros(n, bool); mine[t] = True; side = mine & (Q[:, 1] > neck[1] - .10 * S) & (np.abs(Q[:, 0]) > .035 * S); count = []
+        for turn in range(200):
+            N = np.cross(Q[t[:, 1]] - Q[t[:, 0]], Q[t[:, 2]] - Q[t[:, 0]]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); bad = ((N[f1] * N[f2]).sum(1) < np.cos(np.radians(FRONT))) & side[E].all(1); count.append(int(bad.sum()))
+            if not bad.any():
+                break
+            w = np.zeros(n); w[E[bad]] = 1; w = np.maximum(w, .5 * ((near @ w) > 0)) * side * ~on; mean = (A @ Q) / d[:, None]; Q += (.5 * w)[:, None] * (np.where(mine[:, None], mean, Q) - Q); go = Q - start; l = np.linalg.norm(go, axis=1); Q = start + go * np.minimum(1, .010 / np.maximum(l, 1e-9))[:, None]
+        go = Q - start; told.append(f"{fit} {count[0]} -> {count[-1]} ({np.linalg.norm(go, axis=1).max() * 1000:.0f} mm, {(np.linalg.norm(go, axis=1) > .001).sum()} points)"); a["fit_" + fit] = np.round((a["fit_" + fit] * h["step"] + go[one]) / h["step"]).astype(a["fit_" + fit].dtype)
+    h.pop("arrays"); h["ironed"] = 1; pack.write(f, a, **h); print(f"{name:14} folds over {FRONT:.0f} degrees in the shirt's front:", *told, sep="  ", flush=True)
+
+
 def pictures(name):
     f = os.path.join(paths.PEOPLE, "outfits", name); fold, info = cv2.imread(f + "_fold.png", -1), cv2.imread(f + "_info.png", -1); n = fold[..., :3].astype("f4") / 127.5 - 1; knob = fold[..., 0] < 64; bad = (np.hypot(n[..., 1], n[..., 2]) > LEAN) & ~knob; k = max(3, len(fold) // 340)
     wide = cv2.dilate(bad.astype("u1"), np.ones((k, k), "u1")).astype(bool) & ~knob; w = (~wide & ~knob).astype("f4"); blur = lambda x: cv2.GaussianBlur(x, (0, 0), 2.2 * k); there = blur(w); soft = np.clip(cv2.GaussianBlur(wide.astype("f4"), (0, 0), .5 * k) * 1.6, 0, 1); soft[knob | (there < .02)] = 0
@@ -76,3 +99,5 @@ if __name__ == "__main__":
     for name in sys.argv[1:] or [n[:-7] for n in sorted(os.listdir(os.path.join(paths.PEOPLE, "outfits"))) if n.endswith(".people")]:
         if name not in FOLDED and pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))[0]["slot"] in ("top", "bottom", "full"):
             main(name); pictures(name)
+        elif name in ("blazer", "blazer_fitted", "coat"):
+            front(name)
