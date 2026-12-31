@@ -31,6 +31,7 @@ layout(set = 1, binding = 1, std140) uniform Person {
 	vec4 way;   // what the person's own way leaves behind in a step; the floor
 	vec4 low;   // the seat, from
 	vec4 high;  // and to; w: 1 if there is one
+	vec4 turns[128]; // for each step: the moment before and the moment now, among the poses; how far below its place the seat is
 };
 layout(set = 1, binding = 2, std430) restrict readonly buffer Skins { Skin skin[]; };
 layout(set = 1, binding = 3, std430) restrict readonly buffer Ring { uint ring[]; }; // the other two corners of every face round a point; 0xffffffff ends
@@ -41,7 +42,7 @@ layout(set = 1, binding = 7, std430) restrict buffer Next { int next[]; };
 layout(push_constant, std430) uniform Run {
 	int mode; int count; int from; int to; // stretches of `state`
 	int first; int corners; int skins; int over; // points of the skin; 1: something is worn beneath this
-	float before; float moment; float rise; int ringed; // moments among the poses; how far below its place the seat is; where the faces of the cloth begin in `ring`
+	int step_; int ringed; // where the faces of the cloth begin in `ring`
 };
 
 vec4 row(float t, int b, int r) { int k = int(floor(t)); vec4 a = pose[k * 159 + b * 3 + r]; float f = t - float(k); return f > 0.0 ? mix(a, pose[(k + 1) * 159 + b * 3 + r], f) : a; }
@@ -87,15 +88,20 @@ void again(int i, vec3 x) { for (int m = 0; m < MOST; m++) { int o = (i * MOST +
 vec3 outside(int i, vec3 x, float keep) { for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; vec4 n = touch[o + 1]; if (n.w < 0.5) continue; float e = (m == MOST - 2 ? 0.003 : keep) - dot(x - touch[o].xyz, n.xyz); if (e > 0.0) x += n.xyz * e; } return x; }
 // out of floor and seat, the nearest way, not downwards
 vec3 boxed(vec3 x) {
-	x.y = max(x.y, way.w + 0.004); if (high.w < 0.5 || rise >= 1.0) return x; vec3 a = low.xyz, b = high.xyz; a.y -= 0.1 + rise * 0.5; b.y -= rise * 0.5; if (any(lessThanEqual(x, a)) || any(greaterThanEqual(x, b))) return x;
+	x.y = max(x.y, way.w + 0.004); if (high.w < 0.5 || turns[step_].z >= 1.0) return x; vec3 a = low.xyz, b = high.xyz; a.y -= 0.1 + turns[step_].z * 0.5; b.y -= turns[step_].z * 0.5; if (any(lessThanEqual(x, a)) || any(greaterThanEqual(x, b))) return x;
 	float best = (b.y - x.y) * 0.3; vec3 to_ = vec3(x.x, b.y, x.z); if (x.x - a.x < best) { best = x.x - a.x; to_ = vec3(a.x, x.yz); } if (b.x - x.x < best) { best = b.x - x.x; to_ = vec3(b.x, x.yz); } if (x.z - a.z < best) { best = x.z - a.z; to_ = vec3(x.xy, a.z); } if (b.z - x.z < best) to_ = vec3(x.xy, b.z); return to_;
+}
+
+// a small step begins: weight and wind; its shape already bears its weight as it stood, only what has turned since pulls
+void push(int i, vec3 x, vec3 v, vec4 kept, vec3 rest) {
+	v += ((state[count * 6 + i].xyz - vec3(0.0, 1.0, 0.0)) * G + air.xyz * (0.5 + 0.5 * sin(air.w * 2.1 + rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + rest.y * 13.0))) * kept.x * H; float l = length(v); if (l > FAST) v *= FAST / l; state[count * 2 + i] = vec4(x, 0.0); state[to * count + i] = vec4(x + v * H, 0.0);
 }
 
 void main() {
 	int i = int(gl_GlobalInvocationID.x);
 	if (mode == 0) { if (i < BUCKETS) head[i] = -1; return; }
 	if (mode == 1) { // the skin as it stands now
-		if (i >= skins) return; Skin p = skin[i]; vec4 x, y, z; carry(moment, p.more.x, shares(p.more.y, p.more.z), x, y, z); vec4 r = vec4(p.rest.xyz, 1.0); put(i, vec3(dot(x, r), dot(y, r), dot(z, r)), p.rest.w, vec3(dot(x.xyz, p.way.xyz), dot(y.xyz, p.way.xyz), dot(z.xyz, p.way.xyz))); return;
+		if (i >= skins) return; Skin p = skin[i]; vec4 x, y, z; carry(turns[step_].y, p.more.x, shares(p.more.y, p.more.z), x, y, z); vec4 r = vec4(p.rest.xyz, 1.0); put(i, vec3(dot(x, r), dot(y, r), dot(z, r)), p.rest.w, vec3(dot(x.xyz, p.way.xyz), dot(y.xyz, p.way.xyz), dot(z.xyz, p.way.xyz))); return;
 	}
 	if (mode == 15) { // the picture the mesh reads: places and ways out
 		if (i >= corners) return; int p = int(which[i]); vec3 x = state[p].xyz, n = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = points[p].faces[f / 4][f % 4]; if (t == 0xffffffffu) break; n += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); }
@@ -111,24 +117,23 @@ void main() {
 		vec4 sum = vec4(0.0); for (int k = 0; k < n; k++) sum += state[from * count + int(p.threads[k / 4][k % 4] & 0xffffu)]; state[to * count + i] = n > 0 ? mix(state[from * count + i], sum / float(n), 0.5) : state[from * count + i]; return;
 	}
 	if (mode == 4) { float f = p.made.z > 0.5 ? 0.0 : x.x * p.made.x, k = 1.0 - 0.945 * f; state[count * 7 + i] = vec4(f, f * (0.10 + 0.9 * p.made.y), 1.0 - pow(1.0 - min(0.9999, k * k), 1.0 / float(STEPS)), p.made.z > 0.5 ? -1.0 : clamp(kept.w * 0.5, 0.001, 0.003)); return; }
-	if (mode == 5) { // where the body carries it now, and what was upwards on the standing person; what the hips did takes it along by four fifths
-		vec4 a, b, c; carry(moment, p.worn.x, shares(p.worn.y, p.worn.z), a, b, c); vec4 r = vec4(p.rest.xyz, 1.0); vec3 aim = vec3(dot(a, r), dot(b, r), dot(c, r)); state[count * 5 + i] = vec4(aim, 0.0); state[count * 6 + i] = vec4(a.y, b.y, c.y, 0.0); if (first == 1) { state[i] = vec4(aim, 0.0); state[count + i] = vec4(0.0); return; }
-		vec3 now = state[i].xyz, w = now - vec3(row(before, PELVIS, 0).w, row(before, PELVIS, 1).w, row(before, PELVIS, 2).w); mat3 back = inverse(transpose(mat3(row(before, PELVIS, 0).xyz, row(before, PELVIS, 1).xyz, row(before, PELVIS, 2).xyz))); vec4 q = vec4(back * w, 1.0);
-		state[i] = vec4(mix(now, vec3(dot(row(moment, PELVIS, 0), q), dot(row(moment, PELVIS, 1), q), dot(row(moment, PELVIS, 2), q)) + way.xyz, 0.8), 0.0); return;
-	}
-	if (mode == 6) { search(i, x); return; }
-	if (mode == 7) { // weight and wind; its shape already bears its weight as it stood: only what has turned since pulls
-		vec3 v = state[count + i].xyz + ((state[count * 6 + i].xyz - vec3(0.0, 1.0, 0.0)) * G + air.xyz * (0.5 + 0.5 * sin(air.w * 2.1 + p.rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + p.rest.y * 13.0))) * kept.x * H; float l = length(v); if (l > FAST) v *= FAST / l; state[count * 2 + i] = vec4(x, 0.0); state[to * count + i] = vec4(x + v * H, 0.0); return;
+	if (mode == 5) { // where the body carries it now, and what was upwards on the standing person; what the hips did takes it along by four fifths; what it touches
+		vec4 a, b, c; carry(turns[step_].y, p.worn.x, shares(p.worn.y, p.worn.z), a, b, c); vec4 r = vec4(p.rest.xyz, 1.0); vec3 aim = vec3(dot(a, r), dot(b, r), dot(c, r)), now = aim, v = vec3(0.0); state[count * 5 + i] = vec4(aim, 0.0); state[count * 6 + i] = vec4(a.y, b.y, c.y, 0.0);
+		if (first == 0) {
+			float t = turns[step_].x, u = turns[step_].y; now = state[i].xyz; v = state[count + i].xyz; vec3 w = now - vec3(row(t, PELVIS, 0).w, row(t, PELVIS, 1).w, row(t, PELVIS, 2).w); mat3 back = inverse(transpose(mat3(row(t, PELVIS, 0).xyz, row(t, PELVIS, 1).xyz, row(t, PELVIS, 2).xyz))); vec4 q = vec4(back * w, 1.0);
+			now = mix(now, vec3(dot(row(u, PELVIS, 0), q), dot(row(u, PELVIS, 1), q), dot(row(u, PELVIS, 2), q)) + way.xyz, 0.8);
+		}
+		search(i, now); push(i, now, v, kept, p.rest.xyz); return;
 	}
 	if (mode == 8) { // threads do not stretch; that they are pushed together they do not resist
 		vec3 sum = vec3(0.0); float fa = kept.x + 0.02, many = 0.0; for (int k = 0; k < n; k++) { uint t = p.threads[k / 4][k % 4]; int o = int(t & 0xffffu); vec3 d = state[from * count + o].xyz - x; float l = dot(d, d), r = unpackHalf2x16(t >> 16).x; if (l <= r * r) continue; many += 1.0; sum += d * (1.0 - r / sqrt(l)) * fa / (fa + state[count * 7 + o].x + 0.02); }
 		if (many > 0.0) x += sum / many * 1.5; if (first == 1) { vec3 d = state[count * 5 + i].xyz - x; float l = length(d) + 1e-9; x += d * max(min(kept.z, PULL / l), 1.0 - kept.y / l); } state[to * count + i] = vec4(x, 0.0); return;
 	}
 	if (mode == 9) { // cloth resists being bent: how far it is from where the body carries it changes evenly from thread to thread
-		vec3 aim = state[count * 5 + i].xyz, sum = vec3(0.0); for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 5 + o].xyz; } if (n > 0) x = aim + mix(x - aim, sum / float(n), SOFT); if (first == 0) { state[to * count + i] = vec4(x, 0.0); return; }
+		vec3 aim = state[count * 5 + i].xyz, sum = vec3(0.0); for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 5 + o].xyz; } if (n > 0) x = aim + mix(x - aim, sum / float(n), SOFT);
+		if (first == 1) { state[to * count + i] = vec4(x, 0.0); search(i, x); state[count + i] = vec4(outside(i, x, kept.w) - x, 0.0); return; } // the last small step: what the body pushes out takes the cloth round it along
+		x = outside(i, boxed(x), kept.w); push(i, x, (x - state[count * 2 + i].xyz) / H * 0.992, kept, p.rest.xyz); return;
 	}
-	if (mode == 10) { search(i, x); state[count + i] = vec4(outside(i, x, kept.w) - x, 0.0); return; } // what the body pushes out takes the cloth round it along
-	if (mode == 12) { x = state[count * 3 + i].xyz + x; again(i, x); }
-	if (mode == 9 || mode == 12) { x = outside(i, boxed(x), kept.w); state[count + i] = vec4((x - state[count * 2 + i].xyz) / H * 0.992, 0.0); state[i] = vec4(x, 0.0); return; }
+	if (mode == 12) { x = state[count * 3 + i].xyz + x; again(i, x); x = outside(i, boxed(x), kept.w); state[count + i] = vec4((x - state[count * 2 + i].xyz) / H * 0.992, 0.0); state[i] = vec4(x, 0.0); return; } // the last word
 	if (mode == 14) { vec3 m = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = p.faces[f / 4][f % 4]; if (t == 0xffffffffu) break; m += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); } put(skins + i, x, 9.0, normalize(m + 1e-12)); } // solid for what is worn over it
 }

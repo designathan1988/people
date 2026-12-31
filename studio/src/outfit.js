@@ -46,11 +46,11 @@ export class Outfit {
     this.solid ??= new Solid(); this.solid.build(p); this.solid.stand(true);
     this.list = list; this.drapes = list.filter(c => c.slot !== 'shoes' && c.slot !== 'accessory').map(c => new Cloth(this, c, this.s.R.cloth[list.indexOf(c)], this.solid)); this.inner = [...this.drapes].sort((x, y) => (x.c.slot === 'top') - (y.c.slot === 'top')); /* trousers first: they are solid for the shirt */
   }
-  // The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, by how far they lie above its hem on that side. See LAYERED in scene.glsl.js.
+  // The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, from a hand below its hem up, for on a lap it lies over them there. See LAYERED in scene.glsl.js.
   layers(list, J) {
     const top = list.find(c => c.slot === 'top'), z0 = J[27 * 3 + 2], N = 36, side = (P, i) => Math.floor((Math.atan2(P[i * 3], P[i * 3 + 2] - z0) / Math.PI + 1) * N / 2) % N; for (const c of list) { c.back = new Float32Array(c.P.length / 3); if (c.d.layer) for (let i = 0; i < c.back.length; i++) c.back[i] = c.d.layer[i] * STEP; } if (!top) return;
     const low = new Float32Array(N).fill(9), of = ARMS; for (const i of top.index) { let arm = 0; for (let k = 0; k < 4; k++) if (of[top.bones[i * 4 + k]]) arm += top.share[i * 4 + k]; if (arm < .3) { const a = side(top.P, i); low[a] = Math.min(low[a], top.P[i * 3 + 1]); } }
-    for (const c of list) if (c.slot === 'bottom') for (let i = 0; i < c.back.length; i++) { const a = side(c.P, i), y = Math.min(low[a], low[(a + 1) % N], low[(a + N - 1) % N]); c.back[i] = .018 * Math.min(1, Math.max(0, (c.P[i * 3 + 1] - y + .03) / .04)); }
+    for (const c of list) if (c.slot === 'bottom') for (let i = 0; i < c.back.length; i++) { const a = side(c.P, i), y = Math.min(low[a], low[(a + 1) % N], low[(a + N - 1) % N]); c.back[i] = .018 * Math.min(1, Math.max(0, (c.P[i * 3 + 1] - y + .14) / .06)); }
   }
   // the cloth moves: called once a frame, and many times over by a still picture
   tick(s) { if (s.cloth === false || !this.drapes) { for (const d of this.drapes ?? []) d.mesh.draped = false; return; } if (this.drapes.some(d => d.fresh)) this.dress(s, s.t); if (!this.still) { const n = Math.min(this.slow > 5 ? 1 : 3, Math.max(1, Math.round((s.dt ?? 1 / 60) * 60))), from = performance.now(); for (let i = 0; i < n; i++) this.move(s.wind ?? 0); this.slow = (this.slow ?? 0) * .9 + (performance.now() - from) / n * .1; } this.still = false; for (const d of this.drapes) d.show(); }

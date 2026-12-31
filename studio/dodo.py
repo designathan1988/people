@@ -16,7 +16,7 @@ import pack  # noqa: E402
 from doit.tools import config_changed  # noqa: E402
 
 os.makedirs(check.WORK, exist_ok=True)
-DOIT_CONFIG = dict(default_tasks=["trims", "covers", "beneath", "levels", "tie", "faces", "body_levels", "crowd", "hair_far", "people", "book", "imports", "delivery"], dep_file=os.path.join(check.WORK, "doit.db"), verbosity=1, continue_=True)
+DOIT_CONFIG = dict(default_tasks=["solid", "trims", "outside", "covers", "veil", "levels", "tie", "faces", "body_levels", "crowd", "hair_far", "people", "book", "imports", "delivery"], dep_file=os.path.join(check.WORK, "doit.db"), verbosity=1, continue_=True)
 os.environ.update(OMP_NUM_THREADS="1", NUMBA_NUM_THREADS="1")
 names = lambda folder: sorted(os.path.basename(f)[:-7] for f in glob.glob(os.path.join(P, folder, "*.people")))
 code = lambda *n: [os.path.join(GEN, f + ".py") for f in n]
@@ -34,7 +34,12 @@ def arrays(path, leave=()):
     s.update(json.dumps({k: v for k, v in h.items() if k not in ("arrays", "tied")}, sort_keys=True).encode()); return s.hexdigest()
 
 
-LEVELS = ("index_1", "index_2", "index_3", "hides", "beneath_")
+LEVELS = ("index_1", "index_2", "index_3", "hides", "veil", "layer")
+
+
+def task_solid():
+    """the body as clothes feel it"""
+    return dict(actions=[run("solid")], file_dep=code("solid"), uptodate=[config_changed(arrays(*data("library/core.people"), ("solid", "groove")))])
 
 
 def task_trims():
@@ -44,27 +49,35 @@ def task_trims():
             yield dict(name=n, actions=[run("trims", n)] + ([run("zones", n)] if n in ("blazer", "blazer_fitted", "coat") else []), file_dep=data(f"outfits/{n}_fold.png", f"outfits/{n}_info.png") + code("trims", "zones"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))])
 
 
-TOPS = [n for n in names("outfits") if pack.read(os.path.join(P, "outfits", n + ".people"))[0]["slot"] in ("top", "full")]
+WORN = {n: pack.read(os.path.join(P, "outfits", n + ".people"))[0]["slot"] for n in names("outfits")}; TOPS = [n for n in WORN if WORN[n] in ("top", "full")]; ALL = data(*("library/shapes/shape_%02d.people" % i for i in range(16)))
+
+
+def task_outside():
+    """no point of a garment lies in the body of anyone who may wear it: cloth starts outside of the skin"""
+    for n in WORN:
+        if WORN[n] in ("top", "bottom", "full"):
+            yield dict(name=n, actions=[run("outside", n)], file_dep=ALL + code("outside"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=["trims:" + n])
 
 
 def task_covers():
     """what each top and dress hides of the skin: by looking from the skin outwards, so it follows every change of their cloth"""
     for n in TOPS:
-        yield dict(name=n, actions=[run("covers", n)], file_dep=data(*("library/shapes/shape_%02d.people" % i for i in (0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 13, 14))) + code("covers"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=["trims:" + n])
+        yield dict(name=n, actions=[run("covers", n)], file_dep=data(*("library/shapes/shape_%02d.people" % i for i in (0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 13, 14))) + code("covers"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=["outside:" + n])
 
 
-def task_beneath():
-    """which face of the skin lies under each point of a garment: what its cloth is kept outside of when it moves"""
-    for n in names("outfits"):
-        if n not in SHOES and pack.read(data(f"outfits/{n}.people")[0])[0]["slot"] in ("top", "bottom", "full"):
-            yield dict(name=n, actions=[run("beneath", n)], file_dep=data(*("library/shapes/shape_%02d.people" % i for i in (0, 2, 5, 6, 7, 8, 10, 13, 14, 15))) + code("beneath"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=[f"covers:{n}" if n in TOPS else f"trims:{n}"])  # one after the other: they write into the same file
+def task_veil():
+    """how far the skin steps back behind each garment in the order of drawing"""
+    for n in WORN:
+        if WORN[n] != "accessory":
+            before = f"covers:{n}" if n in TOPS else f"outside:{n}" if n not in SHOES else None
+            yield dict(name=n, actions=[run("veil", n)], file_dep=ALL + code("veil"), uptodate=[config_changed(arrays(*data(f"outfits/{n}.people"), LEVELS))], task_dep=[before] if before else [])  # one after the other: they write into the same file
 
 
 def task_levels():
     """the lighter versions of each garment (near, medium, far)"""
     for n in names("outfits"):
         f, = data(f"outfits/{n}.people"); fit = next(k for k in "fmgb" if "fit_" + k in pack.read(f)[1]); own = arrays(f, LEVELS) if n != "blazer" else hashlib.sha1(pack.read(f)[1]["index"].tobytes() + pack.read(f)[1]["fit_m"][:int(pack.read(f)[1]["index"].max()) + 1].tobytes()).hexdigest()
-        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie"), uptodate=[config_changed(own)], task_dep=(["trims:" + n] if n not in SHOES else []) + (["beneath:" + n] if n not in SHOES else []))
+        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie"), uptodate=[config_changed(own)], task_dep=(["trims:" + n] if n not in SHOES else []) + (["veil:" + n] if WORN[n] != "accessory" else []))
 
 
 def task_tie():

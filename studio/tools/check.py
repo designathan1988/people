@@ -68,6 +68,7 @@ CHECKS = [  # name, what it depends on, how it is run
     ("movements", [*PAGE, "people/library/*", "studio/tools/try_moves.cjs"], page("try_moves.cjs", "faults 0")),
     ("import", GAME, godot("--headless --import", False, True)),
     ("parity", [*GAME, *PAGE, "studio/generator/compose.py", "studio/tools/parity.*", "studio/tools/godot/parity.gd"], python(f"python3 {TOOLS}/parity.py", r"\b0 faults")),
+    ("clothes", ["studio/src/{}.js".format(n) for n in ("cloth", "solid", "outfit", "person", "tailor")] + ["people/addons/people/*cloth*", "people/addons/people/people_solid.gd", "people/addons/people/shaders/people_cloth.glsl", "people/outfits/*.people", "people/library/*.people", "studio/tools/cloth_*"], python(f"python3 {TOOLS}/cloth_proof.py", r"\b0 faults")),
     ("page", [*PAGE, "people/library/*", "people/outfits/*.json", "people/hair/*.json", "studio/tools/try_page.cjs"], page("try_page.cjs " + WORK, r"without effect \[\][\s\S]*errors \[\]", 1200)),
     ("live hair", ["studio/src/*", "people/hair/*", "studio/tools/try_live.cjs"], page("try_live.cjs", "faults 0", 1500)),
     ("demo", [*GAME, "studio/tools/godot/demo_shot.gd"], godot(f"-s {TOOLS}/godot/demo_shot.gd")),

@@ -11,7 +11,12 @@ const SIT: int = 30  # sixtieths of a second for a seat to come up under who sit
 const PACE: float = 0.02  # nobody walks into a pose faster than that, metres in a sixtieth of a second
 const SKIN: int = 48  # bytes a point of the skin takes
 
-enum { CLEAR, STAND, GAP, FREE, KEEP, CARRY, SEARCH, PUSH, THREADS, BEND, OUT, EVEN, LAST, _NONE, WEAR, SHOW }
+enum { CLEAR = 0, STAND = 1, GAP = 2, FREE = 3, KEEP = 4, CARRY = 5, THREADS = 8, BEND = 9, EVEN = 11, LAST = 12, WEAR = 14, SHOW = 15 }
+const MOST: int = 128  # steps told at once
+# what is done with a garment that is put on, and in every step: how, from which stretch, to which, what else
+const MADE: Array[Vector4i] = [Vector4i(GAP, 0, 3, 0), Vector4i(FREE, 3, 4, 0), Vector4i(FREE, 4, 3, 0), Vector4i(FREE, 3, 4, 0), Vector4i(FREE, 4, 3, 0), Vector4i(KEEP, 3, 0, 0)]
+const SMALL: Array[Vector4i] = [Vector4i(THREADS, 3, 4, 0), Vector4i(THREADS, 4, 3, 0), Vector4i(THREADS, 3, 4, 0), Vector4i(THREADS, 4, 3, 1), Vector4i(BEND, 3, 4, 0), Vector4i(THREADS, 4, 3, 0), Vector4i(THREADS, 3, 4, 0), Vector4i(THREADS, 4, 3, 0), Vector4i(THREADS, 3, 4, 1), Vector4i(BEND, 4, 3, 0)]  # two small steps, there and back
+const AFTER: Array[Vector4i] = [Vector4i(EVEN, 1, 4, 0), Vector4i(EVEN, 4, 1, 0), Vector4i(EVEN, 1, 4, 0), Vector4i(EVEN, 4, 1, 0), Vector4i(LAST, 1, 0, 0)]
 
 var cloths: Array[PeopleCloth] = []
 ## Where the person sits, about their own feet; no size: nowhere, or by itself where the movement asks for one.
@@ -38,6 +43,7 @@ var _floor: float = 0.0
 var _set: RID
 var _own: Array[RID] = []
 var _count: int = 0
+var _asked: Array[Dictionary] = []  # for each garment: what was asked of the graphics card, ready to be asked again
 
 
 ## The skin for cloth to lie on, worked out once for a shape on a worker thread. The same as build in solid.js.
@@ -121,7 +127,7 @@ func _walk(poses: Array[Transform3D], skeleton: Skeleton3D) -> void:
 	var far: float = 0.0
 	for b: int in BONES:
 		far = maxf(far, (poses[b].origin - poses[PELVIS].origin - joints[b] + joints[PELVIS]).length())
-	_steps = maxi(6, ceili(far / PACE))
+	_steps = clampi(ceili(far / PACE), 6, MOST - SIT - 2)
 	for b: int in BONES:
 		_rows(_poses, 0, b, Transform3D.IDENTITY)
 	for k: int in range(1, MOMENTS):
@@ -184,7 +190,9 @@ func order(steps: int, wind: Vector3, seconds: float, late: bool) -> Dictionary:
 	_put(person, (there * (_world_before.origin - _world.origin) * (0.25 / steps)).limit_length(0.02), _floor)  # a quarter of the person's own way through the world is left for the cloth to feel
 	_put(person, seat.position, 0.0)
 	_put(person, seat.end, 1.0 if seat.size.y > 0.0 else 0.0)
-	var o: Dictionary = {"solid": self, "poses": _poses.to_byte_array(), "person": person.to_byte_array(), "first": first, "turns": turns}
+	for t: Vector3 in turns:
+		_put(person, t, 0.0)
+	var o: Dictionary = {"solid": self, "poses": _poses.to_byte_array(), "person": person.to_byte_array(), "first": first, "steps": turns.size()}
 	_before = _now.duplicate()
 	_hip_before = _hip
 	_world_before = _world
@@ -201,12 +209,13 @@ func _create() -> void:
 	var ring: PackedInt32Array = _library.solid_ring().duplicate()
 	var all: int = _count
 	for c: PeopleCloth in cloths:
+		_asked.append({} as Dictionary[Vector4i, PackedByteArray])
 		c.create(rd, shader)
 		if not c.data.over:
 			ring.append_array(c.data.faces)
 			all += c.data.count
 	var bytes: PackedByteArray = ring.to_byte_array()
-	_own = [rd.storage_buffer_create(BONES * 48 * MOMENTS), rd.uniform_buffer_create(64), rd.storage_buffer_create(skin.size(), skin), rd.storage_buffer_create(bytes.size(), bytes), rd.storage_buffer_create(all * 16), rd.storage_buffer_create(all * 16), rd.storage_buffer_create(BUCKETS * 4), rd.storage_buffer_create(all * 4)]
+	_own = [rd.storage_buffer_create(BONES * 48 * MOMENTS), rd.uniform_buffer_create(64 + MOST * 16), rd.storage_buffer_create(skin.size(), skin), rd.storage_buffer_create(bytes.size(), bytes), rd.storage_buffer_create(all * 16), rd.storage_buffer_create(all * 16), rd.storage_buffer_create(BUCKETS * 4), rd.storage_buffer_create(all * 4)]
 	var uniforms: Array[RDUniform] = []
 	for i: int in _own.size():
 		uniforms.append(PeopleHairSim._uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER if i == 1 else RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, i, _own[i]))
@@ -214,21 +223,37 @@ func _create() -> void:
 
 
 # One thing for one garment, or for the body itself.
-func _do(rd: RenderingDevice, list: int, c: PeopleCloth, what: int, size: int, from: int = 0, to: int = 0, first: int = 0, turn: Vector3 = Vector3.ZERO) -> void:
+func _do(rd: RenderingDevice, list: int, which: int, q: Vector4i, step: int, size: int) -> void:
+	var c: PeopleCloth = cloths[which]
+	var key: Vector4i = Vector4i(q.x | step << 8, q.y, q.z, q.w)
+	if not _asked[which].has(key):
+		var over: bool = c.data.over and q.x != GAP and cloths.any(func(x: PeopleCloth) -> bool: return not x.data.over)
+		_asked[which][key] = PackedInt32Array([q.x, c.data.count, q.y, q.z, q.w, c.data.corners, _count, 1 if over else 0, step, _library.solid_ring().size()]).to_byte_array()
+	var push: PackedByteArray = _asked[which][key]
 	c.bind(rd, list)
 	rd.compute_list_bind_uniform_set(list, _set, 1)
-	var over: bool = c.data.over and what != GAP and cloths.any(func(x: PeopleCloth) -> bool: return not x.data.over)
-	var push: PackedByteArray = PackedInt32Array([what, c.data.count, from, to, first, c.data.corners, _count, 1 if over else 0]).to_byte_array()
-	push.append_array(PackedFloat32Array([turn.x, turn.y, turn.z]).to_byte_array())
-	push.append_array(PackedInt32Array([_library.solid_ring().size()]).to_byte_array())
 	rd.compute_list_set_push_constant(list, push, push.size())
 	rd.compute_list_dispatch(list, (size + 63) / 64, 1, 1)
+
+
+static func _each(rd: RenderingDevice, list: int, all: Array[PeopleSolid], over: bool, q: Vector4i, step: int, putting_on: Dictionary = {}) -> void:
+	var busy: bool = false
+	for s: PeopleSolid in all:
+		for i: int in s.cloths.size():
+			if s.cloths[i].data.over == over:
+				s._do(rd, list, i, q if not putting_on.has(s) else Vector4i(q.x, q.y, q.z, 1), step, s.cloths[i].data.count)
+				busy = true
+	if busy:
+		rd.compute_list_add_barrier(list)
 
 
 ## Render thread: everybody's clothes in one list, whatever does not wait for something else side by side.
 static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
-	var some: Array[Dictionary] = []
+	var some: Array[PeopleSolid] = []
+	var steps: PackedInt32Array = PackedInt32Array()
+	var new: Array[PeopleSolid] = []
+	var putting_on: Dictionary[PeopleSolid, bool] = {}
 	var most: int = 0
 	for o: Dictionary in orders:
 		var s: PeopleSolid = o["solid"]
@@ -238,75 +263,57 @@ static func run(orders: Array[Dictionary], shared: Array[RID]) -> void:
 		rd.buffer_update(s._own[0], 0, poses.size(), poses)
 		var person: PackedByteArray = o["person"]
 		rd.buffer_update(s._own[1], 0, person.size(), person)
-		some.append(o)
-		var turns: Array[Vector3] = o["turns"]
-		most = maxi(most, turns.size())
+		some.append(s)
+		steps.append(PeoplePack.count_of(o["steps"]))
+		most = maxi(most, steps[-1])
+		if o["first"]:
+			new.append(s)
+			putting_on[s] = true
 	if some.is_empty():
 		return
 	rd.capture_timestamp("PeopleCloth")
 	var list: int = rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, shared[0])
-	# what is done: how, from which stretch, to which, what else
-	var made: Array[Vector4i] = [Vector4i(GAP, 0, 3, 0), Vector4i(FREE, 3, 4, 0), Vector4i(FREE, 4, 3, 0), Vector4i(FREE, 3, 4, 0), Vector4i(FREE, 4, 3, 0), Vector4i(KEEP, 3, 0, 0)]
-	var work: Array[Vector4i] = [Vector4i(CARRY, 0, 0, 0), Vector4i(SEARCH, 0, 0, 0)]
-	for small: int in 4:
-		work.append_array([Vector4i(PUSH, 0, 3, 0), Vector4i(THREADS, 3, 4, 0), Vector4i(THREADS, 4, 3, 0), Vector4i(THREADS, 3, 4, 0), Vector4i(THREADS, 4, 3, 0), Vector4i(THREADS, 3, 4, 1)])
-		work.append(Vector4i(BEND, 4, 3, 1 if small < 3 else 0))
-	work.append(Vector4i(OUT, 3, 0, 0))
-	for turn: int in 3:
-		work.append_array([Vector4i(EVEN, 1, 4, 0), Vector4i(EVEN, 4, 1, 0)])
-	work.append(Vector4i(LAST, 1, 0, 0))
-	var all: Array[Dictionary] = some.filter(func(o: Dictionary) -> bool: return o["first"])
-	if not all.is_empty():
-		_stand(rd, list, all, -1)
-		for q: Vector4i in made:
-			for o: Dictionary in all:
-				var s: PeopleSolid = o["solid"]
-				for c: PeopleCloth in s.cloths:
-					s._do(rd, list, c, q.x, c.data.count, q.y, q.z)
-			rd.compute_list_add_barrier(list)
+	if not new.is_empty():
+		_stand(rd, list, new, 0)  # the first step is the standing person
+		for q: Vector4i in MADE:
+			_each(rd, list, new, false, q, 0)
+			_each(rd, list, new, true, q, 0)
 	for step: int in most:
-		all = some.filter(func(o: Dictionary) -> bool: return _turns(o).size() > step)
+		var all: Array[PeopleSolid] = some
+		if most > 1:
+			all = []
+			for i: int in some.size():
+				if steps[i] > step:
+					all.append(some[i])
 		_stand(rd, list, all, step)
 		for over: bool in [false, true]:  # what is worn beneath has found its place before what is worn over it
-			var busy: bool = false
-			for q: Vector4i in work:
-				for o: Dictionary in all:
-					var s: PeopleSolid = o["solid"]
-					for c: PeopleCloth in s.cloths:
-						if c.data.over == over:
-							s._do(rd, list, c, q.x, c.data.count, q.y, q.z, 1 if q.x == CARRY and step == 0 and o["first"] else q.w, _turns(o)[step])
-							busy = true
-				if not busy:
-					break
-				rd.compute_list_add_barrier(list)
-			if over or not busy:
+			_each(rd, list, all, over, Vector4i(CARRY, 0, 3, 0), step, putting_on if step == 0 else {})
+			for two: int in 2:
+				for q: Vector4i in SMALL:
+					_each(rd, list, all, over, q if two == 0 or q.x != BEND or q.y != 4 else Vector4i(BEND, 4, 3, 1), step)  # the last one makes room for what the body pushes out
+			for q: Vector4i in AFTER:
+				_each(rd, list, all, over, q, step)
+			if over:
 				continue
-			for o: Dictionary in all:
-				var s: PeopleSolid = o["solid"]
+			for s: PeopleSolid in all:
 				if s.cloths.size() > 1:
-					for c: PeopleCloth in s.cloths:
-						if not c.data.over:
-							s._do(rd, list, c, WEAR, c.data.count)
+					for i: int in s.cloths.size():
+						if not s.cloths[i].data.over:
+							s._do(rd, list, i, Vector4i(WEAR, 0, 0, 0), step, s.cloths[i].data.count)
 			rd.compute_list_add_barrier(list)
-	for o: Dictionary in some:
-		var s: PeopleSolid = o["solid"]
-		for c: PeopleCloth in s.cloths:
-			s._do(rd, list, c, SHOW, c.data.corners)
+	for s: PeopleSolid in some:
+		for i: int in s.cloths.size():
+			s._do(rd, list, i, Vector4i(SHOW, 0, 0, 0), 0, s.cloths[i].data.corners)
 	rd.compute_list_end()
 	rd.capture_timestamp("PeopleClothEnd")
 
 
-static func _turns(o: Dictionary) -> Array[Vector3]:
-	return o["turns"]
-
-
-# The skin of all of them where it is at that step; -1: as they stand.
-static func _stand(rd: RenderingDevice, list: int, all: Array[Dictionary], step: int) -> void:
+# The skin of all of them where it is at that step.
+static func _stand(rd: RenderingDevice, list: int, all: Array[PeopleSolid], step: int) -> void:
 	for what: int in [CLEAR, STAND]:
-		for o: Dictionary in all:
-			var s: PeopleSolid = o["solid"]
-			s._do(rd, list, s.cloths[0], what, BUCKETS if what == CLEAR else s._count, 0, 0, 0, _turns(o)[step] if step >= 0 else Vector3.ZERO)
+		for s: PeopleSolid in all:
+			s._do(rd, list, 0, Vector4i(what, 0, 0, 0), step, BUCKETS if what == CLEAR else s._count)
 		rd.compute_list_add_barrier(list)
 
 

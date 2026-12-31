@@ -84,7 +84,7 @@ def tee(name):
 4. Run `python build_levels.py <name>` for the lighter versions, `python build_crowd.py` for the small pictures, `python build_book.py` and `python build_imports.py`.
 5. Add the name to `WEAR` in `build_variety.py` if random people may wear it, and run that script.
 
-Colours are never painted in the pictures: every garment takes `colour`, `tint2` and `tint3` from the person. Names that begin with `skirt` or `dress` are kept outside the legs in every pose.
+Colours are never painted in the pictures: every garment takes `colour`, `tint2` and `tint3` from the person. Names that begin with `skirt` or `dress` hang from the waist.
 
 6. Run `python studio/tools/check_through.py`: for every person and level it prints the square centimetres of skin that lie outside cloth they should lie under. Values up to about 10 come from open shoes and necklines; more means that skin comes through.
 
@@ -182,13 +182,21 @@ The page and the game work the same numbers; change both together.
 
 | What | Page | Game |
 | --- | --- | --- |
-| Cloth | `studio/src/drape.js` | `people_drape.gd`, `shaders/people_drape.glsl` |
+| Clothes | `studio/src/cloth.js` | `people_cloth.gd`, `shaders/people_cloth.glsl` |
+| The person as clothes feel them, floor, seat | `studio/src/solid.js`, the end of `outfit.js` | `people_solid.gd`, `shaders/people_cloth.glsl` |
 | What hair falls on | `studio/src/worn.js` | `people_worn.gd`, `shaders/people_field.glsl` (skin and cloth), `shaders/people_solid.glsl` (head) |
 | Hair | `studio/src/rods.js` | `people_hair_sim.gd`, `shaders/people_hair_sim.glsl` |
 | Tied hair | `studio/src/tie.js` | `people_tie.gd` |
 | Shorter, wider, other sleeves | `studio/src/tailor.js` | `people_tailor.gd` |
 
-- Cloth moves first. Then skin and cloth are drawn into a field of distances round the chest, anew in every frame. Then 640 threads fall on that field and on the head. At last every drawn hair is kept outside of it by itself.
+- Clothes are cloth over a solid body: one method, **no rule for any one pose or garment**. A new movement needs nothing done for it. If cloth fails somewhere, mend the method and measure again on poses drawn by lot (`random1`, `random2`, ... in `cloth_frames.cjs` and `shots.cjs`); do not add a case.
+  1. A garment is made outside of everybody who may wear it (`outside.py`). It is put on the standing person, and both walk from there into the pose, so it never starts on the wrong side of a limb.
+  2. Threads do not stretch. That they are pushed together they do not resist, cloth folds; how far it is from where the body carries it changes evenly from thread to thread (extended position based dynamics in small steps: Macklin, Müller and others, 2019).
+  3. What is worn close goes with the body, what hangs is free, by how far it is made to stand off the skin; and no point goes further from where the body carries it than that lets it.
+  4. The body is solid as it stands now: each point of cloth asks which place on the skin is nearest, for every part of the body within 36 mm, and stays outside of all of them. So are the floor, the seat, and trousers or a skirt for the shirt over them.
+  5. What cloth covers is drawn as if it lay a little further from the eye (`veil.py`: skin, trousers, shirt, jacket), so that nothing shows between two points of the cloth.
+- `PersonView.seat` takes the seat the game has put under somebody (a box about the person's feet); without one, movements that sit bring a plain one.
+- Clothes move first. Then skin and cloth are drawn into a field of distances round the chest, anew in every frame. Then 640 threads fall on that field and on the head. At last every drawn hair is kept outside of it by itself.
 - Hair is worked out in the head's own space, so what stands still is still. A thread is a chain of twenty rods that keep their length, bend and twist (Jolt Physics' method, MIT). It bends as a hair of 0.08 mm does, a lock three times and a braid forty times as stiff, and rubs with 0.30. Twenty centimetres held level sag 18.2 cm; the beam's equation says 18.4.
 - The haircut as it is combed is where weight and stiffness balance. The skin holds the first 2.5 cm, what lies on the head keeps to it, all the rest hangs. Hair shorter than 9 cm and firm cuts (`firm` above 0.4) stand by themselves.
 - `PeopleLibrary.simulate_hair` and `simulate_cloth` turn it off for slow machines.
@@ -206,7 +214,7 @@ Pull, comb, cut and grow work with a round brush; its size is the slider beside 
 
 - `node studio/tools/try_hands.cjs 0 "tool=pull;drag=.62,.55>.85,.35:50;shot=a;up;wait=120;shot=b"` works the page's own loop with a mouse and takes pictures.
 - `node studio/tools/try_live.cjs` goes through 38 situations of use. `node studio/tools/measure_calm.cjs 0 4` tells what moves by itself. `node studio/tools/measure_eyes.cjs all` tells how far eyes are open.
-- `node studio/tools/cloth_frames.cjs FOLDER who[:slot=garment+slot=garment],... clip@second+second,...` then `python3 studio/tools/cloth_faults.py FOLDER [show]` measures garments in motion with libigl instead of by eye: cm2 of skin that comes in front of its cloth, cm2 of a garment that comes through the one over it, cm of sharp folds that are not there at rest, faces that cross. Each with the person, the movement and the place on the body. A frame takes about 0.06 s to judge. Do this before taking any picture.
+- `node studio/tools/cloth_frames.cjs FOLDER who[:slot=garment+slot=garment],... clip@second+second,...` then `python3 studio/tools/cloth_faults.py FOLDER [show]` measures garments in motion with libigl instead of by eye: cm2 of skin that comes in front of its cloth, cm2 of a garment that comes through the one over it, cm of sharp folds that are not there at rest, faces that cross. Each with the person, the movement and the place on the body. A frame takes about 0.06 s to judge. Do this before taking any picture. `studio/tools/godot/cloth_frames.gd` writes the same files out of Godot, from the graphics card: one judge for both.
 - `python3 studio/generator/front.py [garment]`: the shirt front, collar and tie of a jacket, set between skin and jacket for everyone who wears it (OSQP). Needed again when bodies or a jacket change; then doit.
 - `node studio/tools/measure_physics.cjs 0,6 walkN1,run 1.5` counts the points of hair and cloth that are inside of skin or cloth, against the real surfaces and not against the simulation's own field. Keep hair under 0.5 % and cloth under 1.5 %.
 
@@ -228,11 +236,11 @@ Needs Python 3.11 or newer with `numpy scipy opencv-python numba meshoptimizer p
 
 `studio/generator/paths.py` says where it looks for them; set `PEOPLE_SOURCES`, `PEOPLE_KIT` (the folder with `reference/`) and `PEOPLE_CACHE` for other places.
 
-Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `women.py`, `builds.py`, `ways.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `pony.py` (it ties the ponytail: hair on the head as far as a small knot, then the tail), `groom.py` (hairlines, sideburns, lengths, waves and curls of 27 cuts, one recipe a cut), `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `fitted.py`, `vee.py`, `covers.py`, `beneath.py`, `trims.py`, `build_levels.py`, `build_hair_far.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
+Order: `synthetic.py`, `fit_people.py`, `real_faces.py`, `build_core.py`, `eyes.py`, `women.py`, `builds.py`, `ways.py`, `paint_skin.py`, `scan_skin.py`, `photo_skin.py`, `photo_body.py`, `build_faces.py`, `eye_map.py`, `weaves.py`, `wardrobe.py`, `shoes.py`, `build_hair.py ponytail bun buzz`, `read_strands.py`, `build_scan_hair.py`, `comb.py`, `sleek.py`, `pony.py` (it ties the ponytail: hair on the head as far as a small knot, then the tail), `groom.py` (hairlines, sideburns, lengths, waves and curls of 27 cuts, one recipe a cut), `build_beard.py`, `build_variety.py`, `read_fbx.py`, `build_acting.py`, `build_motion.py`, `calm.py`, `fitted.py`, `vee.py`, `trims.py`, `solid.py`, `outside.py`, `covers.py`, `veil.py`, `build_levels.py`, `build_hair_far.py`, `build_crowd.py`, `build_people.py`, `build_book.py`, `build_imports.py`.
 
 - `women.py` gives the women their builds from the anatomical shapes of the body model (chest, waist, hips, arms, hands), `builds.py` gives men and children theirs and everybody the hands and calves. The joints stay where the reference has them. After `women.py again` run `builds.py 0 1 2 3 4 5`. Person 4 and the children keep their plain bodies.
 - `ways.py` comes after `builds.py`: how far stout people hold their arms off, how old people stoop, how high hands lie on the thighs (`arms`, `stoop`, `lap` in the heads of the shape files). A shape made anew loses them. A new loose pair of trousers needs a line in `LOFT` (ways.py, person.js, people_motion.gd).
-- `fitted.py` ties tops and dresses to the body as cloth feels it: one smooth form that spans from breast to breast and over the hollow of the back (`compose.worn`, the same in `outfit.js` and `people_composer.gd`). Such a garment has `hang` in its head. `covers.py` says what each garment hides; run it after every change of a body or a top. It looks at who stands. `beneath.py` then writes down, for each cut, which face of the skin really lies under each point of a garment: the tie a garment is placed by was made on one body and may be six centimetres away, and cloth cannot be kept outside of skin it does not know. doit runs both.
+- `fitted.py` ties tops and dresses to the body as cloth feels it: one smooth form that spans from breast to breast and over the hollow of the back (`compose.worn`, the same in `outfit.js` and `people_composer.gd`). Such a garment has `hang` in its head. `covers.py` says what each garment hides; run it after every change of a body or a top. It looks at who stands. `outside.py` comes before it: every point of a garment outside of the closed body of everyone who may wear that cut, by 2.2 mm (libigl). `veil.py` after it: how far the skin steps back behind the garment when it is drawn. `solid.py` once for the core: the body as clothes feel it. doit runs all of them.
 - `trims.py` comes after everything that draws the garments' pictures: buttons with rim, holes and thread, buttonholes, where jeans are washed out. It also packs the pictures tighter without changing a point.
 - `shoes.py` makes shoes with their socks; socks take the shoe's second colour (`tint2`). Run `build_levels.py` for the shoes afterwards.
 - `weaves.py`: the fourth channel of a weave says how much its threads shine. `tricot` is the weave of leggings and track jackets.
@@ -266,7 +274,7 @@ Making the models is quick; what takes long is looking and checking on a machine
 3. `studio/tools/parity.py` compares page, game and generator in numbers: bodies, clothes and all 53 bones of the 16 people in the 61 movements, in half a minute. What agrees there needs no second look in Godot; `same_numbers.py` does the same for the constants of hair and cloth. A change of a shader is compiled in a second by `check.py shaders` (`apt install glslang-tools`).
 4. Correct on the page (some seconds a picture), Godot once at the end of a stage.
 5. `studio/tools/album.py` takes the ten pictures of a person, keeps those that came out the same, and remembers which were looked at (`album.py ok 0:01,02`, `album.py left`): only what changed is looked at again. Look at each picture alone, in full size, never as a sheet.
-6. What was found by eye once becomes a number: `through.cjs` (trousers through tops, in movement), `stray.cjs` (locks left in the air), `clear.py look` (skin through cloth), `hems.py look` (notches in edges).
+6. What was found by eye once becomes a number: `stray.cjs` (locks left in the air), `clear.py look` (skin through cloth), `hems.py look` (notches in edges).
 7. Prove a change on one woman and one man (0 and 8), then on everybody.
 8. Pictures out of Godot (`studio/tools/godot`): while hair comes to rest nothing is drawn (`RenderingServer.render_loop_enabled = false`), only the last three frames are. Put many people in one run: starting costs more than a picture.
 9. With a real graphics card set `GODOT` and `PEOPLE_WORK` and run the same commands there.

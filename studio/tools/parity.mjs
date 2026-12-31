@@ -4,7 +4,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 globalThis.fetch = async u => { const b = fs.readFileSync(path.join(ROOT, 'studio', String(u))); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length), json: async () => JSON.parse(b.toString()) }; };
 const { Person } = await import(SRC + 'person.js'), { Outfit } = await import(SRC + 'outfit.js'), { blank, merged } = await import(SRC + 'appearance.js');
 const G = new Proxy({}, { get: () => () => 0 }), L = { G, picture: async f => f }, p = await Person.load(), q = p.core.pieces.find(x => x.name === 'skin_body');
-const s = { person: p, L, R: { cloth: [], sheet: () => ({ vao: 0, b: [0, 0] }), hide() {}, bodyIndex: p.core.index.slice(q.start, q.start + q.count) } }, o = await Outfit.load(s); s.outfit = o;
+const s = { person: p, L, R: { cloth: [], sheet: () => ({ vao: 0, b: [0, 0] }), hide() {}, veil() {}, bodyIndex: p.core.index.slice(q.start, q.start + q.count) } }, o = await Outfit.load(s); s.outfit = o;
 const cast = JSON.parse(fs.readFileSync(ROOT + '/people/library/cast.json')).cast, jobs = JSON.parse(fs.readFileSync(process.argv[3])), bins = [], book = []; let at = 0; const put = a => { const r = at, b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); bins.push(Buffer.from(b)); at += b.length; return r; };
 for (const j of jobs) {
   s.a = merged(blank(), cast[j.who].appearance); await p.setShape(s.a); p.pose(null, 0); await o.shape(s);

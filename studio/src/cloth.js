@@ -6,7 +6,7 @@
 //   4 the body is solid as it stands now, so are floor and seat, and a garment is for what is worn over it
 import { LIMB } from './solid.js';
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-const STEPS = 4, H = 1 / 60 / STEPS, G = 9.8, FAST = 6, TURNS = 2, STRETCH = .95, SOFT = .2, EVEN = 6, PULL = .0004; // small steps in a sixtieth of a second; the fastest a point goes, metres a second; the most the body draws it in a small step, metres
+const STEPS = 4, H = 1 / 60 / STEPS, G = 9.8, FAST = 6, TURNS = 2, STRETCH = .95, SOFT = .2, EVEN = 4, PULL = .0004; // small steps in a sixtieth of a second; the fastest a point goes, metres a second; the most the body draws it in a small step, metres
 export class Cloth {
   constructor(outfit, c, mesh, solid) {
     this.c = c; c.drape = this; this.mesh = mesh; mesh.draped = true; this.L = outfit.L; const d = c.d, n = d.points, S = d.same, P = c.P, T = c.index, J = outfit.s.person.shape.joints, used = new Uint8Array(n), U = this.U = []; for (const i of T) used[S[i]] = 1; for (let i = 0; i < n; i++) if (used[i]) U.push(i);

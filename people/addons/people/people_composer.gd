@@ -643,7 +643,7 @@ const VEIL: float = 0.05  # what a full green of a corner's colour stands for, m
 var _veil: PackedFloat32Array = PackedFloat32Array()  # how far each point of the skin steps back behind the clothes over it
 
 
-## The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, by how far they lie above its hem on that side. The same as layers in outfit.js.
+## The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, from a hand below its hem up, for on a lap it lies over them there. The same as layers in outfit.js.
 func _layers(list: Array[Dictionary]) -> void:
 	const N: int = 36
 	var low: PackedFloat32Array = PackedFloat32Array()
@@ -676,7 +676,7 @@ func _layers(list: Array[Dictionary]) -> void:
 			for i: int in p.size():
 				var a: int = _side(p[i], mid, N)
 				var y: float = minf(low[a], minf(low[(a + 1) % N], low[(a + N - 1) % N]))
-				back[i] = 0.018 * clampf((p[i].y - y + 0.03) / 0.04, 0.0, 1.0)
+				back[i] = 0.018 * clampf((p[i].y - y + 0.14) / 0.06, 0.0, 1.0)
 			w["back"] = back
 
 

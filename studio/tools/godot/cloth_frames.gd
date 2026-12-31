@@ -38,7 +38,7 @@ func _write(p: PersonView, name_: String, clip: String, t: float, got: Array) ->
 	var drawn := PackedInt32Array(); drawn.resize(tri.size() / 3); drawn.fill(1); var bare := PackedFloat32Array(); bare.resize(n * 3)
 	for i: int in store.solid.size():
 		for e: int in 3: bare[store.solid[i] * 3 + e] = m.solid.decode_float(i * PeopleSolid.SKIN + e * 4)
-	out.append_array(tri.to_byte_array()); out.append_array(drawn.to_byte_array()); out.append_array(bare.to_byte_array()); var head := {"who": p.appearance.body, "clip": clip, "points": n, "skin": tri.size(), "drawn": drawn.size(), "bare": n * 3, "garments": [], "frames": [t]}
+	out.append_array(tri.to_byte_array()); out.append_array(drawn.to_byte_array()); out.append_array(bare.to_byte_array()); var head := {"solid": true, "who": p.appearance.body, "clip": clip, "points": n, "skin": tri.size(), "drawn": drawn.size(), "bare": n * 3, "garments": [], "frames": [t]}
 	var moved: Array[PackedByteArray] = []; var k := 0
 	for c: PeopleCloth in p._solid.cloths:
 		var index := PackedInt32Array(); var rest := PackedFloat32Array(); var limb := PackedFloat32Array(); var kept := PackedFloat32Array()
@@ -47,10 +47,9 @@ func _write(p: PersonView, name_: String, clip: String, t: float, got: Array) ->
 				var q: int = c.data.faces[i * 8 + f]
 				if q != -1 and (q & 0xffff) > i and (q >> 16 & 0xffff) > i: index.append_array([i, q & 0xffff, q >> 16 & 0xffff])
 			for e: int in 3: rest.append(c.data.points.decode_float(i * PeopleCloth.POINT + e * 4)); kept.append(got[k][i * 4 + e])
-			limb.append(c.data.points.decode_float(i * PeopleCloth.POINT + 28) - 1.0)
+			limb.append(9.0 if c.data.points.decode_float(i * PeopleCloth.POINT + 24) > 0.5 else c.data.points.decode_float(i * PeopleCloth.POINT + 28) - 1.0)
 		head["garments"].append({"name": str(m.cloths[0].find_key(c.data)), "slot": "top" if c.data.over else "bottom", "points": c.data.count, "index": index.size(), "rest": rest.size(), "limb": limb.size()})
 		out.append_array(index.to_byte_array()); out.append_array(rest.to_byte_array()); out.append_array(limb.to_byte_array()); moved.append(kept.to_byte_array()); k += 1
-		var last := (got[k - 1] as PackedFloat32Array).slice(c.data.count * 7 * 4, c.data.count * 7 * 4 + 16); print("   ", head["garments"][-1]["name"], " kept ", last)
 	var skin := PackedFloat32Array(); skin.resize(n * 3)
 	for i: int in store.solid.size():
 		for e: int in 3: skin[store.solid[i] * 3 + e] = got[-1][i * 4 + e]
