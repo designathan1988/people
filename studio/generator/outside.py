@@ -38,7 +38,7 @@ def main(name, look):
                 s, way = off(p[first[live]] + go[live], w); bad += (s < -.0005).sum(); v = np.maximum(ROOM + more - s, 0); m = v > much; much[m] = v[m]; out[m] = way[m] * v[m, None]
             return out, much, bad
         near = np.min([off(p[first[live]], w)[0] for w, p in zip(who, P)], 0) < .025; live = live[near]; out, much, before = need(live, 0); after = before
-        if much.any() and not look:  # the smallest way out that changes evenly from thread to thread: made smooth and brought back out, over and over
+        if len(much) and much.max() > .0004 and not look:  # the smallest way out that changes evenly from thread to thread: made smooth and brought back out, over and over
             for turn in range(TURNS):
                 out, much, after = need(live, .0002); go[live] += out
                 for _ in range(6):
