@@ -45,6 +45,13 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 			points.append(i)
 		which.append(of_same[s])
 	var n: int = points.size()
+	var on: Dictionary[int, PackedInt32Array] = {}  # what is sewn onto cloth is no cloth of its own: it goes with its face
+	for r: int in range(0, g.sewn.size(), 4):
+		var four: PackedInt32Array = PackedInt32Array()
+		for k: int in 4:
+			four.append(of_same.get(g.same[g.sewn[r + k]], -1))
+		if not four.has(-1):
+			on[four[0]] = four.slice(1)
 	o.count = n
 	o.corners = use.size()
 	o.which = which.to_byte_array()
@@ -71,6 +78,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 				many[a] += 1
 			var edge: int = mini(a, b) << 16 | maxi(a, b)
 			edges[edge] = not edges.has(edge)
+			if on.has(a):
+				continue
 			if not near[a].has(b):
 				near[a].append(b)
 			if not near[a].has(c):
@@ -78,7 +87,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 	var rim: Array[PackedInt32Array] = []  # hems, cuffs, necklines: they bend along themselves, or they lie in steps
 	rim.resize(n)
 	for edge: int in edges:
-		if edges[edge]:
+		if edges[edge] and not on.has(edge >> 16) and not on.has(edge & 0xffff):
 			rim[edge >> 16].append(edge & 0xffff)
 			rim[edge & 0xffff].append(edge >> 16)
 	for i: int in n:
@@ -109,7 +118,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 		var more: float = smoothstep(0.0, 0.20, hip + 0.02 - p.y) if leg else 0.0
 		if slot == "top" and not leg:
 			more = maxf(0.0, hip + 0.08 - p.y) * 1.5 / 0.9  # its hem lies on a lap: the further it hangs down, the further that is
-		var held: float = 1.0 if not g.layer.is_empty() and g.layer[v] > 0 else 0.0  # shirt and tie of a jacket lie closer, one over the other, and go with the body
+		var held: float = 1.0 if on.has(i) or not g.layer.is_empty() and g.layer[v] > 0 else 0.0  # shirt and tie of a jacket lie closer, one over the other, and go with the body
 		var told: PackedFloat32Array = PackedFloat32Array([p.x, p.y, p.z, free, kept, more, held, 0.0 if trunk and limb < 5 else float(limb)])
 		var a: int = i * POINT
 		for k: int in 8:
@@ -118,12 +127,15 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 			var b: int = bones[v * 4 + k]
 			o.points[a + 32 + k] = PELVIS if trunk and store.part_of[b] > 0 and store.part_of[b] < 5 else b
 			o.points.encode_u16(a + 36 + k * 2, roundi(clampf(weights[v * 4 + k], 0.0, 1.0) * 65535.0))
-		o.points.encode_u32(a + 44, mini(8, near[i].size()) | (0 if rim[i].is_empty() else 256))
+		o.points.encode_u32(a + 44, mini(8, near[i].size()) | (0 if rim[i].is_empty() else 256) | (512 if on.has(i) else 0))
 		for k: int in 8:
 			if k < near[i].size():
 				o.points.encode_u16(a + 48 + k * 4, near[i][k])
 				o.points.encode_half(a + 50 + k * 4, p.distance_to(at[points[near[i][k]]]))
 			o.points.encode_s32(a + 80 + k * 4, o.faces[i * 8 + k])
+		if on.has(i):
+			for k: int in 3:
+				o.points.encode_u32(a + 48 + k * 4, on[i][k])
 	return o
 
 

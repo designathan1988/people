@@ -77,7 +77,7 @@ def task_levels():
     """the lighter versions of each garment (near, medium, far)"""
     for n in names("outfits"):
         f, = data(f"outfits/{n}.people"); fit = next(k for k in "fmgb" if "fit_" + k in pack.read(f)[1]); own = arrays(f, LEVELS) if n != "blazer" else hashlib.sha1(pack.read(f)[1]["index"].tobytes() + pack.read(f)[1]["fit_m"][:int(pack.read(f)[1]["index"].max()) + 1].tobytes()).hexdigest()
-        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie"), uptodate=[config_changed(own)], task_dep=(["trims:" + n] if n not in SHOES else []) + (["veil:" + n] if WORN[n] != "accessory" else []))
+        yield dict(name=n, actions=[run("build_levels", n)] + ([run("tie")] if n == "blazer" else []), file_dep=data("library/shapes/shape_%02d.people" % FIT[fit]) + code("build_levels", "coarse", "tidy", "within", "tie", "sewn"), uptodate=[config_changed(own)], task_dep=(["trims:" + n] if n not in SHOES else []) + (["veil:" + n] if WORN[n] != "accessory" else []))
 
 
 def task_tie():

@@ -13,6 +13,7 @@ import coarse
 import compose
 import pack
 import paths
+import sewn
 import tidy
 import within
 
@@ -128,7 +129,10 @@ def garment(name):
     out = []; hold = tidy.doubled(P, t).astype("u1")
     for l in (1, 2, 3):
         want = CLOTH[h["slot"]][l]; d["index_%d" % l] = (fewer(P, n, d["uv"] / 65535 * h["metres"], t, want, hold=hold if l == 1 and h["slot"] != "shoes" else None) if l == 1 or l == 2 and h["slot"] == "shoes" else coarse.fewer(P, n, d["uv"] / 65535, t, want)).astype("u2"); out.append(len(d["index_%d" % l]))
-    h.pop("arrays"); pack.write(f, d, **h); print(name, len(t), out, "held %d %%" % (100 * hold.mean()))
+    d.pop("sewn", None); on = sewn.rows(P, t.astype(int), d["index_1"], d.get("layer")) if h["slot"] in ("top", "full", "bottom") else []
+    if len(on):
+        d["sewn"] = on
+    h.pop("arrays"); pack.write(f, d, **h); print(name, len(t), out, "held %d %%" % (100 * hold.mean()), "sewn on", len(on))
 
 
 if __name__ == "__main__":

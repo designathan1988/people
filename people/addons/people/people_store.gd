@@ -22,6 +22,7 @@ class Garment:
 	var fits: Dictionary[String, PackedVector3Array] = {}
 	var veil: PackedInt32Array = PackedInt32Array()  # how far the skin at each point of the body steps back behind it, in quarters of a millimetre: what lies beneath cloth is never drawn before it
 	var layer: PackedInt32Array = PackedInt32Array()  # the same for shirt and tie of a jacket behind the jacket
+	var sewn: PackedInt32Array = PackedInt32Array()  # rows of four points: one of a button or a strip, and the three corners of the face it is sewn to
 	var stands: PackedInt32Array = PackedInt32Array()  # how far a shoe stands off the foot at each point of the solid, quarters of a millimetre
 
 	func fit(which: String) -> PackedVector3Array:
@@ -270,6 +271,8 @@ static func _read_garment(p: PeoplePack) -> Garment:
 		g.veil = p.small("veil")
 	if p.has("layer"):
 		g.layer = p.small("layer")
+	if p.has("sewn"):
+		g.sewn = p.small("sewn")
 	if p.has("stands"):
 		g.stands = p.small("stands")
 	var step: float = p.number("step")

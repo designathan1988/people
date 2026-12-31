@@ -14,7 +14,7 @@ struct Point {
 	vec4 rest;        // place on the standing person; w: how free it is at least
 	vec4 made;        // how much of its freedom it keeps; how much further it may go where it hangs before the legs; 1: goes with the body alone; its limb, counted from 1, 0: the trunk
 	uvec4 worn;       // bones, two pairs of shares, how many threads
-	uvec4 threads[2]; // neighbour in the low half, length in the high one
+	uvec4 threads[2]; // neighbour in the low half, length in the high one; of a point that is sewn on (512 in worn.w) the first three are the corners of its face
 	uvec4 faces[2];   // the other two corners of each face around it
 };
 layout(set = 0, binding = 0, std430) restrict readonly buffer Points { Point points[]; };
@@ -98,6 +98,12 @@ vec3 boxed(vec3 x) {
 	float best = (b.y - x.y) * 0.3; vec3 to_ = vec3(x.x, b.y, x.z); if (x.x - a.x < best) { best = x.x - a.x; to_ = vec3(a.x, x.yz); } if (b.x - x.x < best) { best = b.x - x.x; to_ = vec3(b.x, x.yz); } if (x.z - a.z < best) { best = x.z - a.z; to_ = vec3(x.xy, a.z); } if (b.z - x.z < best) to_ = vec3(x.xy, b.z); return to_;
 }
 
+// where a point stands: what is sewn on goes with its face, beside it as it was when the garment was made
+mat4x3 frame(vec3 a, vec3 b, vec3 c) { vec3 x = normalize(b - a + 1e-12), z = normalize(cross(b - a, c - a) + 1e-14); return mat4x3(x, cross(z, x), z, (a + b + c) / 3.0); }
+vec3 seat(int i) {
+	if ((points[i].worn.w & 512u) == 0u) return state[i].xyz; ivec3 t = ivec3(points[i].threads[0].xyz); mat4x3 a = frame(points[t.x].rest.xyz, points[t.y].rest.xyz, points[t.z].rest.xyz), b = frame(state[t.x].xyz, state[t.y].xyz, state[t.z].xyz); return b * vec4((points[i].rest.xyz - a[3]) * mat3(a), 1.0);
+}
+
 // a small step begins: weight and wind; its shape already bears its weight as it stood, only what has turned since pulls
 void push(int i, vec3 x, vec3 v, vec4 kept, vec3 rest) {
 	v += ((state[count * 6 + i].xyz - vec3(0.0, 1.0, 0.0)) * G + air.xyz * (0.5 + 0.5 * sin(air.w * 2.1 + rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + rest.y * 13.0))) * kept.x * H; float l = length(v); if (l > SWIFT) v *= SWIFT / l; state[count * 2 + i] = vec4(x, 0.0); state[to * count + i] = vec4(x + v * H, 0.0);
@@ -110,11 +116,11 @@ void main() {
 		if (i >= skins) return; Skin p = skin[i]; vec4 x, y, z; carry(turns[step_].y, p.more.x, shares(p.more.y, p.more.z), x, y, z); vec4 r = vec4(p.rest.xyz, 1.0); put(i, vec3(dot(x, r), dot(y, r), dot(z, r)), p.rest.w, vec3(dot(x.xyz, p.way.xyz), dot(y.xyz, p.way.xyz), dot(z.xyz, p.way.xyz))); return;
 	}
 	if (mode == 15) { // the picture the mesh reads: places and ways out
-		if (i >= corners) return; int p = int(which[i]); vec3 x = state[p].xyz, n = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = points[p].faces[f / 4][f % 4]; if (t == 0xffffffffu) break; n += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); }
+		if (i >= corners) return; int p = int(which[i]); vec3 x = seat(p), n = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = points[p].faces[f / 4][f % 4]; if (t == 0xffffffffu) break; n += cross(seat(int(t & 0xffffu)) - x, seat(int(t >> 16)) - x); }
 		ivec2 to_ = ivec2(i % 128, i / 128); imageStore(place, to_, vec4(x, 1.0)); imageStore(outward, to_, vec4(normalize(n + 1e-12), 0.0)); return;
 	}
 	if (i >= count) return;
-	Point p = points[i]; vec4 kept = state[count * 7 + i]; vec3 x = state[from * count + i].xyz; int n = int(p.worn.w & 255u), bend = p.worn.w > 255u ? 2 : n; // an open edge bends along itself: its two neighbours there come first
+	Point p = points[i]; vec4 kept = state[count * 7 + i]; vec3 x = state[from * count + i].xyz; int n = int(p.worn.w & 255u), bend = (p.worn.w & 256u) != 0u ? 2 : n; // an open edge bends along itself: its two neighbours there come first
 	if (mode == 2) { // how far it is made to stand off the skin: what is worn close goes with the body, what hangs is free
 		touch[(i * MOST + MOST - 1) * 2].w = -1.0; search(i, p.rest.xyz); float far = 9.0, gap = REACH; for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; if (touch[o + 1].w < 0.5) continue; vec3 d = p.rest.xyz - touch[o].xyz; float l = dot(d, d); if (l < far) { far = l; gap = dot(d, touch[o + 1].xyz); } }
 		state[count * 7 + i] = vec4(0.0, 0.0, 0.0, gap); state[to * count + i] = vec4(max(eased((gap - 0.006) / 0.034), p.rest.w)); return;
@@ -142,5 +148,5 @@ void main() {
 		x = outside(i, boxed(x), kept.w); push(i, x, (x - state[count * 2 + i].xyz) / H * 0.992, kept, p.rest.xyz); return;
 	}
 	if (mode == 12) { x = state[count * 3 + i].xyz + x; again(i, x); x = outside(i, boxed(x), kept.w); state[count + i] = vec4((x - state[count * 2 + i].xyz) / H * 0.992, 0.0); state[i] = vec4(x, 0.0); return; } // the last word
-	if (mode == 14) { vec3 m = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = p.faces[f / 4][f % 4]; if (t == 0xffffffffu) break; m += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); } put(skins + i, x, 10.0, normalize(m + 1e-12)); } // solid for what is worn over it
+	if (mode == 14) { x = seat(i); vec3 m = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = p.faces[f / 4][f % 4]; if (t == 0xffffffffu) break; m += cross(seat(int(t & 0xffffu)) - x, seat(int(t >> 16)) - x); } put(skins + i, x, 10.0, normalize(m + 1e-12)); } // solid for what is worn over it
 }
