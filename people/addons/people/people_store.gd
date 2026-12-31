@@ -97,7 +97,7 @@ var hair_width: PackedFloat32Array
 var hair_seed: PackedFloat32Array
 var skin_triangles: PackedInt32Array
 var solid: PackedInt32Array  # the body as clothes feel it (studio/generator/solid.py): its points,
-var solid_part: PackedInt32Array  # the part each belongs to: 0 the trunk, 1 to 4 the legs, 5 to 8 the arms,
+var solid_part: PackedInt32Array  # the part each belongs to: 0 the trunk, 1 to 4 the legs, 5 to 8 the arms, 9 the head,
 var solid_faces: PackedInt32Array
 var solid_ring: PackedInt32Array = PackedInt32Array()  # the other two corners of every face round each point, -1 after the last,
 var solid_ring_from: PackedInt32Array = PackedInt32Array()  # and where they begin
@@ -293,7 +293,7 @@ static func _read_garment(p: PeoplePack) -> Garment:
 	return g
 
 
-const PARTS: Array[Array] = [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49]]
+const PARTS: Array[Array] = [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49], [11]]
 
 
 func _rings() -> void:

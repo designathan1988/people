@@ -35,7 +35,7 @@ layout(set = 1, binding = 1, std140) uniform Person {
 };
 layout(set = 1, binding = 2, std430) restrict readonly buffer Skins { Skin skin[]; };
 layout(set = 1, binding = 3, std430) restrict readonly buffer Ring { uint ring[]; }; // the other two corners of every face round a point; 0xffffffff ends
-layout(set = 1, binding = 4, std430) restrict buffer At { vec4 at[]; }; // where the solid stands now, first the skin, then the cloth worn beneath; w: its part: 0 the trunk, 1 to 8 the limbs, 9 cloth
+layout(set = 1, binding = 4, std430) restrict buffer At { vec4 at[]; }; // where the solid stands now, first the skin, then the cloth worn beneath; w: its part: 0 the trunk, 1 to 8 the limbs, 9 the head, 10 cloth
 layout(set = 1, binding = 5, std430) restrict buffer Out { vec4 away[]; };
 layout(set = 1, binding = 6, std430) restrict buffer Head { int head[]; }; // the cells of space
 layout(set = 1, binding = 7, std430) restrict buffer Next { int next[]; };
@@ -78,9 +78,9 @@ bool nearest(int q, vec3 x, out vec3 c, out vec3 n) {
 // What a point touches: the nearest place of every part of the body that is within reach (in a bent elbow, between thighs, on a lap there are several), and of the cloth worn beneath. The part it is worn on comes last: where a body goes through
 // itself that has the last word.
 void search(int i, vec3 x) {
-	float best[10]; int who[10]; for (int k = 0; k < 10; k++) { best[k] = REACH * REACH; who[k] = -1; } int own = int(points[i].made.w); ivec3 c = ivec3(floor(x / CELL));
-	if (points[i].made.z < 0.5) for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int h = -1; h <= 1; h++) for (int q = head[bucket(c + ivec3(h, j, k))]; q >= 0; q = next[q]) { vec4 p = at[q]; int part = int(p.w); if (part == 9 && over == 0) continue; vec3 d = x - p.xyz; float l = dot(d, d); if (l < best[part]) { best[part] = l; who[part] = q; } }
-	int mine = who[own], cloth = who[9]; who[own] = -1; int to_[MOST]; for (int m = 0; m < MOST - 2; m++) { int w = -1; for (int q = 0; q < 9; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; to_[m] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } to_[MOST - 2] = cloth; to_[MOST - 1] = mine;
+	float best[11]; int who[11]; for (int k = 0; k < 11; k++) { best[k] = REACH * REACH; who[k] = -1; } int own = int(points[i].made.w); ivec3 c = ivec3(floor(x / CELL));
+	if (points[i].made.z < 0.5) for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int h = -1; h <= 1; h++) for (int q = head[bucket(c + ivec3(h, j, k))]; q >= 0; q = next[q]) { vec4 p = at[q]; int part = int(p.w); if (part == 10 && over == 0) continue; vec3 d = x - p.xyz; float l = dot(d, d); if (l < best[part]) { best[part] = l; who[part] = q; } }
+	int mine = who[own], cloth = who[10]; who[own] = -1; int to_[MOST]; for (int m = 0; m < MOST - 2; m++) { int w = -1; for (int q = 0; q < 10; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; to_[m] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } to_[MOST - 2] = cloth; to_[MOST - 1] = mine;
 	for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; vec3 p = vec3(0.0), n = vec3(0.0); bool on = to_[m] >= 0 && nearest(to_[m], x, p, n); touch[o] = vec4(p, float(to_[m])); touch[o + 1] = vec4(n, on ? 1.0 : 0.0); }
 }
 // the same, where the cloth has moved on a little
@@ -135,5 +135,5 @@ void main() {
 		x = outside(i, boxed(x), kept.w); push(i, x, (x - state[count * 2 + i].xyz) / H * 0.992, kept, p.rest.xyz); return;
 	}
 	if (mode == 12) { x = state[count * 3 + i].xyz + x; again(i, x); x = outside(i, boxed(x), kept.w); state[count + i] = vec4((x - state[count * 2 + i].xyz) / H * 0.992, 0.0); state[i] = vec4(x, 0.0); return; } // the last word
-	if (mode == 14) { vec3 m = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = p.faces[f / 4][f % 4]; if (t == 0xffffffffu) break; m += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); } put(skins + i, x, 9.0, normalize(m + 1e-12)); } // solid for what is worn over it
+	if (mode == 14) { vec3 m = vec3(0.0); for (int f = 0; f < 8; f++) { uint t = p.faces[f / 4][f % 4]; if (t == 0xffffffffu) break; m += cross(state[t & 0xffffu].xyz - x, state[t >> 16].xyz - x); } put(skins + i, x, 10.0, normalize(m + 1e-12)); } // solid for what is worn over it
 }

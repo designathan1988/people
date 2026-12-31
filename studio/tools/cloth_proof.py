@@ -19,12 +19,12 @@ import compose  # noqa: E402
 
 LIMIT = .5  # of a hundred points
 WHO = ["8,4,14,3", "2,10:top=tee+bottom=trousers,1,15", "0,6,12,9"]; WALKS = "idle@1,run@.3,walkN1@.4,sitIdle@1,crouchIdle@1,phone@1,dance@1,carDrive@1"
-C = compose.read("library/core")[1]; Q = C["body_quads"].astype(np.int64); T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); T = np.ascontiguousarray(T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]); S = C["solid"].astype(np.int64)[C["solid_faces"].astype(np.int64).reshape(-1, 3)]
+C = compose.read("library/core")[1]; S = np.ascontiguousarray(C["solid"].astype(np.int64)[C["solid_faces"].astype(np.int64).reshape(-1, 3)])
 
 
 def judge(f):
     """How many points of each garment lie in the body, and by how much the worst."""
-    h = cloth_faults.read(f); told = Counter(); all_ = 0; F = S if h.get("solid") else T
+    h = cloth_faults.read(f); told = Counter(); all_ = 0; F = S
     for _, body, at in h["at"]:
         n, _ = cloth_faults.normals(body, F)
         for g, X in zip(h["garments"], at):

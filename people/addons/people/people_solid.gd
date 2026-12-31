@@ -1,7 +1,7 @@
 @warning_ignore_start("integer_division", "return_value_discarded")
 class_name PeopleSolid
 extends RefCounted
-## A person as clothes feel them, on the graphics card: the whole surface up to the chin as it stands now, the floor, the seat, and the garments worn, which it moves. The same as studio/src/solid.js and the end of outfit.js.
+## A person as clothes feel them, on the graphics card: the whole surface as it stands now, the floor, the seat, and the garments worn, which it moves. The same as studio/src/solid.js and the end of outfit.js.
 
 const BONES: int = 53
 const PELVIS: int = 27

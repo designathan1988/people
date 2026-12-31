@@ -1,8 +1,8 @@
 // The body as a solid, in the pose of this moment, whatever pose that is. Nothing is chosen beforehand: each point of cloth asks which place on the skin is nearest to it now, and if it lies inside of that, it is put outside. What is worn is a solid
 // in its turn for what is worn over it: trousers and skirts for a shirt. So are the floor and the seat. The same is done in people_cloth.glsl.
 const CELL = .036, REACH = .036, SIDE = .004 ** 2, MOST = 5; // how far a point of cloth looks; how far beside a place it may be and still lie over it; places it may touch at once
-const LIMB = new Int8Array(53).fill(-1); [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49]].forEach((l, i) => { for (const b of l) LIMB[b] = i; });
-export { LIMB }; // by bone: 0 to 3 legs, 4 to 7 arms with their hands, -1 the trunk; the same as PARTS in solid.py
+const LIMB = new Int8Array(53).fill(-1); [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49], [11]].forEach((l, i) => { for (const b of l) LIMB[b] = i; });
+export { LIMB }; // by bone: 0 to 3 legs, 4 to 7 arms with their hands, 8 the head, -1 the trunk; the same as PARTS in solid.py
 // A surface to be asked for its nearest place: points, which way is out, the faces round each point, and a grid of cells to find them by
 class Surface {
   constructor(limb, faces) {
@@ -13,7 +13,7 @@ class Surface {
     const { at: A, n, cell, who, sorted: P } = this, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < n * 3; i += 3) for (let e = 0; e < 3; e++) { const v = A[i + e]; if (v < lo[e]) lo[e] = v; if (v > hi[e]) hi[e] = v; } const [x, y, z] = lo, X = this.nx = Math.floor((hi[0] - x) / CELL) + 1, Y = this.ny = Math.floor((hi[1] - y) / CELL) + 1, Z = this.nz = Math.floor((hi[2] - z) / CELL) + 1, m = X * Y * Z + 1; this.lo = lo;
     if (!(this.start?.length >= m)) this.start = new Int32Array(m * 1.3 | 0); const S = this.start; S.fill(0, 0, m); for (let i = 0; i < n; i++) { const o = i * 3; S[cell[i] = (Math.floor((A[o + 2] - z) / CELL) * Y + Math.floor((A[o + 1] - y) / CELL)) * X + Math.floor((A[o] - x) / CELL)]++; } let s = 0; for (let i = 0; i < m; i++) { s += S[i]; S[i] = s; } for (let i = n; i--;) { const k = --S[cell[i]], o = i * 3; who[k] = i; P[k * 3] = A[o]; P[k * 3 + 1] = A[o + 1]; P[k * 3 + 2] = A[o + 2]; }
   }
-  // the nearest point of each part, 0 the trunk, 1 to 8 the limbs, within reach
+  // the nearest point of each part, 0 the trunk, 1 to 9 the limbs and the head, within reach
   near(x, y, z, best, who) {
     const { lo, nx: X, ny: Y, nz: Z, start: S, sorted: P, who: W, limb } = this, a = Math.floor((x - lo[0]) / CELL), b = Math.floor((y - lo[1]) / CELL), c = Math.floor((z - lo[2]) / CELL), from = Math.max(0, a - 1), to = Math.min(X - 1, a + 1); if (from > to) return;
     for (let k = Math.max(0, c - 1), K = Math.min(Z - 1, c + 1); k <= K; k++) for (let j = Math.max(0, b - 1), J = Math.min(Y - 1, b + 1); j <= J; j++) { const r = (k * Y + j) * X; for (let q = S[r + from], e = S[r + to + 1]; q < e; q++) { const o = q * 3, u = x - P[o], v = y - P[o + 1], w = z - P[o + 2], d = u * u + v * v + w * w; if (d >= REACH * REACH) continue; const i = W[q], l = limb[i] + 1; if (d < best[l]) { best[l] = d; who[l] = i; } } }
@@ -50,9 +50,9 @@ export class Solid {
   // What each point of a garment touches: the nearest place of every part of the body that is within reach (in a bent elbow, between thighs, on a lap there are several), and of the cloth worn beneath. Asked once in a sixtieth of a second and kept,
   // place and way out, while the small steps are taken. The part it is worn on comes last: where a body goes through itself that has the last word. d.touch: the point of the surface, -1 none; the last but one is of the cloth.
   touch(d) {
-    const { U, at: X, limb, over } = d, { skin, under } = this, T = d.touch ??= new Int32Array(X.length / 3 * MOST), best = this.best ??= new Float32Array(9), who = this.who ??= new Int32Array(9); d.place ??= new Float32Array(T.length * 6); for (const p of U) {
+    const { U, at: X, limb, over } = d, { skin, under } = this, T = d.touch ??= new Int32Array(X.length / 3 * MOST), best = this.best ??= new Float32Array(10), who = this.who ??= new Int32Array(10); d.place ??= new Float32Array(T.length * 6); for (const p of U) {
       const x = X[p * 3], y = X[p * 3 + 1], z = X[p * 3 + 2], own = limb[p] + 1; let n = p * MOST; best.fill(REACH * REACH); who.fill(-1); skin.near(x, y, z, best, who); const mine = who[own]; who[own] = -1;
-      for (let m = 0; m < MOST - 2; m++) { let w = -1; for (let q = 0; q < 9; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; T[n++] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } if (over && under) { best[0] = REACH * REACH; who[0] = -1; under.near(x, y, z, best, who); T[n] = who[0]; } else T[n] = -1; T[n + 1] = mine;
+      for (let m = 0; m < MOST - 2; m++) { let w = -1; for (let q = 0; q < 10; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; T[n++] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } if (over && under) { best[0] = REACH * REACH; who[0] = -1; under.near(x, y, z, best, who); T[n] = who[0]; } else T[n] = -1; T[n + 1] = mine;
     } this.places(d);
   }
   // the same, where the cloth has moved on a little

@@ -38,7 +38,7 @@ func _write(p: PersonView, name_: String, clip: String, t: float, got: Array) ->
 	var drawn := PackedInt32Array(); drawn.resize(tri.size() / 3); drawn.fill(1); var bare := PackedFloat32Array(); bare.resize(n * 3)
 	for i: int in store.solid.size():
 		for e: int in 3: bare[store.solid[i] * 3 + e] = m.solid.decode_float(i * PeopleSolid.SKIN + e * 4)
-	out.append_array(tri.to_byte_array()); out.append_array(drawn.to_byte_array()); out.append_array(bare.to_byte_array()); var head := {"solid": true, "who": p.appearance.body, "clip": clip, "points": n, "skin": tri.size(), "drawn": drawn.size(), "bare": n * 3, "garments": [], "frames": [t]}
+	out.append_array(tri.to_byte_array()); out.append_array(drawn.to_byte_array()); out.append_array(bare.to_byte_array()); var head := {"who": p.appearance.body, "clip": clip, "points": n, "skin": tri.size(), "drawn": drawn.size(), "bare": n * 3, "garments": [], "frames": [t]}
 	var moved: Array[PackedByteArray] = []; var k := 0
 	for c: PeopleCloth in p._solid.cloths:
 		var index := PackedInt32Array(); var rest := PackedFloat32Array(); var limb := PackedFloat32Array(); var kept := PackedFloat32Array()
