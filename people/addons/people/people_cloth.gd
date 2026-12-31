@@ -75,7 +75,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 	var hangs: bool = name.begins_with("skirt") or name.begins_with("dress") or name == "coat"
 	var stiff: float = 0.4 if name.begins_with("blazer") or name == "coat" or name.begins_with("denim") else 1.0
 	var hip: float = joints[43].y
-	var chest: float = joints[42].y
+	var shoulder: float = joints[51].y
 	o.points.resize(n * POINT)
 	for i: int in n:
 		var v: int = use[points[i]]
@@ -88,7 +88,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 		var leg: bool = hangs and limb < 5
 		var trunk: bool = o.over and not hangs  # a top hangs from the trunk: legs only push it
 		var free: float = smoothstep(0.0, 0.16, hip + 0.06 - p.y) if leg else 0.0
-		var kept: float = stiff * (smoothstep(0.0, 0.16, hip + 0.02 - p.y) if slot == "bottom" else smoothstep(0.0, 0.10, chest + 0.01 - p.y))
+		var kept: float = stiff * (smoothstep(0.0, 0.16, hip + 0.02 - p.y) if slot == "bottom" else smoothstep(0.0, 0.10, shoulder + 0.05 - p.y))
 		var more: float = smoothstep(0.0, 0.20, hip + 0.02 - p.y) if leg else 0.0
 		var held: float = 1.0 if not g.layer.is_empty() and g.layer[v] > 0 else 0.0  # shirt and tie of a jacket lie closer, one over the other, and go with the body
 		var told: PackedFloat32Array = PackedFloat32Array([p.x, p.y, p.z, free, kept, more, held, 0.0 if trunk and limb < 5 else float(limb)])
