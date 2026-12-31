@@ -6,7 +6,7 @@ export const SLOTS = ['bottom', 'top', 'full', 'shoes', 'accessory'], PATTERNS =
 // `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. The same as worn in compose.py and in people_composer.gd.
 const ARMS = new Uint8Array(53); for (let i = 0; i < 53; i++) ARMS[i] = i === 9 || i === 10 || i > 11 && i < 26 || i > 27 && i < 40 || i > 44 ? 1 : 0;
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const HANDS = new Uint8Array(53), FORE = .012; for (const b of [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]) HANDS[b] = 1; // hands and fingers; how far before cloth they are drawn, metres
+const HANDS = new Uint8Array(53), FORE = .018; for (const b of [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]) HANDS[b] = 1; // hands and fingers; how far before cloth they are drawn, metres
 const STEP = .00025, SIT = 30; // of `veil` and `layer`, metres; sixtieths for a seat to come up
 export function worn(p, hang) {
   const kept = p.wornAs ??= new Map(); if (p.wornFor !== p.shape || p.wornLook !== p.look) { kept.clear(); p.wornFor = p.shape; p.wornLook = p.look; } if (kept.has(hang)) return kept.get(hang);

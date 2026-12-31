@@ -375,23 +375,23 @@
    "reference_body": 12,
    "counts": {
     "close": {
-     "triangles": 63084,
-     "points": 47368,
+     "triangles": 63086,
+     "points": 47370,
      "pieces": 12
     },
     "near": {
-     "triangles": 19953,
-     "points": 13413,
+     "triangles": 19956,
+     "points": 13421,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5315,
-     "points": 3496,
+     "triangles": 5318,
+     "points": 3501,
      "pieces": 7
     },
     "far": {
-     "triangles": 1295,
-     "points": 1000,
+     "triangles": 1294,
+     "points": 1002,
      "pieces": 7
     }
    }

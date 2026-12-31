@@ -645,8 +645,8 @@ func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 
 
 const STEP: float = 0.00025  # of `veil` and `layer`, metres
-const VEIL: float = 0.06  # what a full green of a corner's colour stands for, metres
-const FORE: float = 0.012  # how far before cloth a hand is drawn, metres: no green at all
+const VEIL: float = 0.066  # what a full green of a corner's colour stands for, metres
+const FORE: float = 0.018  # how far before cloth a hand is drawn, metres: no green at all
 const HANDS: PackedInt32Array = [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]
 var _veil: PackedFloat32Array = PackedFloat32Array()  # how far each point of the skin steps back behind the clothes over it
 

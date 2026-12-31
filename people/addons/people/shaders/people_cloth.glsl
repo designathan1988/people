@@ -85,7 +85,13 @@ void search(int i, vec3 x) {
 }
 // the same, where the cloth has moved on a little
 void again(int i, vec3 x) { for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2, q = int(touch[o].w); if (q < 0) continue; q = walk(q, x); vec3 p, n; bool on = nearest(q, x, p, n); touch[o] = vec4(p, float(q)); touch[o + 1] = vec4(n, on ? 1.0 : 0.0); } }
-vec3 outside(int i, vec3 x, float keep) { for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; vec4 n = touch[o + 1]; if (n.w < 0.5) continue; float e = (m == MOST - 2 ? 0.003 : keep) - dot(x - touch[o].xyz, n.xyz); if (e > 0.0) x += n.xyz * e; } return x; }
+// Out of all it touches. Cloth stays between the body it is worn on and an arm or a hand that touches it: where the nearest way out leads over the hand, it is pressed against the body instead.
+vec3 outside(int i, vec3 x, float keep) {
+	int own = (i * MOST + MOST - 1) * 2; for (int m = 0; m < MOST; m++) {
+		int o = (i * MOST + m) * 2; vec4 n = touch[o + 1]; if (n.w < 0.5) continue; float e = (m == MOST - 2 ? 0.003 : keep) - dot(x - touch[o].xyz, n.xyz); if (e <= 0.0) continue; int part = m < MOST - 2 ? int(at[int(touch[o].w)].w) : 0;
+		if (part > 4 && part < 9 && part != int(points[i].made.w) && touch[own + 1].w > 0.5 && dot(n.xyz, touch[own + 1].xyz) > 0.2) { x -= touch[own + 1].xyz * max(0.0, dot(x - touch[own].xyz, touch[own + 1].xyz) - keep); continue; } x += n.xyz * e;
+	} return x;
+}
 // out of floor and seat, the nearest way, not downwards
 vec3 boxed(vec3 x) {
 	x.y = max(x.y, way.w + 0.004); if (high.w < 0.5 || turns[step_].z >= 1.0) return x; vec3 a = low.xyz, b = high.xyz; a.y -= 0.1 + turns[step_].z * 0.5; b.y -= turns[step_].z * 0.5; if (any(lessThanEqual(x, a)) || any(greaterThanEqual(x, b))) return x;
