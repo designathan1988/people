@@ -66,7 +66,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 		_share = str(style["share"]).to_float()
 		_points = maxi(int(str(style.get("bends", minf(str(style["points"]).to_float(), 18.0))).to_float()), 40 if curl > 0.05 else 26 if wave > 0.2 else 0)
 	_material = ShaderMaterial.new()
-	_material.shader = library.shader("hair_strands")
+	_material.shader = library.shader("beard" if is_beard else "hair_strands")
 	var m: Dictionary[String, Variant] = {
 		"guides": _guides, "rest": _still if _data.plain == null else ImageTexture.create_from_image(_data.plain), "tags": ImageTexture.create_from_image(_data.tags), "strands": _own.picture, "texels": _own.texels, "measured": _own.points, "columns": _own.columns, "shapes": _own.shape, "flip": _data.flip, "simulated": _sim != null or is_beard, "bunch": BUNCH, "centimetre": model.scale}
 	var root: Color = a.colour("hair.color")
@@ -91,6 +91,7 @@ func setup(library: PeopleLibrary, model: PersonModel, appearance: PersonAppeara
 		_material.set_shader_parameter("head_box", _data.solid.head_box)
 		_material.set_shader_parameter("worn_box", _data.solid.body_box)
 	_shadow_material = _material.duplicate()
+	_shadow_material.shader = library.shader("hair_strands")
 	_shadow_material.set_shader_parameter("width", 0.00050 if is_beard else 0.0010)
 	_width = 0.000092 if is_beard else 0.000105 * str(style["width"]).to_float()
 	_shadow_material.set_shader_parameter("least", 0.5)

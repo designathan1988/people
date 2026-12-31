@@ -143,7 +143,7 @@ const [W, left] = this.warp(d.anchor, own, p.base, k), many = d.tie.length / N, 
   shadow(c) { if (!this.on) return; const k = Math.max(6, Math.round(this.points() * .55)); this.draw(this.bare, { ...c, uWide: c.uFlat ? .00040 : .00030, uFine: c.uFlat ? .5 : 0 }, k, Math.floor(this.set.all * this.style.share * (c.uFlat ? .34 : .24))); }
   scene(c) {
     if (!this.on) return; const h = this.s.a.hair, b = this.s.person.world[HEAD_BONE], root = linear(h.color), tip = h.tip_color ? linear(h.tip_color) : root.map(x => x * 1.35 + .003), wide = .000105 * this.style.width, far = Math.hypot(...V.sub(c.uEye, [b[12], b[13], b[14]])), q = Hair.plan(c.uPx * far, Math.floor(this.set.all * this.style.share), this.points(), wide); this.shown = q.n; this.triangles = q.n * (q.k * 2 - 2);
-    this.draw(this.P, { ...c, uWide: q.wide, uFine: .62, uRoot: root.map(x => x * .8 + .001), uTip: tip, uStreak: linear(h.streak_color ?? '#a5763f'), uStreaks: h.streaks ?? 0, uGrey: h.grey, uDepth: 5.5 / .012, uShine: h.shine ?? 1, uReach: this.reach }, q.k, q.n);
+    this.draw(this.P, { ...c, uWide: q.wide, uFine: .62, uRoot: root.map(x => x * .8 + .001), uTip: tip, uStreak: linear(h.streak_color ?? '#a5763f'), uStreaks: h.streaks ?? 0, uGrey: h.grey, uDepth: 5.5 / .012, uShine: h.shine ?? 1, uReach: this.reach, uSheer: 0 }, q.k, q.n);
   }
   // The hand is a round brush that lies on the hair: `size` metres wide, it takes what is under it to a depth of some centimetres. x, y: where in the picture, -1 to 1; cam: the camera.
   brush(x, y, VP, ratio, size, fov) {
