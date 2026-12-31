@@ -1,5 +1,5 @@
 """closed.py [look] [garment ...] : closes small holes in a garment's cloth. An open edge that runs round fewer than MOST points and is less than WIDE across is no hem, cuff or neckline: faces are missing there, taken out with needles. New faces use the
-points that are there. Buttons are pieces of their own and stay as they are. May run again: what is whole stays."""
+points that are there. Scraps go: a piece of fewer than SCRAP faces hangs on nothing and floats away from its hem as soon as somebody moves. Buttons are pieces of their own and stay as they are. May run again: what is whole stays."""
 import os
 import sys
 
@@ -12,7 +12,7 @@ import outside
 import pack
 import paths
 
-MOST, WIDE, BUTTON = 12, .045, 60
+MOST, WIDE, BUTTON, SCRAP = 12, .045, 60, 10
 
 
 def edges(P, T):
@@ -22,8 +22,13 @@ def edges(P, T):
     e, v = e[free], v[free]; simple = (np.bincount(e[:, 0], minlength=n) == 1) & (np.bincount(e[:, 1], minlength=n) == 1) & big; return {a: (b, x) for (a, b), x in zip(e.tolist(), v.tolist()) if simple[a] and simple[b]}
 
 
+def scraps(P, T):
+    """for each face: whether it belongs to a scrap"""
+    one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); t = one[T]; n = one.max() + 1; piece = connected_components(sp.coo_matrix((np.ones(2 * len(t)), np.concatenate([t[:, :2], t[:, 1:]]).T), (n, n)), False)[1][t[:, 0]]; return np.bincount(piece)[piece] < SCRAP
+
+
 def main(name, look):
-    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); fit = next(k for k in "mfgb" if "fit_" + k in a); P = np.asarray(compose.garment_points(a, h, fit, outside.body(outside.WEARERS[fit][0])[0]), float); after = edges(P, T); new, holes, done = [], 0, set()
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype(int); fit = next(k for k in "mfgb" if "fit_" + k in a); P = np.asarray(compose.garment_points(a, h, fit, outside.body(outside.WEARERS[fit][0])[0]), float); bits = scraps(P, T); T = T[~bits]; after = edges(P, T); new, holes, done = [], 0, set()
     for start in after:
         loop, at = [], start
         while at in after and at not in done and len(loop) <= MOST:
@@ -35,9 +40,9 @@ def main(name, look):
         while len(c) > 3:  # the shortest way across first
             n = len(c); i = min(range(n), key=lambda i: np.linalg.norm(P[c[i - 1]] - P[c[(i + 1) % n]])); new.append((c[i - 1], c[i], c[(i + 1) % n])); c.pop(i)
         new.append(tuple(c))
-    print(f"{name:14} {holes} small holes, {len(new)} faces", flush=True)
-    if new and not look:
-        a["index"] = np.concatenate([T, np.array(new)]).astype(a["index"].dtype); h.pop("arrays"); pack.write(f, a, **h)
+    print(f"{name:14} {holes} small holes, {len(new)} faces; {int(bits.sum())} faces of scraps", flush=True)
+    if (new or bits.any()) and not look:
+        a["index"] = np.concatenate([T, np.array(new, int).reshape(-1, 3)]).astype(a["index"].dtype); h.pop("arrays"); pack.write(f, a, **h)
 
 
 if __name__ == "__main__":

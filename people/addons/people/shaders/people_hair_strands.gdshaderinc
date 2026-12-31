@@ -187,10 +187,10 @@ void vertex() {
 	if ((cut < 0.98 && len * cut < 0.10) || (measured == 0 && seed.w <= 0.0)) {
 		VERTEX = vec3(0.0, 0.0, 1.0); // cut away: every point in one place draws nothing
 	} else {
-		// the first two bends lie close to the root, or a hair would run straight through the round of the head
+		// the first two bends lie close to the root, or a hair would run straight through the round of the head; no two neighbours bend at the same place
 		float bend = floor(VERTEX.y * float(bends - 1) + 0.5);
 		float whole = max(len * cut, 0.1);
-		float h = bend < 0.5 ? 0.0 : bend < 1.5 ? min(0.25 / whole, 1.0 / float(bends - 1)) : mix(min(0.9 / whole, 2.0 / float(bends - 1)), 1.0, pow(max(bend - 2.0, 0.0) / float(bends - 3), 1.0 + 0.65 * warp * smoothstep(10.0, 34.0, len * cut)));
+		float h = bend < 0.5 ? 0.0 : bend < 1.5 ? min(0.25 / whole, 1.0 / float(bends - 1)) : mix(min(0.9 / whole, 2.0 / float(bends - 1)), 1.0, pow((max(bend - 2.0, 0.0) + (bend > 2.5 && bend < float(bends) - 1.5 ? fract(seed.y * 13.7) * 0.9 - 0.45 : 0.0)) / float(bends - 3), 1.0 + 0.65 * warp * smoothstep(10.0, 34.0, len * cut)));
 		float along_ = h * cut;
 		float hh = along_ * mix(1.0, (0.45 + 0.55 * pow(seed.z, 0.35)) * (0.80 + 0.20 * big.x), taper) * (measured > 0 ? seed.w : mix(0.30, 1.0, seed.w));
 		float edge = measured > 0 ? big.w : seed.w;

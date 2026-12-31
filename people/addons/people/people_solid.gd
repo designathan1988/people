@@ -10,6 +10,8 @@ const BUCKETS: int = 32768
 const SIT: int = 30  # sixtieths of a second for a seat to come up under who sits
 const PACE: float = 0.02  # nobody walks into a pose faster than that, metres in a sixtieth of a second
 const SKIN: int = 48  # bytes a point of the skin takes
+const FINGERS: PackedInt32Array = [12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]
+const THICK: float = 0.007  # a finger is thinner than the way from thread to thread: for cloth it is this much thicker, metres
 
 enum { CLEAR = 0, STAND = 1, GAP = 2, FREE = 3, KEEP = 4, CARRY = 5, THREADS = 8, BEND = 9, EVEN = 11, LAST = 12, WEAR = 14, SHOW = 15 }
 const MOST: int = 128  # steps told at once
@@ -47,7 +49,7 @@ var _asked: Array[Dictionary] = []  # for each garment: what was asked of the gr
 
 
 ## The skin for cloth to lie on, worked out once for a shape on a worker thread. The same as build in solid.js.
-static func skin_of(store: PeopleStore, p: PackedVector3Array) -> PackedByteArray:
+static func skin_of(store: PeopleStore, p: PackedVector3Array, stands: PackedInt32Array) -> PackedByteArray:
 	var n: int = store.solid.size()
 	var at: PackedVector3Array = PackedVector3Array()
 	var out: PackedVector3Array = PackedVector3Array()
@@ -72,6 +74,11 @@ static func skin_of(store: PeopleStore, p: PackedVector3Array) -> PackedByteArra
 		var o: int = i * SKIN
 		var v: int = store.solid[i] * 4
 		var way: Vector3 = out[i].normalized()
+		for k: int in 4:
+			if FINGERS.has(store.bones[v + k]):
+				at[i] += way * (THICK * store.shares[v + k] / 65535.0)
+		if i < stands.size():  # a foot is as thick as its shoe
+			at[i] += way * (stands[i] * 0.00025)
 		var told: PackedFloat32Array = PackedFloat32Array([at[i].x, at[i].y, at[i].z, float(store.solid_part[i]), way.x, way.y, way.z, 0.0])
 		for k: int in 8:
 			raw.encode_float(o + k * 4, told[k])

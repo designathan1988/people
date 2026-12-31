@@ -394,7 +394,7 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 			p.merge({"marks": picture("skins/%s_marks.png" % part), "is_face": part == "face", "tone": Vector2(a.number("skin.melanin"), a.number("skin.blood")), "freckles": a.number("skin.freckles"), "aged": a.number("skin.age"),
 				"pores": a.number("skin.pores"), "oil": a.number("skin.oil"), "stubble": maxf(a.number("beard.shadow"), under), "gloss": a.number("makeup.gloss"), "lipstick": a.number("makeup.lips"), "blush": a.number("makeup.blush"),
 				"eye_shadow": a.number("makeup.eyes"), "lip_colour": _vec(a.colour("makeup.lip_color")), "shadow_colour": _vec(a.colour("makeup.eye_color")), "beard_colour": _vec(hair, 0.8),
-				"hair_colour": _vec(hair.lerp(Color(0.33, 0.322, 0.308), a.number("hair.grey"))), "scalp": 0.0 if style == "none" or style == "" else 2.0 if style.begins_with("cur") and style != "curtains" or style == "afro" else 1.8 if style.begins_with("bun") or style.begins_with("ponytail") or style == "buzz" else 1.0})
+				"hair_colour": _vec(hair.lerp(Color(0.33, 0.322, 0.308), a.number("hair.grey"))), "scalp": 0.0 if style == "none" or style == "" else 2.0 if style.begins_with("cur") and style != "curtains" or style == "afro" else 1.8 if style.begins_with("bun") or style.begins_with("ponytail") or style == "buzz" else 1.6})
 		"eye":
 			m.shader = shader("eye")
 			p.merge({"eye_map": picture("skins/eye_map.png"), "iris_dark": _vec(a.colour("eyes.dark")), "iris_light": _vec(a.colour("eyes.light")), "pupil": a.number("eyes.pupil"), "veins": a.number("eyes.veins"), "aged": a.number("skin.age")})

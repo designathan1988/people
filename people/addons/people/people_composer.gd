@@ -41,7 +41,11 @@ func run() -> void:
 	_body()
 	var worn: Array[Dictionary] = _outfit()
 	if _model.close:
-		_model.solid = PeopleSolid.skin_of(_store, _p)
+		var stands: PackedInt32Array = PackedInt32Array()
+		for w: Dictionary in worn:
+			if w["slot"] == "shoes":
+				stands = (w["garment"] as PeopleStore.Garment).stands
+		_model.solid = PeopleSolid.skin_of(_store, _p, stands)
 	for level: int in [0, 1] if _model.close else [2, 3]:
 		_pieces(level, worn)
 	if not _model.close:
@@ -416,6 +420,7 @@ func _outfit() -> Array[Dictionary]:
 	var hidden: PackedByteArray = PackedByteArray()
 	hidden.resize(20000)
 	_veil.resize(_store.body_points)
+	_veil.fill(0.0)
 	var cover: Drum = null
 	for slot: String in SLOTS:
 		var g: Dictionary = _a.garment(slot)
@@ -488,6 +493,7 @@ func _outfit() -> Array[Dictionary]:
 	PeopleCuffs.fit(list, _model.joints)
 	if _model.close:
 		_layers(list)
+		_reach()
 	_hide(hidden)
 	return list
 
@@ -639,7 +645,9 @@ func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 
 
 const STEP: float = 0.00025  # of `veil` and `layer`, metres
-const VEIL: float = 0.05  # what a full green of a corner's colour stands for, metres
+const VEIL: float = 0.06  # what a full green of a corner's colour stands for, metres
+const FORE: float = 0.012  # how far before cloth a hand is drawn, metres: no green at all
+const HANDS: PackedInt32Array = [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]
 var _veil: PackedFloat32Array = PackedFloat32Array()  # how far each point of the skin steps back behind the clothes over it
 
 
@@ -679,6 +687,17 @@ func _layers(list: Array[Dictionary]) -> void:
 				back[i] = 0.018 * clampf((p[i].y - y + 0.14) / 0.06, 0.0, 1.0)
 			w["back"] = back
 	_shoes_under(list)
+
+
+## A hand is thinner than cloth is woven here: what it lies on, a skirt or a lap, is drawn behind it, from the wrist on, but not a sleeve that covers it.
+func _reach() -> void:
+	for i: int in _veil.size():
+		var hand: float = 0.0
+		for k: int in range(i * 4, i * 4 + 4):
+			if HANDS.has(_store.bones[k]):
+				hand += _store.shares[k] / 65535.0
+		if hand > 0.0:
+			_veil[i] -= FORE * hand * maxf(0.0, 1.0 - _veil[i] / 0.007)
 
 
 ## Sock and shoe are drawn behind the trousers that fall over them, from their hem up.
@@ -722,7 +741,7 @@ func _shoes_under(list: Array[Dictionary]) -> void:
 			low[a] = minf(low[a], p[i].y)
 		for i: int in q.size():
 			if q[i].x * s > 0.0:
-				back[i] = 0.015 * clampf((q[i].y - low[_side(q[i] - Vector3(mid.x, 0.0, 0.0), mid.z, M)] + 0.008) / 0.012, 0.0, 1.0)
+				back[i] += 0.015 * clampf((q[i].y - low[_side(q[i] - Vector3(mid.x, 0.0, 0.0), mid.z, M)] + 0.008) / 0.012, 0.0, 1.0)
 	shoes["back"] = back
 
 
@@ -983,7 +1002,7 @@ func _rims(use: PackedInt32Array, face: bool) -> PackedColorArray:
 		var i: int = _store.corner_point[v]
 		var o: Vector3 = _store.own[i] if face else Vector3.ZERO
 		var near: float = clampf((1.8 - Vector3(absf(o.x), o.y, o.z).distance_to(Vector3(3.095, 3.62, 8.1))) / 0.4, 0.0, 1.0) if o.z > 8.3 else 0.0
-		out.append(Color(near, _veil[i] / VEIL if i < _veil.size() else 0.0, 0.0))
+		out.append(Color(near, ((_veil[i] if i < _veil.size() else 0.0) + FORE) / VEIL, 0.0))
 	return out
 
 

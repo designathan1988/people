@@ -24,7 +24,7 @@ def shoot(i, views):
     c = CAST[i]; out = os.path.join(OUT, folder(i)); os.makedirs(out, exist_ok=True); told = []
     with tempfile.TemporaryDirectory() as d:
         still = lambda v: {"gaze": [0, 0]} if v[3] == "idle" and "light" not in v[0] and v[1] in ("face", "bust", "eyes") and abs(v[2]) < 60 else {}
-        shots = [dict(file=f"{d}/{v[0]}.png", person=c["appearance"], settle=70, face=v[7], set=dict(view=v[1], yaw=v[2], pitch=2, clip=v[3], t=v[4], zoom=v[5], light=v[6], **still(v))) for v in views]
+        shots = [dict(file=f"{d}/{v[0]}.png", person=c["appearance"], settle=70, face=v[7], set=dict(view=v[1], yaw=v[2], pitch=2, clip=v[3], t=v[4], zoom=v[5], light=v[6], blinks=False, **still(v))) for v in views]
         json.dump(dict(width=1400, height=1700, shots=shots), open(d + "/job.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "shots.cjs"), d + "/job.json"], capture_output=True, text=True); told += [x for x in (r.stdout + r.stderr).splitlines() if " ms" not in x and x.strip()][:3]
         if not all(os.path.exists(f"{d}/{v[0]}.png") for v in views):
             sys.exit("the page stopped: " + (r.stderr or r.stdout)[:900])

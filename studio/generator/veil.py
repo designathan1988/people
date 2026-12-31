@@ -1,6 +1,6 @@
 """veil.py [garment ...] : how far each point of the skin steps back behind each garment. Not in space: only in the order in which things are drawn. What lies beneath a garment is drawn as if it were up to DEEP further from the eye, at the
 same place of the picture, so cloth wins over the skin it covers in every pose, also in one nobody has made yet, and with a garment nobody has tried with it. Nothing changes where no cloth is in front.
-`veil`: one number for each point of the body (quarter millimetres): nothing outside of the garment, all from 3 cm within its edges on. `layer` for each point of a jacket: its shirt and tie step back behind the jacket, less than the skin; the band of the collar behind its fall.
+`veil`: one number for each point of the body (quarter millimetres): nothing outside of the garment, all from 3 cm within its edges on. `layer` for each point of a jacket: its shirt and tie step back behind the jacket, less than the skin; the band of the collar behind its fall; for each point of a shoe: its lining behind the leather, the sock behind both.
 Covered is a point from which the way out of the skin meets cloth (Embree), on any wearer. May run again; has to after a garment's form has changed."""
 import os
 import sys
@@ -16,7 +16,7 @@ import compose
 import pack
 import paths
 
-ARM = [9, 10, 18, 19, 51, 52, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]; DEEP, OUT, IN, UNIT = .035, .008, .032, .00025; SHIRT, BAND, TIE = .010, .015, .005; WEARERS = dict(f=(0, 5), m=(8, 13), g=(6,), b=(14,)); BODIES = {}
+ARM = [9, 10, 18, 19, 51, 52, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]; DEEP, OUT, IN, UNIT = .035, .008, .032, .00025; SHIRT, BAND, TIE = .010, .015, .005; LINING, SOCK, INNER = .003, .006, 312; WEARERS = dict(f=(0, 5), m=(8, 13), g=(6,), b=(14,)); BODIES = {}
 CONE = np.array([[0, 0, 1.], [.5, 0, .87], [-.5, 0, .87], [0, .5, .87], [0, -.5, .87]])
 
 
@@ -28,6 +28,14 @@ def body(w):
 
 def arms(bones, shares):
     return np.where(np.isin(bones, ARM), shares.astype(float), 0).sum(1) / np.maximum(shares.astype(float).sum(1), 1e-9)
+
+
+def stands(w, h, a, fit):
+    """How far a shoe stands off the foot at each point of the body's solid (solid.py), metres: with it the foot is as thick for the trousers as it is in its shoe."""
+    b, p, D = body(w); S = b.c["solid"].astype(int); P = np.asarray(compose.garment_points(a, h, fit, b)); P = P[np.unique(a["index"])]; o, n = p[S], D[S, 0]; out = np.zeros(len(S)); low = np.isin(b.c["bones"][S], (1, 2, 3, 4, 7, 8)); low = (b.c["shares"][S] * low).sum(1) > 32767
+    for k in np.flatnonzero(low):
+        d = P - o[k]; up = d @ n[k]; near = (up > 0) & (up < .022) & (np.linalg.norm(d - up[:, None] * n[k], axis=1) < .010); out[k] = up[near].max() if near.any() else 0
+    d, i = cKDTree(o[low]).query(o[low], 7); out[low] = out[low][i].mean(1); return out
 
 
 def main(name):
@@ -54,6 +62,13 @@ def main(name):
         # each leaf of the collar is one thing, wholly before or wholly behind: a leaf in parts would have holes
         n = len(layer); piece = connected_components(coo_matrix((np.ones(len(T) * 2), np.concatenate([T[:, :2], T[:, 1:]]).T), (n, n)), False)[1]; of = piece[T[:, 0]]; near = np.bincount(of[F], minlength=n); all_ = np.bincount(of, minlength=n); behind = np.bincount(of[F], inner, minlength=n); leaf = near > .5 * np.maximum(all_, 1); layer[leaf[piece]] = np.where(behind[piece] > .5 * near[piece], round(BAND / UNIT), round(SHIRT / UNIT))[leaf[piece]]
         told.append(f"leaves {int(leaf.sum())}"); a["layer"] = layer; told.append(f"band {int(inner.sum())} of {len(inner)} faces"); told.append(f"shirt and tie {(layer > 0).sum()} points")
+    if h["slot"] == "shoes":  # leather, then its lining, then the sock: they lie closer to each other than a foot that bends keeps them apart
+        I = cv2.imread(f[:-7] + "_info.png", -1); m = I.shape[0]; c = a["uv"][T].mean(1) / 65535; zone = I[np.clip(((1 - c[:, 1]) * m).astype(int), 0, m - 1), np.clip((c[:, 0] * m).astype(int), 0, m - 1), 0]; layer = np.zeros(len(a["uv"]), "u1"); fit = "m" if "fit_m" in a else "f"; P = np.asarray(compose.garment_points(a, h, fit, body(WEARERS[fit][0])[0]))
+        w = np.unique(np.round(P / 2e-5).astype(int), axis=0, return_inverse=True)[1].ravel()[T]; n = w.max() + 1; piece = connected_components(coo_matrix((np.ones(len(T) * 2), np.concatenate([w[:, :2], w[:, 1:]]).T), (n, n)), False)[1][w[:, 0]]; faces = np.bincount(piece); high = np.full(len(faces), -9.); np.maximum.at(high, piece, P[T][..., 1].max(1)); upper = faces.argmax()
+        sock = (faces > 300) & (high > high[upper] + .02); inner = np.zeros(len(T), bool)
+        for k in np.argsort(-faces)[:2]:
+            inner[np.flatnonzero(piece == k)[-INNER:]] = True  # every shoe is made on one form, whose last faces are the lining
+        layer[np.unique(T[inner])] = round(LINING / UNIT); layer[np.unique(T[~inner & ~sock[piece]])] = 0; told.append(f"{int((inner & (zone > 180)).sum())} of {int(inner.sum())} faces of lining in its colour"); layer[np.unique(T[sock[piece]])] = round(SOCK / UNIT); a["layer"] = layer; a["stands"] = np.round(np.max([stands(w, h, a, k) for k, who in WEARERS.items() if "fit_" + k in a for w in who], 0) / UNIT).astype("u1"); told.append(f"stands off the foot by up to {a['stands'].max() * UNIT * 1000:.0f} mm at {int((a['stands'] > 0).sum())} points of the solid"); told.append(f"lining {(layer == round(LINING / UNIT)).sum()}, sock {(layer == round(SOCK / UNIT)).sum()} points")
     h.pop("arrays"); pack.write(f, a, **h); print(name, "points of the skin that step back", *told, flush=True)
 
 

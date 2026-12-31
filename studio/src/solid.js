@@ -2,6 +2,7 @@
 // in its turn for what is worn over it: trousers and skirts for a shirt. So are the floor and the seat. The same is done in people_cloth.glsl.
 const CELL = .036, REACH = .036, SIDE = .004 ** 2, MOST = 5; // how far a point of cloth looks; how far beside a place it may be and still lie over it; places it may touch at once
 const LIMB = new Int8Array(53).fill(-1); [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49], [11]].forEach((l, i) => { for (const b of l) LIMB[b] = i; });
+const FINGERS = new Uint8Array(53), THICK = .007; for (const b of [12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]) FINGERS[b] = 1; // a finger is thinner than the way from thread to thread: for cloth it is this much thicker, metres
 export { LIMB }; // by bone: 0 to 3 legs, 4 to 7 arms with their hands, 8 the head, -1 the trunk; the same as PARTS in solid.py
 // A surface to be asked for its nearest place: points, which way is out, the faces round each point, and a grid of cells to find them by
 class Surface {
@@ -32,16 +33,16 @@ class Surface {
 }
 export class Solid {
   // once for a person; which points it has, their parts and faces is the same for all (solid.py)
-  build(p) {
-    if (this.p === p && this.shape === p.shape && this.look === p.look) return; this.p = p; this.shape = p.shape; this.look = p.look; const c = p.core, points = this.points = c.solid, faces = c.solid_faces, n = points.length, B = new Float32Array(n * 3), N = this.way = new Float32Array(n * 3), fill = this.fill = new Float32Array(n); this.skin ??= new Surface(Int8Array.from(c.solid_part, v => v - 1), faces);
+  build(p, shoes) {
+    if (this.p === p && this.shape === p.shape && this.look === p.look && this.shoes === shoes) return; this.p = p; this.shoes = shoes; this.shape = p.shape; this.look = p.look; const c = p.core, points = this.points = c.solid, faces = c.solid_faces, n = points.length, B = new Float32Array(n * 3), N = this.way = new Float32Array(n * 3), fill = this.fill = new Float32Array(n), thick = this.thick = new Float32Array(n); for (let k = 0; k < n; k++) for (let q = points[k] * 4; q < points[k] * 4 + 4; q++) if (FINGERS[c.bones[q]]) thick[k] += THICK * c.shares[q] / 65535; shoes?.stands?.forEach((v, k) => { thick[k] += v * .00025; }); /* a foot is as thick as its shoe */ this.skin ??= new Surface(Int8Array.from(c.solid_part, v => v - 1), faces);
     for (let k = 0; k < n; k++) for (let e = 0; e < 3; e++) B[k * 3 + e] = p.base[points[k] * 3 + e]; c.groove_at.forEach((v, q) => { const [i, a, b] = c.groove.subarray(q * 3, q * 3 + 3), t = v / 255, z = k => p.base[points[k] * 3 + 2]; B[i * 3 + 2] += fill[i] = Math.min(0, z(a) * (1 - t) + z(b) * t - z(i)); });
     for (let i = 0; i < faces.length; i += 3) { const a = faces[i] * 3, b = faces[i + 1] * 3, d = faces[i + 2] * 3, ux = B[b] - B[a], uy = B[b + 1] - B[a + 1], uz = B[b + 2] - B[a + 2], vx = B[d] - B[a], vy = B[d + 1] - B[a + 1], vz = B[d + 2] - B[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, d]) { N[o] += x; N[o + 1] += y; N[o + 2] += z; } }
     for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) || 1); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; }
   }
   // the skin as it stands now; still: as it is made
   stand(still) {
-    const { p, points, fill, way: N, skin } = this, { at: A, out: O } = skin, { shares: W, bones: Q } = p.core, m = p.matrices, B = still ? p.base : p.now; this.under = null;
-    for (let k = 0; k < points.length; k++) { const i = points[k], s = k * 3, o = i * 3, a = B[o], b = B[o + 1], d = B[o + 2] + fill[k], e = N[s], f = N[s + 1], g = N[s + 2]; if (still) { A[s] = a; A[s + 1] = b; A[s + 2] = d; O[s] = e; O[s + 1] = f; O[s + 2] = g; continue; } let x = 0, y = 0, z = 0, u = 0, v = 0, t = 0; for (let h = i * 4; h < i * 4 + 4; h++) { const w = W[h] / 65535; if (!w) continue; const q = Q[h] * 16; x += w * (m[q] * a + m[q + 4] * b + m[q + 8] * d + m[q + 12]); y += w * (m[q + 1] * a + m[q + 5] * b + m[q + 9] * d + m[q + 13]); z += w * (m[q + 2] * a + m[q + 6] * b + m[q + 10] * d + m[q + 14]); u += w * (m[q] * e + m[q + 4] * f + m[q + 8] * g); v += w * (m[q + 1] * e + m[q + 5] * f + m[q + 9] * g); t += w * (m[q + 2] * e + m[q + 6] * f + m[q + 10] * g); } A[s] = x; A[s + 1] = y; A[s + 2] = z; O[s] = u; O[s + 1] = v; O[s + 2] = t; } skin.sort();
+    const { p, points, fill, thick, way: N, skin } = this, { at: A, out: O } = skin, { shares: W, bones: Q } = p.core, m = p.matrices, B = still ? p.base : p.now; this.under = null;
+    for (let k = 0; k < points.length; k++) { const i = points[k], s = k * 3, o = i * 3, a = B[o], b = B[o + 1], d = B[o + 2] + fill[k], e = N[s], f = N[s + 1], g = N[s + 2], more = thick[k]; if (still) { A[s] = a; A[s + 1] = b; A[s + 2] = d; O[s] = e; O[s + 1] = f; O[s + 2] = g; continue; } let x = 0, y = 0, z = 0, u = 0, v = 0, t = 0; for (let h = i * 4; h < i * 4 + 4; h++) { const w = W[h] / 65535; if (!w) continue; const q = Q[h] * 16; x += w * (m[q] * a + m[q + 4] * b + m[q + 8] * d + m[q + 12]); y += w * (m[q + 1] * a + m[q + 5] * b + m[q + 9] * d + m[q + 13]); z += w * (m[q + 2] * a + m[q + 6] * b + m[q + 10] * d + m[q + 14]); u += w * (m[q] * e + m[q + 4] * f + m[q + 8] * g); v += w * (m[q + 1] * e + m[q + 5] * f + m[q + 9] * g); t += w * (m[q + 2] * e + m[q + 6] * f + m[q + 10] * g); } A[s] = x + u * more; A[s + 1] = y + v * more; A[s + 2] = z + t * more; O[s] = u; O[s + 1] = v; O[s + 2] = t; } skin.sort();
   }
   // cloth that has found its place is solid for what is worn over it
   wear(d) {

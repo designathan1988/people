@@ -6,6 +6,7 @@ export const SLOTS = ['bottom', 'top', 'full', 'shoes', 'accessory'], PATTERNS =
 // `hang` (metres in for a metre down). Tops and dresses are tied to this and not to the skin, so each person's own bust, waist and hips show in what she wears. The same as worn in compose.py and in people_composer.gd.
 const ARMS = new Uint8Array(53); for (let i = 0; i < 53; i++) ARMS[i] = i === 9 || i === 10 || i > 11 && i < 26 || i > 27 && i < 40 || i > 44 ? 1 : 0;
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const HANDS = new Uint8Array(53), FORE = .012; for (const b of [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]) HANDS[b] = 1; // hands and fingers; how far before cloth they are drawn, metres
 const STEP = .00025, SIT = 30; // of `veil` and `layer`, metres; sixtieths for a seat to come up
 export function worn(p, hang) {
   const kept = p.wornAs ??= new Map(); if (p.wornFor !== p.shape || p.wornLook !== p.look) { kept.clear(); p.wornFor = p.shape; p.wornLook = p.look; } if (kept.has(hang)) return kept.get(hang);
@@ -42,8 +43,8 @@ export class Outfit {
     this.cuffs(list, p); this.layers(list, p.shape.joints);
     // a long coat stays outside of the trousers beneath it: as far from the leg as their cloth at the knee
     const long = list.find(c => c.d.name === 'coat'), under = list.find(c => c.slot === 'bottom'); let far = .012; if (long && under && p.legR) { const J = p.shape.joints, d = []; for (let i = 0; i < under.P.length; i += 3) if (under.P[i] > 0 && Math.abs(under.P[i + 1] - J[10]) < .04) d.push(Math.hypot(under.P[i] - J[9], under.P[i + 2] - J[11])); d.sort((a, b) => a - b); if (d.length) far = Math.min(.06, Math.max(far, d[Math.floor(d.length * .8)] - p.legR[4] + .008)); }
-    const skirted = wanted.some(([, g]) => /^(skirt|dress)/.test(g.name)); for (const c of this.s.R.cloth) this.L.G.deleteVertexArray(c.mesh.vao); this.s.R.cloth = list.map(c => ({ mesh: this.s.R.sheet(c.P, c.N, c.d.uvs, Uint32Array.from(c.index), c.bones, c.share, c.back), look: c.look, slot: c.slot, lap: skirted ? { bottom: .005, full: .005, top: .012 }[c.slot] ?? 0 : c === long ? far : 0 })); this.s.R.hide(hidden); this.s.R.veil(veil); this.veil = veil;
-    this.solid ??= new Solid(); this.solid.build(p); this.solid.stand(true);
+    const skirted = wanted.some(([, g]) => /^(skirt|dress)/.test(g.name)); for (const c of this.s.R.cloth) this.L.G.deleteVertexArray(c.mesh.vao); this.s.R.cloth = list.map(c => ({ mesh: this.s.R.sheet(c.P, c.N, c.d.uvs, Uint32Array.from(c.index), c.bones, c.share, c.back), look: c.look, slot: c.slot, lap: skirted ? { bottom: .005, full: .005, top: .012 }[c.slot] ?? 0 : c === long ? far : 0 })); this.reach(veil, p.core); this.s.R.hide(hidden); this.s.R.veil(veil); this.veil = veil;
+    this.solid ??= new Solid(); this.solid.build(p, list.find(c => c.slot === 'shoes')?.d); this.solid.stand(true);
     this.list = list; this.drapes = list.filter(c => c.slot !== 'shoes' && c.slot !== 'accessory').map(c => new Cloth(this, c, this.s.R.cloth[list.indexOf(c)], this.solid)); this.inner = [...this.drapes].sort((x, y) => (x.c.slot === 'top') - (y.c.slot === 'top')); /* trousers first: they are solid for the shirt */
   }
   // The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, from a hand below its hem up, for on a lap it lies over them there. See LAYERED in scene.glsl.js.
@@ -52,7 +53,7 @@ export class Outfit {
     // sock and shoe behind the trousers that fall over them, from their hem up
     const legs = list.find(c => c.slot === 'bottom'), shoes = list.find(c => c.slot === 'shoes'); if (legs && shoes) for (const s of [-1, 1]) {
       let y0 = 9, x = 0, z = 0, n = 0; const P = legs.P, Q = shoes.P, M = 12, low = new Float32Array(M).fill(9); for (const i of legs.index) if (P[i * 3] * s > 0) y0 = Math.min(y0, P[i * 3 + 1]); const at = [...new Set(legs.index)].filter(i => P[i * 3] * s > 0 && P[i * 3 + 1] < y0 + .06); for (const i of at) { x += P[i * 3]; z += P[i * 3 + 2]; n++; } if (!n) continue;
-      const side = (A, i) => Math.floor((Math.atan2(A[i * 3] - x / n, A[i * 3 + 2] - z / n) / Math.PI + 1) * M / 2) % M; for (const i of at) low[side(P, i)] = Math.min(low[side(P, i)], P[i * 3 + 1]); for (let i = 0; i < shoes.back.length; i++) if (Q[i * 3] * s > 0) shoes.back[i] = .015 * Math.min(1, Math.max(0, (Q[i * 3 + 1] - low[side(Q, i)] + .008) / .012));
+      const side = (A, i) => Math.floor((Math.atan2(A[i * 3] - x / n, A[i * 3 + 2] - z / n) / Math.PI + 1) * M / 2) % M; for (const i of at) low[side(P, i)] = Math.min(low[side(P, i)], P[i * 3 + 1]); for (let i = 0; i < shoes.back.length; i++) if (Q[i * 3] * s > 0) shoes.back[i] += .015 * Math.min(1, Math.max(0, (Q[i * 3 + 1] - low[side(Q, i)] + .008) / .012));
     }
     if (!top) return;
     const low = new Float32Array(N).fill(9), of = ARMS; for (const i of top.index) { let arm = 0; for (let k = 0; k < 4; k++) if (of[top.bones[i * 4 + k]]) arm += top.share[i * 4 + k]; if (arm < .3) { const a = side(top.P, i); low[a] = Math.min(low[a], top.P[i * 3 + 1]); } }
@@ -71,6 +72,8 @@ export class Outfit {
     const s = this.s, seat = s.seat, { solid } = this, last = this.inner.at(-1); if (this.sat !== seat?.at) { this.sat = seat?.at; if (s.live) this.rise = seat?.box ? 2 : 0; } if (this.rise > 0 && this.rise < 3) this.rise = Math.max(0, this.rise - 1 / SIT); const r = this.rise ?? 0, on = r < 1 ? seat?.box : null; this.time = (this.time ?? 0) + 1 / 60;
     solid.stand(); solid.floor = r < 1 ? seat?.level ?? 0 : 0; solid.sit(on && [on[0][0], on[0][1] - .1 - r * .5, on[0][2]], on && [on[1][0], on[1][1] - r * .5, on[1][2]]); for (const d of this.inner) { d.step(s.person, wind, this.time, solid); d.face(); if (d !== last) solid.wear(d); }
   }
+  // A hand is thinner than cloth is woven here: what it lies on, a skirt or a lap, is drawn behind it, from the wrist on, but not a sleeve that covers it.
+  reach(veil, c) { for (let i = 0; i < veil.length; i++) { let hand = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (HANDS[c.bones[k]]) hand += c.shares[k] / 65535; if (hand > 0) veil[i] -= FORE * hand * Math.max(0, 1 - veil[i] / .007); } }
   // whether a face of the body lies beyond a garment's new hem
   shows(cut, face) { const p = this.s.person, c = p.core; this.corner ??= (() => { const m = new Int32Array(20000).fill(-1), at = this.s.R.bodyIndex; c.face_of.forEach((f, i) => { if (f >= 0) m[f] = c.point[at[i * 3]]; }); return m; })(); const i = this.corner[face]; return i >= 0 && i < c.shares.length / 4 && bared(cut, p.base, p.shape.joints, c.bones, this.skinShare ??= Float32Array.from(c.shares, x => x / 65535), i); }
   // the top as a drum round the hips: how far out its cloth hangs, by height and direction

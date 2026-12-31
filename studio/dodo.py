@@ -34,7 +34,7 @@ def arrays(path, leave=()):
     s.update(json.dumps({k: v for k, v in h.items() if k not in ("arrays", "tied", "outside", "pressed")}, sort_keys=True).encode()); return s.hexdigest()
 
 
-LEVELS = ("index_1", "index_2", "index_3", "hides", "veil", "layer")
+LEVELS = ("index_1", "index_2", "index_3", "hides", "veil", "layer", "stands")
 
 
 def task_solid():

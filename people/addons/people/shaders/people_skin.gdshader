@@ -138,7 +138,7 @@ vec3 creased(vec3 n, vec3 dpx, vec3 dpy, float h) {
 }
 
 void vertex() {
-	POSITION = layered((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX, -0.05 * COLOR.g); // VEIL in people_composer.gd
+	POSITION = layered((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX, 0.012 - 0.06 * COLOR.g); // FORE and VEIL in people_composer.gd
 }
 
 void fragment() {
