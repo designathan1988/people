@@ -33,7 +33,10 @@ def closed(d, touch=.012):
     return d
 
 
-def trimmed(d, keep=.45, neck=.86):
+KEEP, NECK, FRONT, RAISE = .25, .97, True, .25  # RAISE: how much higher the gum ends, centimetres
+
+
+def trimmed(d, keep=KEEP, neck=NECK, front=FRONT, high=RAISE):
     """The tips of gum between the teeth reached a third of the way down them, and under a smiling lip showed as a row of thorns. They keep `keep` of that length, and every tooth is as wide at its neck as `neck` of its widest place, so that no gap opens where they were."""
     p = d["p"] = d["p"].copy(); q = p.astype(float); span = list(zip(TEETH[:-1], TEETH[1:])); gum = np.unique(d["fv"][d["material"] == "M_GumsTongue"])
     from scipy.spatial import cKDTree
@@ -43,12 +46,12 @@ def trimmed(d, keep=.45, neck=.86):
         for i in range(16):
             v = mid[min(i + 1, 15)] - mid[max(i - 1, 0)]; v[1] = 0; v /= np.linalg.norm(v); m = near[(k == i) & (np.abs((q[near] - mid[i]) @ v) < .14)]; edge[i] = np.nan if not len(m) else (q[m, 1] * up).min()  # where the gum ends in the middle of the tooth
         edge = np.interp(np.arange(16), np.flatnonzero(np.isfinite(edge)), edge[np.isfinite(edge)])
-        order = np.linalg.norm(q[near][:, None, [0, 2]] - mid[None][..., [0, 2]], axis=2); w = 1 / (order + .05) ** 3; line = (w * edge).sum(1) / w.sum(1); y = q[near, 1] * up; low = np.maximum(line - y, 0); p[near, 1] = ((y + low * (1 - keep)) * up).astype(p.dtype)
+        order = np.linalg.norm(q[near][:, None, [0, 2]] - mid[None][..., [0, 2]], axis=2); w = 1 / (order + .05) ** 3; line = (w * edge).sum(1) / w.sum(1) + high * (up > 0); y = q[near, 1] * up; low = np.maximum(line - y, 0); p[near, 1] = ((y + low * (1 - keep)) * up).astype(p.dtype)
         for i, (a, b) in enumerate(row):
-            v = mid[min(i + 1, 15)] - mid[max(i - 1, 0)]; v[1] = 0; v /= np.linalg.norm(v); s = (q[a:b] - mid[i]) @ v; h = q[a:b, 1] * up; wide = np.abs(s).max(); want = np.ones(b - a)
+            v = mid[min(i + 1, 15)] - mid[max(i - 1, 0)]; v[1] = 0; v /= np.linalg.norm(v); s = (q[a:b] - mid[i]) @ v; h = q[a:b, 1] * up; seen = q[a:b, 2] > np.median(q[a:b, 2]) if front and 4 <= i <= 11 else np.ones(b - a, bool); wide = np.abs(s[seen]).max(); want = np.ones(b - a)  # what a tooth is as wide as is seen from the front
             for j in range(b - a):
-                level = np.abs(h - h[j]) < .07; want[j] = max(1, min(1.5, neck * wide / max(np.abs(s[level]).max(), 1e-6)))
-            fade = np.clip((edge[i] + .25 - h) / .12, 0, 1)  # what lies in the gum stays as slim as it is
+                level = (np.abs(h - h[j]) < .07) & seen; want[j] = max(1, min(1.9 if front else 1.5, neck * wide / max(np.abs(s[level]).max(), 1e-6))) if level.any() else 1
+            fade = np.clip((edge[i] + high * (up > 0) + .25 - h) / .12, 0, 1)  # what lies in the gum stays as slim as it is
             p[a:b] += ((s * (want - 1) * fade)[:, None] * v).astype(p.dtype)
     return d
 
