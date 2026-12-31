@@ -4,7 +4,7 @@
 // into the body, wherever that stands now, into the floor, into a seat, or into what is worn beneath it.
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
-const float CELL = 0.036, REACH = 0.036, SIDE = 0.000016; // how far a point of cloth looks; how far beside a place it may be and still lie over it (squared)
+const float CELL = 0.036, REACH = 0.036, SIDE = 0.000016, SUNK = 0.09; // how far a point of cloth looks; how far beside a place it may be and still lie over it (squared); how deep in the body it still knows its way out
 const int MOST = 5, BUCKETS = 32768, STEPS = 4; // places a point may touch at once; small steps in a sixtieth of a second
 const float H = 1.0 / 60.0 / float(STEPS), G = 9.8, SWIFT = 6.0, SOFT = 0.2, PULL = 0.0004;
 const int PELVIS = 27;
@@ -76,11 +76,11 @@ bool nearest(int q, vec3 x, out vec3 c, out vec3 n) {
 	float r = 1.0 - s.x - s.y; c = r * o + s.x * at[a].xyz + s.y * at[b].xyz; n = normalize(r * away[q].xyz + s.x * away[a].xyz + s.y * away[b].xyz + 1e-12); float d = dot(x - c, n); return best - d * d <= SIDE + best * 0.25;
 }
 // What a point touches: the nearest place of every part of the body that is within reach (in a bent elbow, between thighs, on a lap there are several), and of the cloth worn beneath. The part it is worn on comes last: where a body goes through
-// itself that has the last word.
+// itself that has the last word. A point that finds nothing of the part it is worn on, since it was carried in deeper than it looks, goes on over the skin from the place it knew (kept as -2 less that place while it is of no use).
 void search(int i, vec3 x) {
 	float best[11]; int who[11]; for (int k = 0; k < 11; k++) { best[k] = REACH * REACH; who[k] = -1; } int own = int(points[i].made.w); ivec3 c = ivec3(floor(x / CELL));
 	if (points[i].made.z < 0.5) for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int h = -1; h <= 1; h++) for (int q = head[bucket(c + ivec3(h, j, k))]; q >= 0; q = next[q]) { vec4 p = at[q]; int part = int(p.w); if (part == 10 && over == 0) continue; vec3 d = x - p.xyz; float l = dot(d, d); if (l < best[part]) { best[part] = l; who[part] = q; } }
-	int mine = who[own], cloth = who[10]; who[own] = -1; int to_[MOST]; for (int m = 0; m < MOST - 2; m++) { int w = -1; for (int q = 0; q < 10; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; to_[m] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } to_[MOST - 2] = cloth; to_[MOST - 1] = mine;
+	int mine = who[own], cloth = who[10], knew = int(touch[(i * MOST + MOST - 1) * 2].w); if (mine < 0 && knew != -1) { int q = walk(knew < -1 ? -2 - knew : knew, x); vec3 p, n; bool on = nearest(q, x, p, n); float deep = dot(p - x, n); mine = on && deep > 0.0 && deep < SUNK ? q : -2 - q; } who[own] = -1; int to_[MOST]; for (int m = 0; m < MOST - 2; m++) { int w = -1; for (int q = 0; q < 10; q++) if (who[q] >= 0 && (w < 0 || best[q] < best[w])) w = q; to_[m] = w < 0 ? -1 : who[w]; if (w >= 0) who[w] = -1; } to_[MOST - 2] = cloth; to_[MOST - 1] = mine;
 	for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; vec3 p = vec3(0.0), n = vec3(0.0); bool on = to_[m] >= 0 && nearest(to_[m], x, p, n); touch[o] = vec4(p, float(to_[m])); touch[o + 1] = vec4(n, on ? 1.0 : 0.0); }
 }
 // the same, where the cloth has moved on a little
@@ -116,7 +116,7 @@ void main() {
 	if (i >= count) return;
 	Point p = points[i]; vec4 kept = state[count * 7 + i]; vec3 x = state[from * count + i].xyz; int n = int(p.worn.w & 255u), bend = p.worn.w > 255u ? 2 : n; // an open edge bends along itself: its two neighbours there come first
 	if (mode == 2) { // how far it is made to stand off the skin: what is worn close goes with the body, what hangs is free
-		search(i, p.rest.xyz); float far = 9.0, gap = REACH; for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; if (touch[o + 1].w < 0.5) continue; vec3 d = p.rest.xyz - touch[o].xyz; float l = dot(d, d); if (l < far) { far = l; gap = dot(d, touch[o + 1].xyz); } }
+		touch[(i * MOST + MOST - 1) * 2].w = -1.0; search(i, p.rest.xyz); float far = 9.0, gap = REACH; for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; if (touch[o + 1].w < 0.5) continue; vec3 d = p.rest.xyz - touch[o].xyz; float l = dot(d, d); if (l < far) { far = l; gap = dot(d, touch[o + 1].xyz); } }
 		state[count * 7 + i] = vec4(0.0, 0.0, 0.0, gap); state[to * count + i] = vec4(max(eased((gap - 0.006) / 0.034), p.rest.w)); return;
 	}
 	if (mode == 3 || mode == 11) { // evened from thread to thread: how free it is; how far it has to come out
