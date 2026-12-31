@@ -236,7 +236,7 @@
     },
     "medium": {
      "triangles": 5572,
-     "points": 3686,
+     "points": 3685,
      "pieces": 7
     },
     "far": {
@@ -285,23 +285,23 @@
    "reference_body": 9,
    "counts": {
     "close": {
-     "triangles": 66936,
-     "points": 51183,
+     "triangles": 67106,
+     "points": 51271,
      "pieces": 12
     },
     "near": {
-     "triangles": 21624,
-     "points": 14472,
+     "triangles": 21699,
+     "points": 14514,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5599,
-     "points": 3703,
+     "triangles": 5629,
+     "points": 3717,
      "pieces": 7
     },
     "far": {
-     "triangles": 1335,
-     "points": 1037,
+     "triangles": 1354,
+     "points": 1047,
      "pieces": 7
     }
    }
@@ -435,23 +435,23 @@
    "reference_body": 14,
    "counts": {
     "close": {
-     "triangles": 61257,
-     "points": 42096,
+     "triangles": 61441,
+     "points": 42190,
      "pieces": 12
     },
     "near": {
-     "triangles": 21362,
-     "points": 13779,
+     "triangles": 21472,
+     "points": 13842,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5755,
-     "points": 3793,
+     "triangles": 5773,
+     "points": 3801,
      "pieces": 7
     },
     "far": {
-     "triangles": 1402,
-     "points": 1093,
+     "triangles": 1411,
+     "points": 1100,
      "pieces": 7
     }
    }
@@ -465,23 +465,23 @@
    "reference_body": 15,
    "counts": {
     "close": {
-     "triangles": 62567,
-     "points": 43869,
+     "triangles": 62737,
+     "points": 43957,
      "pieces": 12
     },
     "near": {
-     "triangles": 21576,
-     "points": 13948,
+     "triangles": 21651,
+     "points": 13990,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5699,
-     "points": 3743,
+     "triangles": 5729,
+     "points": 3756,
      "pieces": 7
     },
     "far": {
-     "triangles": 1370,
-     "points": 1043,
+     "triangles": 1389,
+     "points": 1053,
      "pieces": 7
     }
    }
