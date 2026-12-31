@@ -90,6 +90,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 		var free: float = smoothstep(0.0, 0.16, hip + 0.06 - p.y) if leg else 0.0
 		var kept: float = stiff * (smoothstep(0.0, 0.16, hip + 0.02 - p.y) if slot == "bottom" else smoothstep(0.0, 0.10, shoulder + 0.05 - p.y))
 		var more: float = smoothstep(0.0, 0.20, hip + 0.02 - p.y) if leg else 0.0
+		if slot == "top" and not leg:
+			more = maxf(0.0, hip + 0.08 - p.y) * 1.5 / 0.9  # its hem lies on a lap: the further it hangs down, the further that is
 		var held: float = 1.0 if not g.layer.is_empty() and g.layer[v] > 0 else 0.0  # shirt and tie of a jacket lie closer, one over the other, and go with the body
 		var told: PackedFloat32Array = PackedFloat32Array([p.x, p.y, p.z, free, kept, more, held, 0.0 if trunk and limb < 5 else float(limb)])
 		var a: int = i * POINT
