@@ -44,7 +44,8 @@ func run() -> void:
 		var stands: PackedInt32Array = PackedInt32Array()
 		for w: Dictionary in worn:
 			if w["slot"] == "shoes":
-				stands = (w["garment"] as PeopleStore.Garment).stands
+				var under: PeopleStore.Garment = w["garment"]
+				stands = under.stands
 		_model.solid = PeopleSolid.skin_of(_store, _p, stands)
 	for level: int in [0, 1] if _model.close else [2, 3]:
 		_pieces(level, worn)

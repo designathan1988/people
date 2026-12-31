@@ -49,7 +49,8 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 	for r: int in range(0, g.sewn.size(), 4):
 		var four: PackedInt32Array = PackedInt32Array()
 		for k: int in 4:
-			four.append(of_same.get(g.same[g.sewn[r + k]], -1))
+			var there: int = g.same[g.sewn[r + k]]
+			four.append(of_same[there] if of_same.has(there) else -1)
 		if not four.has(-1):
 			on[four[0]] = four.slice(1)
 	o.count = n
