@@ -65,19 +65,19 @@ func restart() -> void:
 
 
 ## The simulated garment over the chest, or null: from now on hair falls on that.
-func wear(drape: PeopleDrape) -> void:
-	RenderingServer.call_on_render_thread(_wear.bind(drape))
+func wear(cloth: PeopleCloth) -> void:
+	RenderingServer.call_on_render_thread(_wear.bind(cloth))
 
 
-func _wear(drape: PeopleDrape) -> void:
+func _wear(cloth: PeopleCloth) -> void:
 	if not _alive:
 		return
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
 	var shared: Array[RID] = _library.field_box(rd)
-	if drape == null or not drape.place.texture_rd_rid.is_valid():
+	if cloth == null or not cloth.place.texture_rd_rid.is_valid():
 		_worn.wear(rd, shared[1], shared[2], RID(), RID(), 0)
 	else:
-		_worn.wear(rd, shared[1], shared[2], drape.place.texture_rd_rid, drape.outward.texture_rd_rid, drape.corners())
+		_worn.wear(rd, shared[1], shared[2], cloth.place.texture_rd_rid, cloth.outward.texture_rd_rid, cloth.corners())
 
 
 ## `poses`: every bone's place now; `joints`: where they are on the standing person.

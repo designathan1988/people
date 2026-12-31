@@ -20,8 +20,8 @@ class Garment:
 	var slot: String
 	var metres: float
 	var fits: Dictionary[String, PackedVector3Array] = {}
-	var beneath: Dictionary[String, PackedInt32Array] = {}  # for each cut, the face of the skin that really lies under each point (the tie may be far from there)
-	var beneath_at: Dictionary[String, PackedInt32Array] = {}  # and the place on it: shares of its first two corners, of 255
+	var veil: PackedInt32Array = PackedInt32Array()  # how far the skin at each point of the body steps back behind it, in quarters of a millimetre: what lies beneath cloth is never drawn before it
+	var layer: PackedInt32Array = PackedInt32Array()  # the same for shirt and tie of a jacket behind the jacket
 
 	func fit(which: String) -> PackedVector3Array:
 		return fits[cut_for(which)]
@@ -34,26 +34,6 @@ class Garment:
 		var next: Dictionary[String, String] = {"g": "f", "b": "m", "f": "m", "m": "f"}
 		var other: String = next[which]
 		return other if fits.has(other) else str(fits.keys()[0])
-
-
-	## The points of the skin cloth is kept outside of, four for each of its own, and their shares. The same as beneath in drape.js.
-	func skin_under(which: String, triangles: PackedInt32Array) -> Array:
-		var cut: String = cut_for(which)
-		if not beneath.has(cut):
-			return [tie, tie_share]
-		var faces: PackedInt32Array = beneath[cut]
-		var at: PackedInt32Array = beneath_at[cut]
-		var skin: PackedInt32Array = PackedInt32Array()
-		var share: PackedFloat32Array = PackedFloat32Array()
-		skin.resize(count * 4)
-		share.resize(count * 4)
-		for i: int in count:
-			for e: int in 3:
-				skin[i * 4 + e] = triangles[faces[i] * 3 + e]
-			share[i * 4] = at[i * 2] / 255.0
-			share[i * 4 + 1] = at[i * 2 + 1] / 255.0
-			share[i * 4 + 2] = maxf(0.0, 1.0 - share[i * 4] - share[i * 4 + 1])
-		return [skin, share]
 
 
 	## The same garment cut shorter: what the cut changed, and the faces it left.
@@ -116,6 +96,14 @@ var hair_offset: PackedVector3Array
 var hair_width: PackedFloat32Array
 var hair_seed: PackedFloat32Array
 var skin_triangles: PackedInt32Array
+var solid: PackedInt32Array  # the body as clothes feel it (studio/generator/solid.py): its points,
+var solid_part: PackedInt32Array  # the part each belongs to: 0 the trunk, 1 to 4 the legs, 5 to 8 the arms,
+var solid_faces: PackedInt32Array
+var solid_ring: PackedInt32Array = PackedInt32Array()  # the other two corners of every face round each point, -1 after the last,
+var solid_ring_from: PackedInt32Array = PackedInt32Array()  # and where they begin
+var groove: PackedInt32Array
+var groove_at: PackedInt32Array
+var part_of: PackedInt32Array = PackedInt32Array()  # of every bone
 var scan_triangles: PackedInt32Array
 var inner_triangles: PackedInt32Array
 var inner_points: PackedInt32Array
@@ -277,6 +265,10 @@ static func _read_garment(p: PeoplePack) -> Garment:
 	if p.has("lies"):
 		g.lies = p.small("lies")
 	g.metres = p.number("metres")
+	if p.has("veil"):
+		g.veil = p.small("veil")
+	if p.has("layer"):
+		g.layer = p.small("layer")
 	var step: float = p.number("step")
 	var first: PackedInt32Array = PackedInt32Array()
 	for k: String in ["f", "m", "g", "b"]:
@@ -290,9 +282,6 @@ static func _read_garment(p: PeoplePack) -> Garment:
 		for i: int in g.count:
 			v[i] = Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]) * step
 		g.fits[k] = v
-		if p.has("beneath_" + k):
-			g.beneath[k] = p.small("beneath_" + k)
-			g.beneath_at[k] = p.small("beneath_at_" + k)
 	var seen: Dictionary[Vector4i, int] = {}
 	var fine: bool = p.head.has("hang")  # many points are tied to one face of the skin, told apart by their shares
 	g.same.resize(g.count)
@@ -302,6 +291,33 @@ static func _read_garment(p: PeoplePack) -> Garment:
 			seen[key] = i
 		g.same[i] = seen[key]
 	return g
+
+
+const PARTS: Array[Array] = [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49]]
+
+
+func _rings() -> void:
+	part_of.resize(53)
+	for k: int in PARTS.size():
+		for b: int in PARTS[k]:
+			part_of[b] = k + 1
+	var many: PackedInt32Array = PackedInt32Array()
+	many.resize(solid.size())
+	for v: int in solid_faces:
+		many[v] += 1
+	solid_ring_from.resize(solid.size())
+	var sum: int = 0
+	for i: int in solid.size():
+		solid_ring_from[i] = sum
+		sum += many[i] + 1
+	solid_ring.resize(sum)
+	solid_ring.fill(-1)
+	many.fill(0)
+	for i: int in range(0, solid_faces.size(), 3):
+		for e: int in 3:
+			var a: int = solid_faces[i + e]
+			solid_ring[solid_ring_from[a] + many[a]] = solid_faces[i + (e + 1) % 3] | solid_faces[i + (e + 2) % 3] << 16
+			many[a] += 1
 
 
 ## Read by the first worker that needs it; the others wait.
@@ -405,6 +421,12 @@ func _read_core(c: PeoplePack) -> void:
 	hair_seed = c.floats("hair_seed")
 	hairs = hair_width.size()
 	skin_triangles = c.ints("skin_triangles")
+	solid = c.small("solid")
+	solid_part = c.small("solid_part")
+	solid_faces = c.small("solid_faces")
+	groove = c.small("groove")
+	groove_at = c.small("groove_at")
+	_rings()
 	for i: int in range(0, skin_triangles.size(), 3):
 		if mini(skin_triangles[i], mini(skin_triangles[i + 1], skin_triangles[i + 2])) >= body_points:
 			scan_triangles.append(skin_triangles[i])

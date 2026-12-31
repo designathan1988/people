@@ -85,15 +85,15 @@ float printed(vec2 m, int k, float e) {
 }
 
 // TANGENT is the way out of the body, turned with it; UV2.x how much the legs matter here.
-uniform bool draped = false; // its places come from people_drape.glsl
-uniform sampler2D drape_place : filter_nearest, repeat_disable;
-uniform sampler2D drape_way : filter_nearest, repeat_disable;
+uniform bool draped = false; // its places come from people_cloth.glsl
+uniform sampler2D cloth_place : filter_nearest, repeat_disable;
+uniform sampler2D cloth_way : filter_nearest, repeat_disable;
 
 void vertex() {
 	if (draped) {
 		ivec2 at = ivec2(VERTEX_ID % 128, VERTEX_ID / 128);
-		VERTEX = texelFetch(drape_place, at, 0).xyz;
-		NORMAL = texelFetch(drape_way, at, 0).xyz;
+		VERTEX = texelFetch(cloth_place, at, 0).xyz;
+		NORMAL = texelFetch(cloth_way, at, 0).xyz;
 	} else if (lap > 0.0 && UV2.x > 0.0) {
 		VERTEX = outside_legs(VERTEX, normalize(TANGENT), UV2.x, legs, lap);
 	}

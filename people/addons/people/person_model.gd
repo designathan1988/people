@@ -50,8 +50,8 @@ var body_pieces: Array[Array] = [[], []]
 var crowd_pieces: Array[Array] = [[], []]
 var far_cut: String = ""  # whose strands the hair shows from afar (library/hair_far.people), and whether as in a mirror
 var far_flip: float = 1.0
-var drapes: Array[Dictionary] = [{}, {}]  # at close and at near: what gives each garment its weight, by the name of its surface
-var girth: PackedFloat32Array = PackedFloat32Array()  # how thick arms and legs are, five places on each of eight limbs
+var cloths: Array[Dictionary] = [{}, {}]  # at close and at near: what gives each garment its weight, by the name of its surface
+var solid: PackedByteArray = PackedByteArray()  # the body as clothes feel it (people_solid.gd)
 var atlas: Image
 var hair: Hair
 var beard: Hair

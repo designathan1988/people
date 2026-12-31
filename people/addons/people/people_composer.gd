@@ -41,7 +41,7 @@ func run() -> void:
 	_body()
 	var worn: Array[Dictionary] = _outfit()
 	if _model.close:
-		_model.girth = PeopleDrape.girth(_store, _p, _model.joints)
+		_model.solid = PeopleSolid.skin_of(_store, _p)
 	for level: int in [0, 1] if _model.close else [2, 3]:
 		_pieces(level, worn)
 	if not _model.close:
@@ -474,13 +474,7 @@ func _outfit() -> Array[Dictionary]:
 		for i: int in d.hides.size():
 			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
 				hidden[d.hides[i]] = 1
-		var skin_n: PackedVector3Array = _n if hang < 0.0 else _worn_n(skin, looks)
-		if hang >= 0.0:  # what cloth is kept outside of: that form, but the skin itself where the form lies within it, as it does where an arm begins
-			for i: int in _store.body_points:
-				if (skin[i] - _p[i]).dot(_n[i]) < 0.0:
-					skin[i] = _p[i]
-					skin_n[i] = _n[i]
-		list.append({"slot": slot, "under": d.skin_under(_store.fit_of(_a.body), _store.skin_triangles) if _model.close else [d.tie, d.tie_share], "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed, "skin": skin, "skin_n": skin_n})
+		list.append({"slot": slot, "garment": d, "p": p, "far": far, "n": n, "gone": gone, "bones": bones, "weights": weights, "cut": cut, "placed": placed})
 	var trousers: PackedVector3Array = PackedVector3Array()
 	for w: Dictionary in list:
 		if w["slot"] == "bottom":
@@ -637,19 +631,6 @@ func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 	return out
 
 
-# Where the top worn over trousers or a skirt ends.
-static func _lowest(worn: Array[Dictionary]) -> float:
-	var y: float = 9.0
-	for w: Dictionary in worn:
-		if w["slot"] == "top":
-			var p: PackedVector3Array = w["p"]
-			var g: PeopleStore.Garment = w["garment"]
-			for i: int in g.index:
-				if PeopleDrape.OWN.get(g.bones[i * 4], 0) < 4:
-					y = minf(y, p[i].y)
-	return y
-
-
 var _corner: PackedInt32Array = PackedInt32Array()  # a point of every face of the body
 
 
@@ -753,15 +734,8 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 			t = kept
 		if not t.is_empty():
 			(rest if name == "skin_body" else face).append(_core_piece(name, t, level))
-	var beneath: Dictionary[Vector3i, PackedVector4Array] = {}
 	var over: String = str(_a.garment("top").get("name", ""))
 	var woven: bool = ["blazer", "denim", "shirt", "polo", "track"].any(func(x: String) -> bool: return over.begins_with(x))
-	if level < 2:
-		for w: Dictionary in worn:
-			if w["slot"] == "bottom" and not str(_a.garment("bottom")["name"]).begins_with("skirt"):
-				var under: PackedVector3Array = w["skin"]
-				var under_n: PackedVector3Array = w["skin_n"]
-				beneath = PeopleDrape.beneath(w, under, under_n, _model.joints[43].y + 0.16)
 	for w: Dictionary in worn:
 		var g: PeopleStore.Garment = w["garment"]
 		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
@@ -781,12 +755,10 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if level < 2 and (slot == "top" or slot == "bottom" or slot == "full"):
 			var arrays: Array = piece["arrays"]
 			var use: PackedInt32Array = piece["use"]
-			var skin: PackedVector3Array = w["skin"]
-			var skin_n: PackedVector3Array = w["skin_n"]
 			var faces: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-			_model.drapes[level][CLOTH[slot]] = PeopleDrape.work_out(_store, _model.joints, skin, skin_n, slot, str(_a.garment(slot)["name"]), w, use, faces, places, normals, _lowest(worn) if slot == "bottom" else 9.0, beneath if slot == "top" else ({} as Dictionary[Vector3i, PackedVector4Array]), _model.leg_radii[1], str(_a.garment("bottom").get("name", "")).begins_with("skirt") or _a.garment("full").has("name"))
+			_model.cloths[level][CLOTH[slot]] = PeopleCloth.work_out(_store, _model.joints, slot, str(_a.garment(slot)["name"]), w, use, faces, places, normals)
 		rest.append(piece)
 	if level < 2:
 		_model.face_pieces[level] = face

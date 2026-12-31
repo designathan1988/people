@@ -25,8 +25,9 @@ const UNDER_BEARD: Dictionary[String, float] = {"moustache": 0.15, "goatee": 0.2
 var book: Dictionary = {}
 var crowd: PeopleCrowd = PeopleCrowd.new()
 var sims: Array[PeopleHairSim] = []
-var drapes: Array[PeopleDrape] = []
-var _drape_box: Array[RID] = []
+## Everybody whose clothes move now.
+var solids: Array[PeopleSolid] = []
+var _cloth_box: Array[RID] = []
 var _solid_box: Array[RID] = []
 
 var _store: PeopleStore
@@ -238,6 +239,25 @@ func bone_names() -> PackedStringArray:
 	return _store.pack("library/core").names("bone_names")
 
 
+var _down: PackedInt32Array = PackedInt32Array()
+
+
+## Every bone after the one it hangs from.
+func bones_down() -> PackedInt32Array:
+	if _down.is_empty():
+		var up: Array = parents()
+		while _down.size() < up.size():
+			for b: int in up.size():
+				if not _down.has(b) and (PeoplePack.count_of(up[b]) < 0 or _down.has(PeoplePack.count_of(up[b]))):
+					_down.append(b)
+	return _down
+
+
+## The faces round each point of a body as clothes feel it.
+func solid_ring() -> PackedInt32Array:
+	return _store.solid_ring
+
+
 # ---- models, composed on worker threads
 ## `close`: with expressions and strands, for close and near; otherwise the light one for medium and far.
 func acquire(appearance: PersonAppearance, close: bool) -> PersonModel:
@@ -309,18 +329,16 @@ func _process(delta: float) -> void:
 
 
 func _move_cloth(delta: float) -> void:
-	if drapes.is_empty():
+	if solids.is_empty():
 		return
 	var steps: int = clampi(roundi(delta * 60.0), 1, 3)
 	var orders: Array[Dictionary] = []
-	for d: PeopleDrape in drapes:
-		if delta > HITCH:
-			d.restart()
-		var o: Dictionary = d.order(steps, wind, fmod(_seconds, 3600.0))
+	for d: PeopleSolid in solids:
+		var o: Dictionary = d.order(steps, wind, fmod(_seconds, 3600.0), delta > HITCH)
 		if not o.is_empty():
 			orders.append(o)
 	if not orders.is_empty():
-		RenderingServer.call_on_render_thread(PeopleDrape.run.bind(orders, _drape_box))
+		RenderingServer.call_on_render_thread(PeopleSolid.run.bind(orders, _cloth_box))
 
 
 func _notification(what: int) -> void:
@@ -331,11 +349,11 @@ func _notification(what: int) -> void:
 	_working.clear()
 	for s: PeopleHairSim in sims.duplicate():
 		s.release()
-	for d: PeopleDrape in drapes.duplicate():
+	for d: PeopleSolid in solids.duplicate():
 		d.release()
 	if is_instance_valid(crowd) and crowd.get_parent() == null:
 		crowd.free()
-	var boxes: Array[Array] = [_field_box, _shader_box, _drape_box, _solid_box]
+	var boxes: Array[Array] = [_field_box, _shader_box, _cloth_box, _solid_box]
 	RenderingServer.call_on_render_thread(PeopleHairSim.free_shared.bind(boxes))
 
 
@@ -420,7 +438,7 @@ func material(surface: String, a: PersonAppearance) -> ShaderMaterial:
 
 
 # ---- hair
-func can_drape() -> bool:
+func can_move_cloth() -> bool:
 	return simulate_cloth and RenderingServer.get_rendering_device() != null
 
 
@@ -541,13 +559,13 @@ func _made(rd: RenderingDevice, name_: String) -> Array[RID]:
 
 
 ## Render thread.
-func drape_shader(rd: RenderingDevice) -> RID:
-	if _drape_box.is_empty():
-		var file: RDShaderFile = load(home().path_join("addons/people/shaders/people_drape.glsl"))
+func cloth_shader(rd: RenderingDevice) -> RID:
+	if _cloth_box.is_empty():
+		var file: RDShaderFile = load(home().path_join("addons/people/shaders/people_cloth.glsl"))
 		var made: RID = rd.shader_create_from_spirv(file.get_spirv())
-		_drape_box.append(rd.compute_pipeline_create(made))
-		_drape_box.append(made)
-	return _drape_box[1]
+		_cloth_box.append(rd.compute_pipeline_create(made))
+		_cloth_box.append(made)
+	return _cloth_box[1]
 
 
 ## Render thread.

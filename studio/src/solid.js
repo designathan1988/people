@@ -2,7 +2,7 @@
 // in its turn for what is worn over it: trousers and skirts for a shirt. So are the floor and the seat. The same is done in people_cloth.glsl.
 const CELL = .036, REACH = .036, SIDE = .004 ** 2, MOST = 5; // how far a point of cloth looks; how far beside a place it may be and still lie over it; places it may touch at once
 const LIMB = new Int8Array(53).fill(-1); [[43], [3, 1, 7], [44], [4, 2, 8], [51], [18, 9, 12, 14, 16, 20, 22, 24, 34, 36, 38, 28, 30, 32, 46, 48, 50], [52], [19, 10, 13, 15, 17, 21, 23, 25, 35, 37, 39, 29, 31, 33, 45, 47, 49]].forEach((l, i) => { for (const b of l) LIMB[b] = i; });
-export { LIMB };
+export { LIMB }; // by bone: 0 to 3 legs, 4 to 7 arms with their hands, -1 the trunk; the same as PARTS in solid.py
 // A surface to be asked for its nearest place: points, which way is out, the faces round each point, and a grid of cells to find them by
 class Surface {
   constructor(limb, faces) {
@@ -31,19 +31,12 @@ class Surface {
   }
 }
 export class Solid {
-  // The whole of it, once for a person, also where skin is never drawn because clothes always cover it; up to the chin. limb: 0 to 3 legs, 4 to 7 arms with their hands, -1 the trunk
+  // once for a person; which points it has, their parts and faces is the same for all (solid.py)
   build(p) {
-    if (this.p === p && this.shape === p.shape && this.look === p.look) return; this.p = p; this.shape = p.shape; this.look = p.look; const c = p.core, Q = c.body_quads, chin = p.shape.joints[26 * 3 + 1] + .09, points = this.points = Uint32Array.from(new Set(Q)).filter(i => i < c.body_points && p.base[i * 3 + 1] < chin), no = new Int32Array(c.body_points).fill(-1), faces = []; points.forEach((i, k) => { no[i] = k; });
-    for (let i = 0; i < Q.length; i += 4) faces.push(no[Q[i]], no[Q[i + 1]], no[Q[i + 2]], no[Q[i]], no[Q[i + 2]], no[Q[i + 3]]); this.skin = new Surface(Int8Array.from(points, i => { let best = 0, w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (c.shares[k] > w) { w = c.shares[k]; best = c.bones[k]; } return LIMB[best]; }), faces);
-    this.fill = this.filled(); const B = new Float32Array(points.length * 3), N = this.way = new Float32Array(B.length); points.forEach((i, k) => { for (let e = 0; e < 3; e++) B[k * 3 + e] = p.base[i * 3 + e]; B[k * 3 + 2] += this.fill[k]; });
-    for (let i = 0; i < faces.length; i += 3) { const a = faces[i] * 3, b = faces[i + 1] * 3, d = faces[i + 2] * 3; if (a < 0 || b < 0 || d < 0) continue; const ux = B[b] - B[a], uy = B[b + 1] - B[a + 1], uz = B[b + 2] - B[a + 2], vx = B[d] - B[a], vy = B[d + 1] - B[a + 1], vz = B[d + 2] - B[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, d]) { N[o] += x; N[o + 1] += y; N[o + 2] += z; } }
+    if (this.p === p && this.shape === p.shape && this.look === p.look) return; this.p = p; this.shape = p.shape; this.look = p.look; const c = p.core, points = this.points = c.solid, faces = c.solid_faces, n = points.length, B = new Float32Array(n * 3), N = this.way = new Float32Array(n * 3), fill = this.fill = new Float32Array(n); this.skin ??= new Surface(Int8Array.from(c.solid_part, v => v - 1), faces);
+    for (let k = 0; k < n; k++) for (let e = 0; e < 3; e++) B[k * 3 + e] = p.base[points[k] * 3 + e]; c.groove_at.forEach((v, q) => { const [i, a, b] = c.groove.subarray(q * 3, q * 3 + 3), t = v / 255, z = k => p.base[points[k] * 3 + 2]; B[i * 3 + 2] += fill[i] = Math.min(0, z(a) * (1 - t) + z(b) * t - z(i)); });
+    for (let i = 0; i < faces.length; i += 3) { const a = faces[i] * 3, b = faces[i + 1] * 3, d = faces[i + 2] * 3, ux = B[b] - B[a], uy = B[b + 1] - B[a + 1], uz = B[b + 2] - B[a + 2], vx = B[d] - B[a], vy = B[d + 1] - B[a + 1], vz = B[d + 2] - B[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, d]) { N[o] += x; N[o + 1] += y; N[o + 2] += z; } }
     for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) || 1); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; }
-  }
-  // Cloth lies over the groove between the buttocks, never in it: there the solid goes straight across, slice by slice. How far back each point goes.
-  filled() {
-    const { p, points, skin: { limb } } = this, B = p.base, J = p.shape.joints, low = J[43 * 3 + 1] - .16, high = J[43 * 3 + 1] + .12, mid = J[27 * 3 + 2], W = .012, rows = new Map(), fill = new Float32Array(points.length), is = (i, k) => B[i * 3 + 1] >= low && B[i * 3 + 1] <= high && limb[k] < 4 && B[i * 3 + 2] <= mid;
-    points.forEach((i, k) => { if (!is(i, k)) return; const r = Math.floor((B[i * 3 + 1] - low) / W); for (let q = r - 1; q <= r + 1; q++) { if (!rows.has(q)) rows.set(q, [[], []]); rows.get(q)[B[i * 3] > 0 ? 1 : 0].push(i); } });
-    points.forEach((i, k) => { const x = B[i * 3], z = B[i * 3 + 2]; if (!is(i, k) || Math.abs(x) > .07) return; const [L, R] = rows.get(Math.floor((B[i * 3 + 1] - low) / W)); let best = z; for (const a of L) if (B[a * 3] < x) for (const b of R) { if (B[b * 3] <= x) continue; const t = (x - B[a * 3]) / (B[b * 3] - B[a * 3]); best = Math.min(best, B[a * 3 + 2] * (1 - t) + B[b * 3 + 2] * t); } fill[k] = best - z; }); return fill;
   }
   // the skin as it stands now; still: as it is made
   stand(still) {

@@ -21,6 +21,8 @@ const LOOK: int = 11  # and the ones after it
 
 ## How much of the actors' faces is seen under what face() asks for: 0 is the still face of the game's thirteen expressions.
 var acting: float = 1.0
+## Where the game has put a seat under who sits, about the person's own feet, so that clothes lie on it. Left empty, movements that sit bring a plain one the size of a stool, a car's seat or a saddle.
+var seat: AABB = AABB()
 var appearance: PersonAppearance
 var level: int = -1
 
@@ -46,7 +48,7 @@ var _shown_weights: PackedFloat32Array = PackedFloat32Array()
 var _act: PeopleActing.Moment = PeopleActing.Moment.new()
 var _next_act: PeopleActing.Moment = PeopleActing.Moment.new()
 var _own_seconds: float = 0.0
-var _drapes: Array[PeopleDrape] = []
+var _solid: PeopleSolid  # who wears it, as clothes feel them; moves the clothes
 var _skirts: Array[ShaderMaterial] = []  # they have to know where the legs are
 var _neck_tilt: Quaternion = Quaternion.IDENTITY  # everybody holds the head a little their own way
 var _head_tilt: Quaternion = Quaternion.IDENTITY
@@ -334,7 +336,7 @@ func _drop_parts() -> void:
 	_beard = null
 	_beard_moves = null
 	_skirts.clear()
-	_drop_drapes()
+	_drop_cloths()
 	if _skeleton != null:
 		_skeleton.queue_free()
 		_skeleton.visible = false
@@ -344,10 +346,10 @@ func _drop_parts() -> void:
 	_parts_level = -1
 
 
-func _drop_drapes() -> void:
-	for d: PeopleDrape in _drapes:
-		d.release()
-	_drapes.clear()
+func _drop_cloths() -> void:
+	if _solid != null:
+		_solid.release()
+	_solid = null
 
 
 func _make_parts() -> void:
@@ -385,8 +387,10 @@ func _make_parts() -> void:
 	_face.mesh = _model.mesh(level, true)
 	_body.mesh = _model.mesh(level, false)
 	_skirts.clear()
-	_drop_drapes()
-	var over: PeopleDrape = null
+	_drop_cloths()
+	var over: PeopleCloth = null
+	var worn: Array[PeopleCloth] = []
+	var looks: Array[ShaderMaterial] = []
 	for part: MeshInstance3D in [_face, _body]:
 		var mesh: ArrayMesh = part.mesh
 		for i: int in mesh.get_surface_count():
@@ -400,16 +404,20 @@ func _make_parts() -> void:
 				look.set_shader_parameter("leg_radius", _model.leg_radii)
 				_skirts.append(look)
 			if name_.begins_with("cloth_"):
-				var weighty: bool = _library.can_drape() and _model.drapes[level].has(name_)
+				var weighty: bool = _library.can_move_cloth() and _model.cloths[level].has(name_)
 				look.set_shader_parameter("draped", weighty)
 				if weighty:
-					var hung: PeopleDrape.Data = _model.drapes[level][name_]
-					var d: PeopleDrape = PeopleDrape.new(_library, hung, _model.girth, _model.leg_radii)
-					_drapes.append(d)
+					var made: PeopleCloth.Data = _model.cloths[level][name_]
+					var d: PeopleCloth = PeopleCloth.new(made)
+					worn.append(d)
 					if name_ == PeopleComposer.CLOTH["top"] or name_ == PeopleComposer.CLOTH["full"]:
 						over = d
-					look.set_shader_parameter("drape_place", d.place)
-					look.set_shader_parameter("drape_way", d.outward)
+					looks.append(look)
+	if not worn.is_empty():
+		_solid = PeopleSolid.new(_library, _model, worn)
+		for i: int in worn.size():  # their pictures exist only now
+			looks[i].set_shader_parameter("cloth_place", worn[i].place)
+			looks[i].set_shader_parameter("cloth_way", worn[i].outward)
 	if _hair != null:
 		_hair.wear(over)
 	_parts_level = level
@@ -424,6 +432,10 @@ func _share_hair() -> void:
 	for h: PeopleHair in [_hair, _beard]:
 		if h != null:
 			h.set_share(_hair_share if level == 0 or h == _beard else minf(_hair_share, 1.0 / 3.0))  # a third of a beard would be single black dots on bare skin
+
+
+func _seat() -> AABB:
+	return seat if seat.size.y > 0.0 else _library.motion_of(appearance.body).seat(_next if _blend > 0.5 else _clip, _model.joints)
 
 
 func _new_skeleton() -> Skeleton3D:
@@ -490,11 +502,12 @@ func _place() -> void:
 		for look: ShaderMaterial in _skirts:
 			look.set_shader_parameter("legs", legs)
 	var poses: Array[Transform3D] = []
-	if not _drapes.is_empty() or _hair != null:
+	if _solid != null or _hair != null:
 		for b: int in PeopleMotion.BONES:
 			poses.append(_skeleton.get_bone_global_pose(b))
-		for d: PeopleDrape in _drapes:
-			d.follow(poses, _model.joints, at)
+		if _solid != null:
+			_solid.seat = _seat()
+			_solid.follow(poses, at, _skeleton)
 	if _hair == null and _beard == null:
 		return
 	var head: Transform3D = _skeleton.get_bone_global_pose(HEAD).translated_local(-_model.joints[HEAD])

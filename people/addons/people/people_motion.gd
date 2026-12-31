@@ -79,6 +79,28 @@ func sample(name: StringName, seconds: float, turns: Array[Quaternion]) -> Vecto
 	return c.hips[i].lerp(c.hips[j], k)
 
 
+## A plain seat for who sits, stool, car seat or saddle, where the hips are lowest; about the feet of a person with these joints. The same as in studio/src/seat.js.
+const SEATS: Dictionary[StringName, AABB] = {&"stool": AABB(Vector3(-0.20, -0.05, -0.13), Vector3(0.40, 0.05, 0.37)), &"car": AABB(Vector3(-0.25, -0.14, -0.13), Vector3(0.50, 0.14, 0.49)), &"moto": AABB(Vector3(-0.13, -0.10, -0.31), Vector3(0.26, 0.10, 0.56)), &"bike": AABB(Vector3(-0.075, -0.05, -0.14), Vector3(0.15, 0.05, 0.25))}
+const SITS: Dictionary[StringName, StringName] = {&"chairSit": &"stool", &"eatIdle": &"stool", &"sitIdle": &"stool", &"sitDown": &"stool", &"standUp": &"stool", &"carDrive": &"car", &"carRide": &"car", &"carRearRide": &"car", &"cabDrive": &"car", &"cabRide": &"car", &"motoRide": &"moto", &"motoStop": &"moto", &"bikePedal": &"bike", &"bikeStop": &"bike"}
+var _lowest: Dictionary[StringName, Vector3] = {}
+
+
+func seat(name: StringName, joints: PackedVector3Array) -> AABB:
+	if not SITS.has(name):
+		return AABB()
+	if not _lowest.has(name):
+		var low: Vector3 = Vector3(0.0, 9.0, 0.0)
+		for h: Vector3 in clip(name).hips:
+			if h.y < low.y - 0.004:
+				low = h
+		_lowest[name] = low
+	var kind: StringName = SITS[name]
+	var size: float = joints[27].y / 0.84
+	var box: AABB = SEATS[kind]
+	var scale: float = 1.0 if kind == &"stool" else size
+	return AABB(joints[27] + _lowest[name] * (joints[27].y / rest_height) + Vector3(0.0, -0.105 * size, 0.0) + box.position * scale, box.size * scale)
+
+
 ## What a body adds to every movement (studio/generator/ways.py, the same in the page's person.js): fuller people let their arms hang farther out, as long as they do hang;
 ## old people stoop, their knees a little bent; the hands of who sits lie on the thighs one has. Changes `turns` and gives back where the hips are.
 ## `joints` are the body's own, `ways` how far the arms hang out and how much it stoops (degrees), and how much higher the hands lie (metres).

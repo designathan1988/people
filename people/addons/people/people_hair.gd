@@ -198,9 +198,9 @@ func _see(point: float) -> void:
 
 ## Called once a frame: where the head and the chest have turned to, from their places at rest.
 ## The simulated garment over the chest, or null.
-func wear(drape: PeopleDrape) -> void:
+func wear(cloth: PeopleCloth) -> void:
 	if _sim != null:
-		_sim.wear(drape)
+		_sim.wear(cloth)
 
 
 func follow(head: Transform3D, chest: Transform3D, world: Transform3D, poses: Array[Transform3D], joints: PackedVector3Array) -> void:
