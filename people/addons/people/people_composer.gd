@@ -741,7 +741,11 @@ func _shoes_under(list: Array[Dictionary]) -> void:
 			low[a] = minf(low[a], p[i].y)
 		for i: int in q.size():
 			if q[i].x * s > 0.0:
-				back[i] += 0.015 * clampf((q[i].y - low[_side(q[i] - Vector3(mid.x, 0.0, 0.0), mid.z, M)] + 0.008) / 0.012, 0.0, 1.0)
+				var f: float = (atan2(q[i].x - mid.x, q[i].z - mid.z) / PI + 1.0) * M / 2.0 - 0.5
+				var a: float = low[(floori(f) + M) % M]
+				var b: float = low[(floori(f) + 1) % M]
+				var y: float = b if a > 8.0 else a if b > 8.0 else lerpf(a, b, f - floorf(f))  # evenly round the leg: with a step in it leather goes behind its own lining
+				back[i] += 0.015 * clampf((q[i].y - y + 0.008) / 0.02, 0.0, 1.0)
 	shoes["back"] = back
 
 

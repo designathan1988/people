@@ -330,19 +330,19 @@ def cuffs(out, joints):
             if not (~has & (k == 0)).any():
                 break
         g = shoe if over else leg; old = g["P"]; P = g["P"] = old.copy(); line = hem if over else top; r, f = polar(P); f = f - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); y = P[:, 1].copy()
-        ok = (P[:, 0] * sign > 0) & (y <= y1 + .02) & (y >= y0) & (np.abs(line[a]) < 8) & (np.abs(line[b]) < 8); l = line[a] * (1 - k) + line[b] * k; deep = np.where(ok, y - l if over else l - y, -1); gone = deep > .022; e = step(-.012, .001, deep)
+        ok = (P[:, 0] * sign > 0) & (y <= y1 + .02) & (y >= y0) & (np.abs(line[a]) < 8) & (np.abs(line[b]) < 8); l = line[a] * (1 - k) + line[b] * k; deep = np.where(ok, y - l if over else l - y, -1); gone = deep > (.050 if over else .022); e0 = step(-.012, .001, deep); e = e0 * step(-.005, .030, y - F[1]) if over else e0  # of a shoe only the shaft above the ankle goes with the shin and is drawn in: below it leather bends with the foot; from afar, where cloth does not move, all of it is drawn in (far)
         h = np.clip(((np.maximum(y, l + .004) if over else np.minimum(y, l - .004)) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
-        m = np.maximum(.012, (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - (.005 if over else .002)); q = np.where((e > 0) & (r > m), 1 + (m / np.maximum(r, 1e-9) - 1) * e, 1)
+        m = np.maximum(.012, (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - (.005 if over else .002)); q = np.where((e0 > 0) & (r > m), m / np.maximum(r, 1e-9) - 1, 0); go = np.zeros_like(P)
         for c in (0, 2):
-            x = axis(y, c); P[:, c] = x + (P[:, c] - x) * q
+            x = axis(y, c); go[:, c] = (P[:, c] - x) * q * e0; P[:, c] += (P[:, c] - x) * q * e
         if over:
             n = np.arange(len(P)); W = np.zeros((len(P), 53)); W[:, knee] = e
             for c in range(4):
                 W[n, g["bones"][:, c]] += g["shares"][:, c] * (1 - e)
             b = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, b, 1); w /= w.sum(1, keepdims=True); b[w == 0] = 0; g["bones"], g["shares"] = b.astype("u1"), w
-            if g.get("lies") is not None:  # a lace goes with the leather it lies on, and ends where the hem covers it
-                j = g["lies"]; m = np.flatnonzero((j != n) & (old[:, 0] * sign > 0)); j = j[m]; P[m] = old[m] + P[j] - old[j]; gone[m] = deep[j] > -.001; g["bones"][m], g["shares"][m] = g["bones"][j], g["shares"][j]
-        g["far"] = g["far"] + P - old; g["levels"] = [t[~gone[t].all(1)] for t in g["levels"]]; g["N"] = gather(P, g["index"], len(P), g["same"])
+            if g.get("lies") is not None:  # a lace goes with the leather it lies on, and ends with it
+                j = g["lies"]; m = np.flatnonzero((j != n) & (old[:, 0] * sign > 0)); j = j[m]; P[m] = old[m] + P[j] - old[j]; go[m] = go[j]; gone[m] = deep[j] > .050; g["bones"][m], g["shares"][m] = g["bones"][j], g["shares"][j]
+        g["far"] = g["far"] + go; g["levels"] = [t[~gone[t].all(1)] for t in g["levels"]]; g["N"] = gather(P, g["index"], len(P), g["same"])
 
 
 def outfit(body):

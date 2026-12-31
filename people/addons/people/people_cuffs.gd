@@ -202,6 +202,7 @@ func _draw_in(worn: Dictionary, wall: PackedFloat32Array, line: PackedFloat32Arr
 	if gone.is_empty():
 		gone.resize(d.count)
 	var was: PackedVector3Array = p.duplicate()
+	var far_was: PackedVector3Array = far.duplicate()
 	var above: PackedFloat32Array = _filled(d.count, -1.0)
 	for i: int in d.count:
 		var v: Vector3 = p[i]
@@ -217,30 +218,32 @@ func _draw_in(worn: Dictionary, wall: PackedFloat32Array, line: PackedFloat32Arr
 		var l: float = lerpf(line[a], line[b], k)
 		var deep: float = v.y - l if over else l - v.y
 		above[i] = deep
-		if deep > 0.022:
+		if deep > (0.05 if over else 0.022):  # a hem lifts from the shoe with every step: what is taken out so near it would be a hole
 			gone[i] = 1
 		var e: float = smoothstep(-0.012, 0.001, deep)
 		if e <= 0.0:
 			continue
+		# of a shoe only the shaft above the ankle goes with the shin and is drawn in: below it leather bends with the foot; from afar, where cloth does not move, all of it is drawn in
+		var shaft: float = e * smoothstep(-0.005, 0.03, v.y - _foot.y) if over else e
 		var h: float = clampf(((maxf(v.y, l + 0.004) if over else minf(v.y, l - 0.004)) - _low) / (_high - _low) * H - 0.5, 0.0, H - 1.001)
 		var h0: int = floori(h)
 		var most: float = maxf(0.012, lerpf(lerpf(wall[h0 * A + a], wall[h0 * A + b], k), lerpf(wall[(h0 + 1) * A + a], wall[(h0 + 1) * A + b], k), h - h0) - (0.005 if over else 0.002))
 		if q.x > most:
 			var middle: Vector2 = _axis(v.y)
-			var s: float = 1.0 + (most / q.x - 1.0) * e
-			var to: Vector3 = Vector3(middle.x + (v.x - middle.x) * s, v.y, middle.y + (v.z - middle.y) * s)
-			far[i] += to - v
-			p[i] = to
+			var s: float = (most / q.x - 1.0) * e
+			var out: Vector3 = Vector3(v.x - middle.x, 0.0, v.z - middle.y)
+			far[i] += out * s
+			p[i] = v + out * (s * shaft / e)
 		if over:
-			_follow(bones, weights, i * 4, knee, e)
-	if over and not d.lies.is_empty():  # a lace goes with the leather it lies on, and ends where the hem covers it
+			_follow(bones, weights, i * 4, knee, shaft)
+	if over and not d.lies.is_empty():  # a lace goes with the leather it lies on, and ends with it
 		for i: int in d.count:
 			var j: int = d.lies[i]
 			if j == i or was[i].x * sign_ <= 0.0:
 				continue
-			far[i] += was[i] + p[j] - was[j] - p[i]
+			far[i] = far_was[i] + far[j] - far_was[j]
 			p[i] = was[i] + p[j] - was[j]
-			gone[i] = 1 if above[j] > -0.001 else 0
+			gone[i] = 1 if above[j] > 0.05 else 0
 			for e: int in 4:
 				bones[i * 4 + e] = bones[j * 4 + e]
 				weights[i * 4 + e] = weights[j * 4 + e]
