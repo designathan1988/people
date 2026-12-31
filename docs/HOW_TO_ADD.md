@@ -102,6 +102,7 @@ After the pattern room, once for each new garment and in this order (`python3 he
 - `clipped.py`: where hair is clipped short, no hair is much longer than those round it.
 - `unkinked.py`: no loose hair of a measured cut turns a sharp corner. Not for coils and buns.
 - `bare_brow.py`: the brow of a person's photograph stays painted on the skin only where hairs of the brow grow. `photo_skin.py` calls it.
+- `margins.py`: in a jacket's picture the zones of colour end at the pieces they belong to.
 - `closed.py`: closes small holes where faces are missing in the cloth.
 - `pressed.py`: irons garments of one layer, by the pattern they were cut from (cotangent weights), so threads, seams and prints stay straight; hems and necklines run evenly. Where one is folded sharper than 60 degrees on somebody who stands, it was crumpled when it was sewn: there the cloth, and the folds drawn in its pictures, are made even.
 - `plate.py`, then `collar.py` (jackets, in place of the three above): the back of stiff cloth without crumples, and the collar in one line, its foot at the neck and its edge on the cloth.
