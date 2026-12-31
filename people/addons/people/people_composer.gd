@@ -1293,13 +1293,14 @@ func _hair(worn: Array[Dictionary]) -> void:
 		h.room[(o + 1) * 4 + 1] = 1.0 if bound else 0.0
 		h.room[(o + 2) * 4 + 1] = 1.0 if str(made["width"]).to_float() > 3.0 else 0.0
 		h.room[(o + 3) * 4 + 1] = 1.0 if by_hand.has(str(i)) else 0.0
-		var most: int = i * 3  # the skin it grows from: its bones, and how much of each
-		for e: int in range(1, 3):
-			if shares[i * 3 + e] > shares[most]:
-				most = i * 3 + e
-		for e: int in 4:
-			var of: int = points[most] * 4 + e
-			h.room[(o + 5 + e) * 4 + 1] = _store.bones[of] + minf(_store.shares[of] / 65535.0, 0.9999)
+		var grown: Dictionary[int, float] = {}  # the three points of skin it stands between, each with its bones: with those of one alone it stood a millimetre over the skin, or under it
+		for t: int in 12:
+			var of: int = points[i * 3 + t / 4] * 4 + t % 4
+			grown[_store.bones[of]] = grown.get(_store.bones[of], 0.0) + shares[i * 3 + t / 4] * _store.shares[of] / 65535.0
+		var most: Array[int] = grown.keys()
+		most.sort_custom(func(a: int, b: int) -> bool: return grown[a] > grown[b])
+		for e: int in mini(4, most.size()):
+			h.room[(o + 5 + e) * 4 + 1] = most[e] + minf(grown[most[e]], 0.9999)
 		texels[o * 4 + 3] = h.room[o * 4 + 1]
 		if h.cut != "hair":
 			texels[(o + 2) * 4 + 3] = knots[i]

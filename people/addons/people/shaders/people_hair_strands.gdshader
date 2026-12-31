@@ -186,7 +186,7 @@ void vertex() {
 	}
 	float len = dot(w, vec4(root_x.w, root_y.w, root_z.w, root_w.w));
 	float cut = dot(w, vec4(tag_x.g, tag_y.g, tag_z.g, tag_w.g));
-	if (len * cut < 0.10 || (measured == 0 && seed.w <= 0.0)) {
+	if ((cut < 0.98 && len * cut < 0.10) || (measured == 0 && seed.w <= 0.0)) {
 		VERTEX = vec3(0.0, 0.0, 1.0); // cut away: every point in one place draws nothing
 	} else {
 		// the first two bends lie close to the root, or a hair would run straight through the round of the head
@@ -311,12 +311,17 @@ void vertex() {
 			}
 		}
 		d = normalize(t * gone * len * centimetre + ahead - here + 1e-8);
+		float bit = 1.0 - smoothstep(2.0, 5.0, len * cut);
+		float stub = 1.0 - smoothstep(0.2, 0.6, len * cut);
+		float soon = bit * mix(smoothstep(0.0, 0.3, h), 1.0, stub); // a clipped hair stands off the skin along its own length, a stub as a whole
 		float deep = measured > 0 ? 0.0 : big.z * max(high * 0.92 - 0.0016, 0.0);
-		q += here - n * deep + rn * (measured > 0 ? 0.0009 * smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(2.0, 5.0, s)) : (is_beard ? 0.0026 * smoothstep(0.0, 0.45, s) : 0.0010 * smoothstep(0.0, 1.0, s)) * (1.0 - smoothstep(5.0, 10.0, s)));
+		q += here - n * deep + rn * (measured > 0 ? 0.0009 * mix(1.0, 0.4, stub) * max(soon, smoothstep(0.0, 0.2, s)) * (1.0 - smoothstep(2.0, 5.0, s)) : (is_beard ? 0.0026 * smoothstep(0.0, 0.45, s) : 0.0010 * smoothstep(0.0, 1.0, s)) * (1.0 - smoothstep(5.0, 10.0, s)));
 		if (solid) {
 			// a hair of a few millimetres would lie wholly under the skin where a nape is fuller than the one it was cut on
-			float bit = 1.0 - smoothstep(2.0, 5.0, len * cut);
-			q = outside(q, mix(0.0016 + 0.0040 * seed.x + 0.0030 * big.x, 0.0005 + 0.0010 * min(s, 1.5) * (0.5 + seed.x), bit), max(smoothstep(2.5, 8.0, s), bit * smoothstep(0.0, 0.12, s)));
+			if (measured > 0) {
+				q += rn * min(dot(here, here) / 0.09, 0.0014) * soon; // a head is round: what stands beside its guide would lie under the skin by the square of how far
+			}
+			q = outside(q, mix(0.0016 + 0.0040 * seed.x + 0.0030 * big.x, 0.0005 + 0.0010 * min(s, 1.5) * (0.5 + seed.x), bit), max(smoothstep(2.5, 8.0, s), soon * (1.0 - stub)));
 		}
 		vec3 pv = (VIEW_MATRIX * (MODEL_MATRIX * vec4(q, 1.0))).xyz;
 		vec3 dv = normalize((VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * d, 0.0)).xyz);
