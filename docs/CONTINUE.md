@@ -72,7 +72,7 @@ Tried and given up: letting whatever looks away from the eye step back by itself
 
 ## How cloth faults are found
 
-Not by looking. `studio/tools/cloth_frames.cjs` writes down what the page works out, `studio/tools/cloth_faults.py` measures it with libigl, and prints who, when and where. When a fault has a number, find the step it is born in: take out one step of `cloth.js` at a time, measure again (seconds), and correct that step in `cloth.js` and in `people_cloth.glsl` alike. On 30 December this found in an afternoon what pictures had not in days: cloth tied to far skin, threads that would not give way at the belly, a shirt front 15 mm inside the chest.
+Not by looking. `studio/tools/cloth_frames.cjs` writes down what the page works out, `studio/tools/cloth_faults.py` measures it with libigl, and prints who, when and where. When a fault has a number, find the step it is born in: take out one step of `cloth.js` at a time, measure again (seconds), and correct that step in `cloth.js` and in `people_cloth.glsl` alike. On 30 December this found in an afternoon what pictures had not in days: cloth tied to far skin, threads that would not give way at the belly, a shirt front 15 mm inside the chest. On 31 December: shorts 46 mm inside a sitting thigh, because a point looked for skin only 36 mm away; it now goes on from the place it knew (`SUNK` in `solid.js` and `people_cloth.glsl`). And teeth in necklines, because neighbours kept different bones (`shares.py`).
 
 ## Do not do again
 
