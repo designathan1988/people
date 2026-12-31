@@ -104,11 +104,13 @@ After the pattern room, once for each new garment and in this order (`python3 he
 - `bare_brow.py`: the brow of a person's photograph stays painted on the skin only where hairs of the brow grow. `photo_skin.py` calls it.
 - `margins.py`: in a jacket's picture the zones of colour end at the pieces they belong to.
 - `veil.py` also writes, for shoes, the order leather, lining, sock (`layer`) and how far the shoe stands off the foot (`stands`): with it the foot is as thick for the trousers as it is in its shoe.
-- `closed.py` also takes out scraps, pieces of fewer than ten faces that hang on nothing.
+- `closed.py` also takes out scraps (pieces of fewer than ten faces that hang on nothing), ears (faces that hang by one side and end in a sharp point) and faces folded back over an edge. Run it twice, then `pressed.py` once more.
 - `mended.py`: lays cloth anew where a garment was crumpled into itself when it was sewn (`PLACES`), and parts the two layers of a hood.
 - `margins.py` also carries a band of another colour (round a neck, a cuff) all along its edge; `covers.py` also shows the skin a few centimetres up inside the legs of shorts and trousers.
 - `closed.py`: closes small holes where faces are missing in the cloth.
 - `pressed.py`: irons garments of one layer, by the pattern they were cut from (cotangent weights), so threads, seams and prints stay straight; hems and necklines run evenly. Where one is folded sharper than 60 degrees on somebody who stands, it was crumpled when it was sewn: there the cloth, and the folds drawn in its pictures, are made even.
+- `shares.py`: which bones carry each point, without a step from thread to thread. A point keeps four bones; where a fifth was as strong as the fourth, neighbours kept different ones and a pose drew them apart by up to a centimetre (teeth in necklines). Not for jackets with a shirt inside. Measure it with `cloth_frames.cjs ... aim`: how much edges stretch where the body alone carries the cloth.
+- `covers.py` hides no face of the skin whose corner comes nearer than 14 mm to an edge of the garment: else a hole looks out beside a strap.
 - `plate.py`, then `collar.py` (jackets, in place of the three above): the back of stiff cloth without crumples, and the collar in one line, its foot at the neck and its edge on the cloth.
 - `zones.py` (jackets): the edges of a jacket have the jacket's colour, not the shirt's.
 

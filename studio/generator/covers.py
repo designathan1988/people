@@ -12,7 +12,7 @@ import compose
 import pack
 import paths
 
-WEARERS = dict(f=(0, 1, 2, 3, 5), g=(6,), m=(8, 9, 10, 11, 13), b=(14,)); k_ = np.arange(40) + .5; z_ = .22 + .78 * k_ / 40; WAYS = np.stack([np.cos(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), np.sin(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), z_], 1)
+CORNER = .014; WEARERS = dict(f=(0, 1, 2, 3, 5), g=(6,), m=(8, 9, 10, 11, 13), b=(14,)); k_ = np.arange(40) + .5; z_ = .22 + .78 * k_ / 40; WAYS = np.stack([np.cos(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), np.sin(k_ * 2.39996) * np.sqrt(1 - z_ ** 2), z_], 1)
 
 
 def escapes(E, o, n, far):
@@ -38,6 +38,7 @@ def hides(name, folder=None):
             edge = cKDTree(rim).query(mid[at])[0]; from_ = mid[at] - n[at] * np.where(edge > .030, .012, .001)[:, None]  # from beneath the skin: where it comes through the cloth it is hidden all the more
             open_, ahead = escapes(E, from_, n[at], .30)
             ok = np.zeros(len(quads), bool); ok[at] = (open_ == 0) & (edge > .022) | (ahead == 0) & (edge > .030) | (open_ <= 6) & (edge > .065) | (edge > .03 + 1.2 * gap[at]) & (gap[at] < .05);  # so deep under the cloth, by how far it stands off, nothing is seen from its edge, whatever a ray finds; and skin that turns under a sleeve would come through it
+            ok[at] &= cKDTree(rim).query(X[at].reshape(-1, 3))[0].reshape(-1, 4).min(1) > CORNER  # a large face reaches far: its corners too stay away from an edge, or a hole looks out as soon as the cloth moves
             i = np.flatnonzero(throat(b, mid[at]) & (edge > .045) & (neck.query(mid[at])[0] > .025)); on = at[i[escapes(E, from_[i], n[at[i]], .018)[1] == 0]] if len(i) else i; close[on] += 1; all_ += ok; many += 1
     new = all_ >= many - (many > 4)  # one of them may let a spot out: there it has to be hidden all the more
     old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); new |= old & (name in ("blazer", "blazer_fitted", "coat")); b = compose.Body(compose.cast()[0]["appearance"]); mid = b.p[quads].mean(1); new &= ~throat(b, mid) | (close > 0)  # the throat, which a collar left open shows: hidden only where a shirt front lies on it, or it would come through

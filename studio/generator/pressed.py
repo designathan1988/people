@@ -7,6 +7,7 @@ import sys
 import cv2
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 import compose
 import outside
@@ -43,22 +44,23 @@ def main(name):
                 break
             w = np.zeros(n); w[E[bad]] = 1; w = np.maximum(w, .5 * ((near @ w) > 0)); mean = np.where(on[:, None], (R @ Q) / r[:, None], (A @ Q) / d[:, None]); Q += (.5 * w)[:, None] * (mean - Q); go = Q - start; l = np.linalg.norm(go, axis=1); Q = start + go * np.minimum(1, FAR / np.maximum(l, 1e-9))[:, None]
         jag = 0.
-        if len(rim) and done != "neck":  # necklines, hems and cuffs run evenly (Taubin: they do not get shorter by it); a corner that is one over CORNER along the edge stays; the cloth beside goes along by half
-            high = (Q[:, 1] > Q[:, 1].max() - .16) & (np.abs(Q[:, 0]) < .14); line = (np.bincount(rim.ravel(), minlength=n) == 2) & (high | (done == "")); far = Q.copy(); K = (R.multiply(1 / r[:, None])).tocsr()
+        if len(rim) and done != "neck 3":  # necklines, hems and cuffs run evenly (Taubin: they do not get shorter by it); a corner that is one over CORNER along the edge stays; the cloth beside goes along by half
+            high = (Q[:, 1] > Q[:, 1].max() - .16) & (np.abs(Q[:, 0]) < .14); ways = np.bincount(rim.ravel(), minlength=n); line = (ways == 2) & (high | (done == "")) | high & on; far = Q.copy(); K = (R.multiply(1 / r[:, None])).tocsr()
             for _ in range(6):
                 far = np.where(line[:, None], K @ far, far)
-            nb = R.indices[np.repeat(R.indptr[:-1], 1)[line]], R.indices[(R.indptr[:-1] + 1)[line]]; d1, d2 = far[line] - far[nb[0]], far[nb[1]] - far[line]; turn = np.zeros(n); turn[line] = np.degrees(np.arccos(np.clip((d1 * d2).sum(1) / np.maximum(np.linalg.norm(d1, axis=1) * np.linalg.norm(d2, axis=1), 1e-12), -1, 1))); held = ~line | (turn > CORNER) & ~(high & (np.abs(Q[:, 0]) > .03));  # of a neckline only the point of its V is a corner
+            nb = R.indices[np.repeat(R.indptr[:-1], 1)[line]], R.indices[(R.indptr[:-1] + 1)[line]]; d1, d2 = far[line] - far[nb[0]], far[nb[1]] - far[line]; turn = np.zeros(n); turn[line] = np.degrees(np.arccos(np.clip((d1 * d2).sum(1) / np.maximum(np.linalg.norm(d1, axis=1) * np.linalg.norm(d2, axis=1), 1e-12), -1, 1))); held = ~line | (turn > CORNER) & ~(high & ((np.abs(Q[:, 0]) > .03) | (Q[:, 2] < Q[high & on, 2].mean())));  # of a neckline only the point of its V, in front, is a corner
             held |= ((R > 0) @ held.astype(float)) > 0; X = Q.copy()
             for _ in range(10 if done == "" else 30):
                 for k in (.5, -.52):
                     X = np.where(held[:, None], X, X + k * (K @ X - X))
-            D = X - Q; l = np.linalg.norm(D, axis=1); D *= np.minimum(1, .008 / np.maximum(l, 1e-9))[:, None]; jag = np.linalg.norm(D, axis=1).max() * 1000; beside = (near @ D) / np.maximum(near @ on.astype(float), 1)[:, None] * .5; Q = Q + np.where(on[:, None], D, beside)
+            D = X - Q
+            l = np.linalg.norm(D, axis=1); D *= np.minimum(1, .008 / np.maximum(l, 1e-9))[:, None]; jag = np.linalg.norm(D, axis=1).max() * 1000; beside = (near @ D) / np.maximum(near @ on.astype(float), 1)[:, None] * .5; Q = Q + np.where(on[:, None], D, beside)
         go = Q - start; go[np.linalg.norm(go, axis=1) < h["step"] / 2] = 0; told.append(f"{fit} {many[0]} -> {many[-1]} ({np.linalg.norm(go, axis=1).max() * 1000:.0f} mm, {(np.linalg.norm(go, axis=1) > .001).sum()} points; edge {jag:.0f} mm)")
         if go.any():
             changed = True; a["fit_" + fit] = np.round((a["fit_" + fit] * h["step"] + go[one]) / h["step"]).astype(a["fit_" + fit].dtype)
     print(f"{name:14}", *told, sep="  ", flush=True)
     if changed:
-        h.pop("arrays"); h["pressed"] = "neck"; pack.write(f, a, **h)
+        h.pop("arrays"); h["pressed"] = "neck 3"; pack.write(f, a, **h)
 
 
 def pictures(name):
