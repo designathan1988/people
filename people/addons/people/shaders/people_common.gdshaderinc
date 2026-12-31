@@ -58,3 +58,12 @@ vec3 bumped(vec3 n, vec3 dpx, vec3 dpy, vec2 dux, vec2 duy, vec3 m) {
 	m.xy *= smoothstep(0.08, 0.25, min(l, k) / max(max(l, k), 1e-20)); // in a face as thin as a needle the picture runs nowhere
 	return normalize(t * m.x + b * m.y + n * m.z);
 }
+
+// The order of the layers: skin, trousers, shirt, jacket. What is worn beneath is drawn as if it lay further from the eye (by minus `by` metres), at the same place of the picture: so cloth wins over what it covers, in every pose. In a shadow
+// things only step back. The same as LAYERED in studio/src/scene.glsl.js.
+vec4 layered(vec3 seen, mat4 lens, float by) {
+	bool flat_ = lens[3][3] > 0.5;
+	vec4 at = lens * vec4(seen, 1.0);
+	vec4 there = lens * vec4(seen - (flat_ ? vec3(0.0, 0.0, -1.0) : normalize(seen)) * (flat_ ? min(by, 0.0) : by), 1.0);
+	return vec4(at.xy, there.z / there.w * at.w, at.w);
+}

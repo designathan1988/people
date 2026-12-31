@@ -137,6 +137,10 @@ vec3 creased(vec3 n, vec3 dpx, vec3 dpy, float h) {
 	return normalize(abs(d) * n - sign(d) * (dFdx(h) * r + dFdy(h) * s));
 }
 
+void vertex() {
+	POSITION = layered((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX, -0.05 * COLOR.g); // VEIL in people_composer.gd
+}
+
 void fragment() {
 	vec2 u = vec2(UV.x, 1.0 - UV.y);
 	vec4 b = texture(marks, UV);

@@ -84,7 +84,7 @@ float printed(vec2 m, int k, float e) {
 	return max(o, k == 5 ? flower(p, z * 0.11, e) * 0.85 : leaf(p, z * 0.15, e) * 0.8);
 }
 
-// TANGENT is the way out of the body, turned with it; UV2.x how much the legs matter here.
+// TANGENT is the way out of the body, turned with it; UV2.x how much the legs matter here, UV2.y how far it steps back behind what is worn over it.
 uniform bool draped = false; // its places come from people_cloth.glsl
 uniform sampler2D cloth_place : filter_nearest, repeat_disable;
 uniform sampler2D cloth_way : filter_nearest, repeat_disable;
@@ -98,10 +98,7 @@ void vertex() {
 		VERTEX = outside_legs(VERTEX, normalize(TANGENT), UV2.x, legs, lap);
 	}
 	// between their points cloth and skin cross: cloth goes first, by two and a half millimetres of depth
-	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec4 at = PROJECTION_MATRIX * vec4(seen, 1.0);
-	vec4 nearer = PROJECTION_MATRIX * vec4(seen - (PROJECTION_MATRIX[3][3] > 0.5 ? vec3(0.0, 0.0, -1.0) : normalize(seen)) * 0.0025, 1.0);
-	POSITION = vec4(at.xy, nearer.z / nearer.w * at.w, at.w);
+	POSITION = layered((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX, 0.0025 - UV2.y);
 }
 
 // from some metres off a print is finer than the points of the screen: four looks at each instead of one

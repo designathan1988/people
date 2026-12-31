@@ -415,6 +415,7 @@ func _outfit() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var hidden: PackedByteArray = PackedByteArray()
 	hidden.resize(20000)
+	_veil.resize(_store.body_points)
 	var cover: Drum = null
 	for slot: String in SLOTS:
 		var g: Dictionary = _a.garment(slot)
@@ -471,6 +472,10 @@ func _outfit() -> Array[Dictionary]:
 		for i: int in d.count:
 			n[i] = n[d.same[i]]
 		var swings: PeopleTailor = PeopleTailor.swinging(name, p, _model.joints) if _model.close else null  # a skirt that swings shows the leg above its hem
+		if _model.close:
+			for i: int in d.veil.size():
+				if d.veil[i] * STEP > _veil[i] and (cut == null or not cut.bares(_p[i], _store.bones, _store.shares, i * 4)):
+					_veil[i] = d.veil[i] * STEP
 		for i: int in d.hides.size():
 			if (cut == null or not _shows(cut, d.hides[i])) and (swings == null or not _shows(swings, d.hides[i])):
 				hidden[d.hides[i]] = 1
@@ -481,6 +486,8 @@ func _outfit() -> Array[Dictionary]:
 			trousers = w["p"]
 	_model.laps = laps_of(_a, trousers, _model.joints, _model.leg_radii)
 	PeopleCuffs.fit(list, _model.joints)
+	if _model.close:
+		_layers(list)
 	_hide(hidden)
 	return list
 
@@ -629,6 +636,52 @@ func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 	if coarse:
 		out["far"] = out["p"]
 	return out
+
+
+const STEP: float = 0.00025  # of `veil` and `layer`, metres
+const VEIL: float = 0.05  # what a full green of a corner's colour stands for, metres
+var _veil: PackedFloat32Array = PackedFloat32Array()  # how far each point of the skin steps back behind the clothes over it
+
+
+## The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, by how far they lie above its hem on that side. The same as layers in outfit.js.
+func _layers(list: Array[Dictionary]) -> void:
+	const N: int = 36
+	var low: PackedFloat32Array = PackedFloat32Array()
+	low.resize(N)
+	low.fill(9.0)
+	var mid: float = _model.joints[27].z
+	for w: Dictionary in list:
+		var g: PeopleStore.Garment = w["garment"]
+		var p: PackedVector3Array = w["p"]
+		var back: PackedFloat32Array = PackedFloat32Array()
+		back.resize(p.size())
+		for i: int in g.layer.size():
+			back[i] = g.layer[i] * STEP
+		w["back"] = back
+		if w["slot"] == "top":
+			var bones: PackedInt32Array = w["bones"]
+			var weights: PackedFloat32Array = w["weights"]
+			for i: int in g.index:
+				var arm: float = 0.0
+				for e: int in range(i * 4, i * 4 + 4):
+					if _store.part_of[bones[e]] > 4:
+						arm += weights[e]
+				if arm < 0.3:
+					var a: int = _side(p[i], mid, N)
+					low[a] = minf(low[a], p[i].y)
+	for w: Dictionary in list:
+		if w["slot"] == "bottom":
+			var p: PackedVector3Array = w["p"]
+			var back: PackedFloat32Array = w["back"]
+			for i: int in p.size():
+				var a: int = _side(p[i], mid, N)
+				var y: float = minf(low[a], minf(low[(a + 1) % N], low[(a + N - 1) % N]))
+				back[i] = 0.018 * clampf((p[i].y - y + 0.03) / 0.04, 0.0, 1.0)
+			w["back"] = back
+
+
+static func _side(v: Vector3, mid: float, n: int) -> int:
+	return floori((atan2(v.x, v.z - mid) / PI + 1.0) * n / 2.0) % n
 
 
 var _corner: PackedInt32Array = PackedInt32Array()  # a point of every face of the body
@@ -853,8 +906,8 @@ func _core_piece(name: String, t: PackedInt32Array, level: int) -> Dictionary:
 		arrays[Mesh.ARRAY_TEX_UV2] = own
 	if hairy:
 		arrays[Mesh.ARRAY_TANGENT] = tangents
-	if level < 2 and name == "skin_face":
-		arrays[Mesh.ARRAY_COLOR] = _rims(use)
+	if level < 2 and name.begins_with("skin"):
+		arrays[Mesh.ARRAY_COLOR] = _rims(use, name == "skin_face")
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = index
@@ -865,24 +918,26 @@ func _core_piece(name: String, t: PackedInt32Array, level: int) -> Dictionary:
 func _out_of_body(arrays: Array) -> void:
 	var p: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var ways: PackedFloat32Array = PackedFloat32Array()
-	var on: PackedVector2Array = PackedVector2Array()
+	var on: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var hip: float = _model.joints[LEGS[0]].y
 	var size: float = hip / 0.84
-	for v: Vector3 in p:
+	for i: int in p.size():
+		var v: Vector3 = p[i]
 		var e: Vector3 = Vector3(v.x, 0.0, v.z - _model.joints[27].z).normalized()
 		ways.append_array([e.x, 0.0, e.z, 1.0])
-		on.append(Vector2(1.0 - smoothstep(hip - 0.10 * size, hip + 0.015 * size, v.y), 0.0))
+		on[i].x = 1.0 - smoothstep(hip - 0.10 * size, hip + 0.015 * size, v.y)
 	arrays[Mesh.ARRAY_TANGENT] = ways
 	arrays[Mesh.ARRAY_TEX_UV2] = on
 
 
-# How near the edge of a lid a point lies: 1 at 1.4 centimetres from the middle of the eye, 0 at 1.8. The wet rim of the lids is coloured by it.
-func _rims(use: PackedInt32Array) -> PackedColorArray:
+# Red: how near the edge of a lid a point lies, 1 at 1.4 centimetres from the middle of the eye, 0 at 1.8: the wet rim of the lids is coloured by it. Green: how far it steps back behind the clothes over it.
+func _rims(use: PackedInt32Array, face: bool) -> PackedColorArray:
 	var out: PackedColorArray = PackedColorArray()
 	for v: int in use:
-		var o: Vector3 = _store.own[_store.corner_point[v]]
+		var i: int = _store.corner_point[v]
+		var o: Vector3 = _store.own[i] if face else Vector3.ZERO
 		var near: float = clampf((1.8 - Vector3(absf(o.x), o.y, o.z).distance_to(Vector3(3.095, 3.62, 8.1))) / 0.4, 0.0, 1.0) if o.z > 8.3 else 0.0
-		out.append(Color(near, 0.0, 0.0))
+		out.append(Color(near, _veil[i] / VEIL if i < _veil.size() else 0.0, 0.0))
 	return out
 
 
@@ -925,6 +980,12 @@ func _cloth_piece(name: String, t: PackedInt32Array, w: Dictionary, coarse: bool
 	arrays[Mesh.ARRAY_VERTEX] = p
 	arrays[Mesh.ARRAY_NORMAL] = n
 	arrays[Mesh.ARRAY_TEX_UV] = uv
+	if w.has("back"):  # where the legs matter (see _out_of_body), and how far it steps back behind what is worn over it
+		var from: PackedFloat32Array = w["back"]
+		var on: PackedVector2Array = PackedVector2Array()
+		for v: int in use:
+			on.append(Vector2(0.0, from[v]))
+		arrays[Mesh.ARRAY_TEX_UV2] = on
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = index
