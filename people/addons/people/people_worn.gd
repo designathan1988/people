@@ -82,6 +82,11 @@ static func gather(store: PeopleStore, p: PackedVector3Array, n: PackedVector3Ar
 			var s: int = g.same[i]
 			if seen[s] == 0 and at[s].y > low:
 				seen[s] = 1
+				var up: Vector3 = Vector3.ZERO
+				for e: int in 4:
+					up += n[g.tie[s * 4 + e]] * g.tie_share[s * 4 + e]
+				if up.dot(out[s]) < 0.0:  # a fold at an edge that looks at the skin tells nothing of what is outside: one such point would throw the hair off a shoulder
+					continue
 				for e: int in 4:
 					of[e] = bones[s * 4 + e]
 					four[e] = roundi(clampf(weights[s * 4 + e], 0.0, 1.0) * 65535.0)
