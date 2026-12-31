@@ -16,8 +16,17 @@ import paths
 SHARP, FAR, LEAN, CORNER = 60., .015, .60, 40.; FOLDED = ("blazer", "blazer_fitted", "coat", "denim_jacket", "hoodie", "polo", "shirt", "shirt_fitted", "shirt_short", "track_jacket")
 
 
-def even(n, e):
-    A = sp.coo_matrix((np.ones(len(e)), e.T), (n, n)).tocsr(); A = ((A + A.T) > 0).astype(float); return A, np.maximum(np.asarray(A.sum(1)).ravel(), 1)
+def even(n, t, uv):
+    """What lies round each point, weighed by the pattern the garment was cut from (cotangents of its flat triangles): made even with these, cloth keeps its threads, seams and prints straight. uv: the three flat corners of every triangle."""
+    I, J, W = [], [], []
+    for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        u, v = uv[:, a] - uv[:, c], uv[:, b] - uv[:, c]; area = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]); w = np.clip((u * v).sum(1) / np.maximum(area, 1e-12), .05, 4); I += [t[:, a], t[:, b]]; J += [t[:, b], t[:, a]]; W += [w, w]
+    A = sp.coo_matrix((np.concatenate(W), (np.concatenate(I), np.concatenate(J))), (n, n)).tocsr(); return A, np.maximum(np.asarray(A.sum(1)).ravel(), 1e-9)
+
+
+def along(n, rim, flat):
+    """The same along an open edge: each point between its two neighbours, by how far they are in the pattern."""
+    w = 1 / np.maximum(flat, 1e-6); A = sp.coo_matrix((np.r_[w, w], (np.r_[rim[:, 0], rim[:, 1]], np.r_[rim[:, 1], rim[:, 0]])), (n, n)).tocsr(); return A, np.maximum(np.asarray(A.sum(1)).ravel(), 1e-9)
 
 
 def main(name):
@@ -25,24 +34,24 @@ def main(name):
     for fit, who in outside.WEARERS.items():
         if "fit_" + fit not in a:
             continue
-        P = np.asarray(compose.garment_points(a, h, fit, outside.body(who[len(who) // 2])[0]), float); one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; Q = np.zeros((n, 3)); Q[one] = P; start = Q.copy(); t = one[T]; t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
-        e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); of = np.tile(np.arange(len(t)), 3); key = e[:, 0] * n + e[:, 1]; o = np.argsort(key, kind="stable"); two = np.flatnonzero(key[o][1:] == key[o][:-1]); f1, f2, E = of[o[two]], of[o[two + 1]], e[o[two]]; u, c = np.unique(key, return_counts=True); rim = np.stack([u[c == 1] // n, u[c == 1] % n], 1); on = np.zeros(n, bool); on[rim] = True
-        A, d = even(n, e); R, r = even(n, rim) if len(rim) else (A, d); many = []
+        P = np.asarray(compose.garment_points(a, h, fit, outside.body(who[len(who) // 2])[0]), float); one = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].reshape(-1); n = one.max() + 1; Q = np.zeros((n, 3)); Q[one] = P; start = Q.copy(); t = one[T]; ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]); t, flat = t[ok], (a["uv"].astype(float) / 65535)[T[ok]]
+        e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); of = np.tile(np.arange(len(t)), 3); key = e[:, 0] * n + e[:, 1]; o = np.argsort(key, kind="stable"); two = np.flatnonzero(key[o][1:] == key[o][:-1]); f1, f2, E = of[o[two]], of[o[two + 1]], e[o[two]]; u, c = np.unique(key, return_counts=True); rim = np.stack([u[c == 1] // n, u[c == 1] % n], 1); lone = o[np.searchsorted(key[o], u[c == 1])]; long_ = np.linalg.norm(flat[of[lone], lone // len(t)] - flat[of[lone], (lone // len(t) + 1) % 3], axis=1); on = np.zeros(n, bool); on[rim] = True
+        A, d = even(n, t, flat); near = (A > 0).astype(float); R, r = along(n, rim, long_) if len(rim) else (A, d); many = []
         for turn in range(80):
             N = np.cross(Q[t[:, 1]] - Q[t[:, 0]], Q[t[:, 2]] - Q[t[:, 0]]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); bad = (N[f1] * N[f2]).sum(1) < np.cos(np.radians(SHARP)); many.append(int(bad.sum()))
             if not bad.any():
                 break
-            w = np.zeros(n); w[E[bad]] = 1; w = np.maximum(w, .5 * ((A @ w) > 0)); mean = np.where(on[:, None], (R @ Q) / r[:, None], (A @ Q) / d[:, None]); Q += (.5 * w)[:, None] * (mean - Q); go = Q - start; l = np.linalg.norm(go, axis=1); Q = start + go * np.minimum(1, FAR / np.maximum(l, 1e-9))[:, None]
+            w = np.zeros(n); w[E[bad]] = 1; w = np.maximum(w, .5 * ((near @ w) > 0)); mean = np.where(on[:, None], (R @ Q) / r[:, None], (A @ Q) / d[:, None]); Q += (.5 * w)[:, None] * (mean - Q); go = Q - start; l = np.linalg.norm(go, axis=1); Q = start + go * np.minimum(1, FAR / np.maximum(l, 1e-9))[:, None]
         jag = 0.
         if len(rim) and "hem" not in done:  # necklines, hems and cuffs run evenly (Taubin: they do not get shorter by it); a corner that is one over CORNER along the edge stays; the cloth beside goes along by half
             line = (np.bincount(rim.ravel(), minlength=n) == 2); far = Q.copy(); K = (R.multiply(1 / r[:, None])).tocsr()
             for _ in range(6):
                 far = np.where(line[:, None], K @ far, far)
-            nb = R.indices[np.repeat(R.indptr[:-1], 1)[line]], R.indices[(R.indptr[:-1] + 1)[line]]; d1, d2 = far[line] - far[nb[0]], far[nb[1]] - far[line]; turn = np.zeros(n); turn[line] = np.degrees(np.arccos(np.clip((d1 * d2).sum(1) / np.maximum(np.linalg.norm(d1, axis=1) * np.linalg.norm(d2, axis=1), 1e-12), -1, 1))); held = ~line | (turn > CORNER); held |= (R @ held.astype(float)) > 0; X = Q.copy()
+            nb = R.indices[np.repeat(R.indptr[:-1], 1)[line]], R.indices[(R.indptr[:-1] + 1)[line]]; d1, d2 = far[line] - far[nb[0]], far[nb[1]] - far[line]; turn = np.zeros(n); turn[line] = np.degrees(np.arccos(np.clip((d1 * d2).sum(1) / np.maximum(np.linalg.norm(d1, axis=1) * np.linalg.norm(d2, axis=1), 1e-12), -1, 1))); held = ~line | (turn > CORNER); held |= ((R > 0) @ held.astype(float)) > 0; X = Q.copy()
             for _ in range(10):
                 for k in (.5, -.52):
                     X = np.where(held[:, None], X, X + k * (K @ X - X))
-            D = X - Q; l = np.linalg.norm(D, axis=1); D *= np.minimum(1, .008 / np.maximum(l, 1e-9))[:, None]; jag = np.linalg.norm(D, axis=1).max() * 1000; beside = (A @ D) / np.maximum(A @ on.astype(float), 1)[:, None] * .5; Q = Q + np.where(on[:, None], D, beside)
+            D = X - Q; l = np.linalg.norm(D, axis=1); D *= np.minimum(1, .008 / np.maximum(l, 1e-9))[:, None]; jag = np.linalg.norm(D, axis=1).max() * 1000; beside = (near @ D) / np.maximum(near @ on.astype(float), 1)[:, None] * .5; Q = Q + np.where(on[:, None], D, beside)
         go = Q - start; go[np.linalg.norm(go, axis=1) < h["step"] / 2] = 0; told.append(f"{fit} {many[0]} -> {many[-1]} ({np.linalg.norm(go, axis=1).max() * 1000:.0f} mm, {(np.linalg.norm(go, axis=1) > .001).sum()} points; edge {jag:.0f} mm)")
         if go.any():
             changed = True; a["fit_" + fit] = np.round((a["fit_" + fit] * h["step"] + go[one]) / h["step"]).astype(a["fit_" + fit].dtype)
