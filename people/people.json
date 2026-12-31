@@ -105,23 +105,23 @@
    "reference_body": 3,
    "counts": {
     "close": {
-     "triangles": 65135,
-     "points": 45188,
+     "triangles": 65633,
+     "points": 45451,
      "pieces": 12
     },
     "near": {
-     "triangles": 21628,
-     "points": 14510,
+     "triangles": 21669,
+     "points": 14523,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5734,
-     "points": 3824,
+     "triangles": 5741,
+     "points": 3831,
      "pieces": 7
     },
     "far": {
-     "triangles": 1350,
-     "points": 1091,
+     "triangles": 1355,
+     "points": 1095,
      "pieces": 7
     }
    }
@@ -345,23 +345,23 @@
    "reference_body": 11,
    "counts": {
     "close": {
-     "triangles": 72632,
-     "points": 55194,
+     "triangles": 73150,
+     "points": 55465,
      "pieces": 12
     },
     "near": {
-     "triangles": 21052,
-     "points": 15167,
+     "triangles": 21130,
+     "points": 15203,
      "pieces": 12
     },
     "medium": {
-     "triangles": 5588,
-     "points": 3837,
+     "triangles": 5601,
+     "points": 3847,
      "pieces": 7
     },
     "far": {
-     "triangles": 1339,
-     "points": 1118,
+     "triangles": 1347,
+     "points": 1125,
      "pieces": 7
     }
    }
