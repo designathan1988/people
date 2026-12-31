@@ -227,16 +227,15 @@ def drum(P, joints, tri, most=False):
     return R, hem, H, A, y0, y1, x0, z0
 
 
-def beneath(P, c, room, made=None):
+def beneath(P, c, room, off, skirt):
     """Pushes a bottom under the top that covers it; returns the points and which of them nobody can see."""
     R, hem, H, A, y0, y1, x0, z0 = c; P = P.copy(); y = P[:, 1]; dx, dz = P[:, 0] - x0, P[:, 2] - z0; r = np.hypot(dx, dz)
     f = (np.arctan2(dx, dz) / np.pi + 1) * A / 2 - .5; a = (np.floor(f).astype(int) + A) % A; b = (a + 1) % A; k = f - np.floor(f); low = hem[a] * (1 - k) + hem[b] * k
-    gone = y > low + (.035 if made is None else .045); way = .42 if made is not None else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
+    gone = y > low + (.045 if skirt else .035); way = .42 if skirt else .30 if room > .012 else .16; e = np.clip((y - low + way + .005) / way, 0, 1)
     h = np.clip((np.maximum(y, low) - y0) / (y1 - y0) * H - .5, 0, H - 1.001); h0 = np.floor(h).astype(int); t = h - h0
     m = (R[h0, a] * (1 - k) + R[h0, b] * k) * (1 - t) + (R[h0 + 1, a] * (1 - k) + R[h0 + 1, b] * k) * t - room
     on = (e > 0) & (y <= y1) & (r > m); q = np.where(on, 1 + (m / np.maximum(r, 1e-9) - 1) * e * e * (3 - 2 * e), 1)
-    if made is not None:  # a skirt gives up its room, never the body's
-        q = np.maximum(q, 1 - np.maximum(0, np.hypot(made[:, 0], made[:, 2]) - .003) / np.maximum(r, 1e-9))
+    q = np.maximum(q, 1 - np.maximum(0, np.hypot(off[:, 0], off[:, 2]) - .003) / np.maximum(r, 1e-9))  # it gives up its room, never the body's
     P[:, 0] = x0 + dx * q; P[:, 2] = z0 + dz * q
     return P, gone, low
 
@@ -358,7 +357,7 @@ def outfit(body):
             cover = drum(P, body.joints, d["index"].astype(int).reshape(-1, 3))
         bones, shares = d["bones"], d["shares"] / 255
         if slot == "bottom" and cover is not None:
-            skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit) if skirt else None); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
+            skirt = g["name"].startswith("skirt"); P, gone, low = beneath(P, cover, .010 if g["name"].startswith("shorts") else .016, garment_offsets(d, h, fit), skirt); bones, shares = (bones, shares) if (body.a["outfit"].get("top") or {}).get("name") == "coat" else with_hem(P, low, bones, shares, body.joints); far = tucked(P, cover, low); let_out(next(o for o in out if o["slot"] == "top"), drum(P, body.joints, d["index"].astype(int).reshape(-1, 3), True), cover, body.joints)  # the fronts of a coat go with their own leg, as trousers do
         any_fit = next(d["fit_" + k] for k in "fmgb" if "fit_" + k in d).astype(int); same = twins(d, any_fit, "hang" in h)
         n = gather(P, d["index"].astype(int), len(P), same); bits = np.unpackbits(d["hides"], bitorder="little"); hidden[:len(bits)] |= bits.astype(bool)
         levels = [d["index"].astype(int)] + [d["index_%d" % i].astype(int) for i in (1, 2, 3) if "index_%d" % i in d]

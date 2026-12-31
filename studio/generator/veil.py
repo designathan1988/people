@@ -1,4 +1,4 @@
-"""veil.py [garment ...] : how far each point of the skin steps back behind each garment. Not in space: only in the order in which things are drawn. What lies beneath a garment is drawn as if it were up to DEEP further from the eye, at the
+"""veil.py [garment ...] : how far each point of the skin steps back behind each garment. Not in space: only in the order in which things are drawn. What lies beneath a garment is drawn as if it were up to DEEP further (LEGS beneath trousers and shorts: so far a thigh seen along its cloth stands before the cloth behind it; a shoulder is too thin for that) from the eye, at the
 same place of the picture, so cloth wins over the skin it covers in every pose, also in one nobody has made yet, and with a garment nobody has tried with it. Nothing changes where no cloth is in front.
 `veil`: one number for each point of the body (quarter millimetres): nothing outside of the garment, all from 3 cm within its edges on. `layer` for each point of a jacket: its shirt and tie step back behind the jacket, less than the skin; the band of the collar behind its fall; for each point of a shoe: its lining behind the leather, the sock behind both.
 Covered is a point from which the way out of the skin meets cloth (Embree), on any wearer. May run again; has to after a garment's form has changed."""
@@ -16,7 +16,7 @@ import compose
 import pack
 import paths
 
-ARM = [9, 10, 18, 19, 51, 52, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]; DEEP, OUT, IN, UNIT = .035, .008, .032, .00025; SHIRT, BAND, TIE = .010, .015, .005; LINING, SOCK, INNER = .003, .006, 312; WEARERS = dict(f=(0, 5), m=(8, 13), g=(6,), b=(14,)); BODIES = {}
+ARM = [9, 10, 18, 19, 51, 52, *range(12, 18), *range(20, 26), *range(28, 40), *range(45, 51)]; DEEP, LEGS, OUT, IN, UNIT = .035, .060, .008, .032, .00025; SHIRT, BAND, TIE = .010, .015, .005; LINING, SOCK, INNER = .003, .006, 312; WEARERS = dict(f=(0, 5), m=(8, 13), g=(6,), b=(14,)); BODIES = {}
 CONE = np.array([[0, 0, 1.], [.5, 0, .87], [-.5, 0, .87], [0, .5, .87], [0, -.5, .87]])
 
 
@@ -39,7 +39,7 @@ def stands(w, h, a, fit):
 
 
 def main(name):
-    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype("i4"); far = .40 if name.startswith(("skirt", "dress", "coat")) else .12; back = 0; sleeve = arms(a["bones"], a["shares"])[T].mean(1)
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); T = a["index"].astype("i4"); far = .40 if name.startswith(("skirt", "dress", "coat")) else .12; back = 0; out = OUT if h["slot"] in ("bottom", "shoes") else .002; sleeve = arms(a["bones"], a["shares"])[T].mean(1)
     for fit, who in WEARERS.items():
         if "fit_" + fit not in a:
             continue
@@ -51,7 +51,7 @@ def main(name):
                     E = igl.embree.EmbreeIntersector(); E.init(P.astype("f4"), F); hit[at[mine]] = [E.intersectRay_first(o, d[0], 0., far)[0] >= 0 and sum(E.intersectRay_first(o, x, 0., far)[0] >= 0 for x in d[1:]) >= 2 for o, d in zip(O[mine], W[mine])]
             if not hit.any():
                 continue
-            s = np.where(hit, cKDTree(p[~hit]).query(p)[0], -cKDTree(p[hit]).query(p)[0]); back = np.maximum(back, np.clip((s + OUT) / (OUT + IN), 0, 1) * DEEP)
+            s = np.where(hit, cKDTree(p[~hit]).query(p)[0], -cKDTree(p[hit]).query(p)[0]); back = np.maximum(back, np.clip((s + out) / (out + IN), 0, 1) * (LEGS if h["slot"] == "bottom" else DEEP))
     a["veil"] = np.round(back / UNIT).astype("u1"); told = [int((back > 0).sum()), int((back > .034).sum())]
     if name in ("blazer", "blazer_fitted", "coat"):
         I = cv2.imread(f[:-7] + "_info.png", -1); m = I.shape[0]; c = a["uv"][T].mean(1) / 65535; zone = I[np.clip(((1 - c[:, 1]) * m).astype(int), 0, m - 1), np.clip((c[:, 0] * m).astype(int), 0, m - 1), 0]; layer = np.zeros(len(a["uv"]), "u1")

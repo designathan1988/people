@@ -45,7 +45,22 @@ def hides(name, folder=None):
     a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), "shown again", int((old & ~new).sum()), flush=True)
 
 
+
+def legs(name):
+    """Trousers and shorts: past the hem of a leg one looks up into it as soon as somebody sits. The skin there stays: LEG metres above the hem, more for shorts, which stand off."""
+    f = os.path.join(paths.PEOPLE, "outfits", name + ".people"); h, a = pack.read(f); a = dict(a); quads = compose.read("library/core")[1]["body_quads"].astype(int); T = a["index"].astype(int); old = np.unpackbits(a["hides"], bitorder="little")[:len(quads)].astype(bool); show = np.zeros(len(quads), bool)
+    for k, who in WEARERS.items():
+        if "fit_" + k in a:
+            for w in who:
+                b = compose.Body(compose.cast()[w]["appearance"]); P = np.asarray(compose.garment_points(a, h, k, b)); X = b.p[quads].mean(1); leg = np.isin(b.c["bones"][quads[:, 0]][np.arange(len(quads)), b.c["shares"][quads[:, 0]].argmax(1)], (1, 2, 3, 4, 7, 8, 43, 44)); q = P[np.unique(T)]
+                for s in (1, -1):
+                    show |= leg & (X[:, 0] * s > 0) & (X[:, 1] < q[q[:, 0] * s > 0][:, 1].min() + (.055 if name.startswith("shorts") else .04))
+    new = old & ~show; a["hides"] = np.packbits(new, bitorder="little"); h.pop("arrays"); pack.write(f, a, **h); print(name, "hidden", int(old.sum()), "->", int(new.sum()), flush=True)
+
+
 if __name__ == "__main__":
     for name in sys.argv[1:] or [n[:-7] for n in sorted(os.listdir(os.path.join(paths.PEOPLE, "outfits"))) if n.endswith(".people")]:
         if pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))[0]["slot"] in ("top", "full"):
             hides(name)
+        elif pack.read(os.path.join(paths.PEOPLE, "outfits", name + ".people"))[0]["slot"] == "bottom" and not name.startswith("skirt"):
+            legs(name)

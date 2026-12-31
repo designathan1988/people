@@ -106,6 +106,7 @@ After the pattern room, once for each new garment and in this order (`python3 he
 - `veil.py` also writes, for shoes, the order leather, lining, sock (`layer`) and how far the shoe stands off the foot (`stands`): with it the foot is as thick for the trousers as it is in its shoe.
 - `closed.py` also takes out scraps, pieces of fewer than ten faces that hang on nothing.
 - `mended.py`: lays cloth anew where a garment was crumpled into itself when it was sewn (`PLACES`), and parts the two layers of a hood.
+- `margins.py` also carries a band of another colour (round a neck, a cuff) all along its edge; `covers.py` also shows the skin a few centimetres up inside the legs of shorts and trousers.
 - `closed.py`: closes small holes where faces are missing in the cloth.
 - `pressed.py`: irons garments of one layer, by the pattern they were cut from (cotangent weights), so threads, seams and prints stay straight; hems and necklines run evenly. Where one is folded sharper than 60 degrees on somebody who stands, it was crumpled when it was sewn: there the cloth, and the folds drawn in its pictures, are made even.
 - `plate.py`, then `collar.py` (jackets, in place of the three above): the back of stiff cloth without crumples, and the collar in one line, its foot at the neck and its edge on the cloth.

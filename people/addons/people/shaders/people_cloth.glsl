@@ -122,7 +122,8 @@ void main() {
 	if (mode == 3 || mode == 11) { // evened from thread to thread: how free it is; how far it has to come out
 		vec4 sum = vec4(0.0); if (mode == 11) n = bend; for (int k = 0; k < n; k++) sum += state[from * count + int(p.threads[k / 4][k % 4] & 0xffffu)]; state[to * count + i] = n > 0 ? mix(state[from * count + i], sum / float(n), 0.5) : state[from * count + i]; return;
 	}
-	if (mode == 4) { float f = p.made.z > 0.5 ? 0.0 : x.x * p.made.x, k = 1.0 - 0.945 * f; state[count * 7 + i] = vec4(f, f * (0.10 + 0.9 * p.made.y), 1.0 - pow(1.0 - min(0.9999, k * k), 1.0 / float(STEPS)), p.made.z > 0.5 ? -1.0 : clamp(kept.w * 0.5, 0.001, 0.003)); return; }
+	if (mode == 4) { float span = 0.0; for (int k = 0; k < n; k++) span = max(span, unpackHalf2x16(p.threads[k / 4][k % 4] >> 16).x); // a long thread is a chord: over a round thigh its middle lies deeper than its ends
+		float f = p.made.z > 0.5 ? 0.0 : x.x * p.made.x, k = 1.0 - 0.945 * f; state[count * 7 + i] = vec4(f, f * (0.10 + 0.9 * p.made.y), 1.0 - pow(1.0 - min(0.9999, k * k), 1.0 / float(STEPS)), p.made.z > 0.5 ? -1.0 : max(clamp(kept.w * 0.5, 0.001, 0.003), min(0.005, span * span * 2.0))); return; }
 	if (mode == 5) { // where the body carries it now, and what was upwards on the standing person; what the hips did takes it along by four fifths; what it touches
 		vec4 a, b, c; carry(turns[step_].y, p.worn.x, shares(p.worn.y, p.worn.z), a, b, c); vec4 r = vec4(p.rest.xyz, 1.0); vec3 aim = vec3(dot(a, r), dot(b, r), dot(c, r)), now = aim, v = vec3(0.0); state[count * 5 + i] = vec4(aim, 0.0); state[count * 6 + i] = vec4(a.y, b.y, c.y, 0.0);
 		if (first == 0) {

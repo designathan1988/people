@@ -383,7 +383,7 @@ void fragment() {
 	ROUGHNESS = 0.45;
 	// the sky lies on hair as a band, where the hairs turn from it to the eye; some locks catch more of it: without it black hair is a hole
 	float band = pow(max(1.0 - pow(dot(t, normalize(VIEW + normalize(normalize(outward) + 0.7 * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz))), 2.0), 0.0), 6.0);
-	SPECULAR = sqrt(0.0144 + 0.10 * shine * band * mix(0.35, 1.75, smoothstep(0.15, 0.85, fract(own.w * 7.7))) * mix(0.7, 1.3, s)); // what a surface throws back grows with its square
+	SPECULAR = sqrt(0.0144 + 0.10 * shine * band * mix(1.05, mix(0.35, 1.75, smoothstep(0.15, 0.85, fract(own.w * 7.7))), smoothstep(2.0, 6.0, whole)) * mix(0.7, 1.3, s)); // what a surface throws back grows with its square
 	AO = (is_beard ? mix(0.72, 1.0, own.x) : mix(0.42, 1.0, smoothstep(0.0, mix(2.2, min(2.2, whole * 0.6), small), own.z))) * exp(-cover.y * mix(0.72, 0.22, smoothstep(0.02, 0.4, dot(c, vec3(0.4)))));
 	AO_LIGHT_AFFECT = 0.35;
 }

@@ -454,7 +454,7 @@ func _outfit() -> Array[Dictionary]:
 		if slot == "top":
 			cover = Drum.new(p, d.index, _model.joints[27])
 		elif slot == "bottom" and cover != null:
-			gone = cover.push(p, 0.010 if name.begins_with("shorts") else 0.016, fit if name.begins_with("skirt") else PackedVector3Array())  # bare thighs begin right under shorts
+			gone = cover.push(p, 0.010 if name.begins_with("shorts") else 0.016, fit, name.begins_with("skirt"), _model.joints[43].y)  # bare thighs begin right under shorts
 			if _a.garment("top")["name"] != "coat":  # its fronts go with their own leg, as trousers do
 				bones = bones.duplicate()  # the garment's own are shared by everybody who wears it
 				weights = weights.duplicate()
@@ -645,7 +645,7 @@ func _shortened(w: Dictionary, t: PackedInt32Array, coarse: bool) -> Dictionary:
 
 
 const STEP: float = 0.00025  # of `veil` and `layer`, metres
-const VEIL: float = 0.066  # what a full green of a corner's colour stands for, metres
+const VEIL: float = 0.08  # what a full green of a corner's colour stands for, metres
 const FORE: float = 0.018  # how far before cloth a hand is drawn, metres: no green at all
 const HANDS: PackedInt32Array = [9, 10, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 50]
 var _veil: PackedFloat32Array = PackedFloat32Array()  # how far each point of the skin steps back behind the clothes over it
@@ -852,8 +852,6 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 			t = kept
 		if not t.is_empty():
 			(rest if name == "skin_body" else face).append(_core_piece(name, t, level))
-	var over: String = str(_a.garment("top").get("name", ""))
-	var woven: bool = ["blazer", "denim", "shirt", "polo", "track"].any(func(x: String) -> bool: return over.begins_with(x))
 	for w: Dictionary in worn:
 		var g: PeopleStore.Garment = w["garment"]
 		var t: PackedInt32Array = g.index if level == 0 else g.levels[level - 1]
@@ -861,7 +859,7 @@ func _pieces(level: int, worn: Array[Dictionary]) -> void:
 		if not gone.is_empty():
 			var kept: PackedInt32Array = PackedInt32Array()
 			for i: int in range(0, t.size(), 3):
-				if mini(gone[t[i]], mini(gone[t[i + 1]], gone[t[i + 2]])) < (2 if level < 2 and woven else 1):
+				if mini(gone[t[i]], mini(gone[t[i + 1]], gone[t[i + 2]])) < (2 if level < 2 else 1):
 					kept.append(t[i])
 					kept.append(t[i + 1])
 					kept.append(t[i + 2])
@@ -1723,11 +1721,11 @@ class Drum:
 			_hem[b] = minf(_hem[b], v.y)
 
 	## Pushes a bottom beneath the top; says which points nobody can see.
-	func push(p: PackedVector3Array, room: float, made: PackedVector3Array) -> PackedByteArray:
+	func push(p: PackedVector3Array, room: float, off: PackedVector3Array, skirt: bool, lap: float) -> PackedByteArray:
 		var gone: PackedByteArray = PackedByteArray()
 		gone.resize(p.size())
 		lows.resize(p.size())
-		var way: float = 0.42 if not made.is_empty() else 0.30 if room > 0.012 else 0.16
+		var way: float = 0.42 if skirt else 0.30 if room > 0.012 else 0.16
 		for i: int in p.size():
 			var v: Vector3 = p[i]
 			var d: Vector2 = Vector2(v.x - _x, v.z - _z)
@@ -1738,8 +1736,8 @@ class Drum:
 			var k: float = f - floorf(f)
 			var low: float = _hem[a] * (1.0 - k) + _hem[b] * k
 			lows[i] = low
-			if v.y > low + (0.035 if made.is_empty() else 0.045):
-				gone[i] = 2 if not made.is_empty() or v.y > low + 0.10 else 1  # near, more of it stays beneath shirts and jackets: their hem rises on a lap
+			if v.y > low + (0.045 if skirt else 0.035):
+				gone[i] = 2 if v.y > maxf(low + (0.045 if skirt else 0.10), lap) else 1  # near, all of it stays from the hip joint down: a hem rises on a lap
 			var e: float = clampf((v.y - low + way + 0.005) / way, 0.0, 1.0)
 			if e <= 0.0 or v.y > _high:
 				continue
@@ -1749,8 +1747,7 @@ class Drum:
 			var m: float = (_r[h0 * A + a] * (1.0 - k) + _r[h0 * A + b] * k) * (1.0 - t) + (_r[(h0 + 1) * A + a] * (1.0 - k) + _r[(h0 + 1) * A + b] * k) * t - room
 			if r > m:
 				var q: float = 1.0 + (m / r - 1.0) * e * e * (3.0 - 2.0 * e)
-				if not made.is_empty():  # a skirt gives up its room, never the body's
-					q = maxf(q, 1.0 - maxf(0.0, Vector2(made[i].x, made[i].z).length() - 0.003) / r)
+				q = maxf(q, 1.0 - maxf(0.0, Vector2(off[i].x, off[i].z).length() - 0.003) / r)  # it gives up its room, never the body's
 				p[i] = Vector3(_x + d.x * q, v.y, _z + d.y * q)
 		return gone
 
