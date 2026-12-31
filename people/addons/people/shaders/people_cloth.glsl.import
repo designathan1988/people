@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://irpgalqviy3r"
+path="res://.godot/imported/people_cloth.glsl-24ae3ef3f4f8058014628be173c96000.res"
+
+[deps]
+
+source_file="res://people/addons/people/shaders/people_cloth.glsl"
+dest_files=["res://.godot/imported/people_cloth.glsl-24ae3ef3f4f8058014628be173c96000.res"]
+
+[params]
+

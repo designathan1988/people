@@ -6,7 +6,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 const float CELL = 0.036, REACH = 0.036, SIDE = 0.000016; // how far a point of cloth looks; how far beside a place it may be and still lie over it (squared)
 const int MOST = 5, BUCKETS = 32768, STEPS = 4; // places a point may touch at once; small steps in a sixtieth of a second
-const float H = 1.0 / 60.0 / float(STEPS), G = 9.8, FAST = 6.0, SOFT = 0.2, PULL = 0.0004;
+const float H = 1.0 / 60.0 / float(STEPS), G = 9.8, SWIFT = 6.0, SOFT = 0.2, PULL = 0.0004;
 const int PELVIS = 27;
 
 // ---- one garment
@@ -94,7 +94,7 @@ vec3 boxed(vec3 x) {
 
 // a small step begins: weight and wind; its shape already bears its weight as it stood, only what has turned since pulls
 void push(int i, vec3 x, vec3 v, vec4 kept, vec3 rest) {
-	v += ((state[count * 6 + i].xyz - vec3(0.0, 1.0, 0.0)) * G + air.xyz * (0.5 + 0.5 * sin(air.w * 2.1 + rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + rest.y * 13.0))) * kept.x * H; float l = length(v); if (l > FAST) v *= FAST / l; state[count * 2 + i] = vec4(x, 0.0); state[to * count + i] = vec4(x + v * H, 0.0);
+	v += ((state[count * 6 + i].xyz - vec3(0.0, 1.0, 0.0)) * G + air.xyz * (0.5 + 0.5 * sin(air.w * 2.1 + rest.x * 9.0) + 0.4 * sin(air.w * 5.3 + rest.y * 13.0))) * kept.x * H; float l = length(v); if (l > SWIFT) v *= SWIFT / l; state[count * 2 + i] = vec4(x, 0.0); state[to * count + i] = vec4(x + v * H, 0.0);
 }
 
 void main() {

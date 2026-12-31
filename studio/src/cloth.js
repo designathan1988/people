@@ -6,7 +6,7 @@
 //   4 the body is solid as it stands now, so are floor and seat, and a garment is for what is worn over it
 import { LIMB } from './solid.js';
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-const STEPS = 4, H = 1 / 60 / STEPS, G = 9.8, FAST = 6, TURNS = 2, STRETCH = .95, SOFT = .2, EVEN = 4, PULL = .0004; // small steps in a sixtieth of a second; the fastest a point goes, metres a second; the most the body draws it in a small step, metres
+const STEPS = 4, H = 1 / 60 / STEPS, G = 9.8, SWIFT = 6, TURNS = 2, STRETCH = .95, SOFT = .2, EVEN = 4, PULL = .0004; // small steps in a sixtieth of a second; the fastest a point goes, metres a second; the most the body draws it in a small step, metres
 export class Cloth {
   constructor(outfit, c, mesh, solid) {
     this.c = c; c.drape = this; this.mesh = mesh; mesh.draped = true; this.L = outfit.L; const d = c.d, n = d.points, S = d.same, P = c.P, T = c.index, J = outfit.s.person.shape.joints, used = new Uint8Array(n), U = this.U = []; for (const i of T) used[S[i]] = 1; for (let i = 0; i < n; i++) if (used[i]) U.push(i);
@@ -35,7 +35,7 @@ export class Cloth {
     for (const i of U) { const o = i * 3, u = X[o] - old[12], v = X[o + 1] - old[13], t = X[o + 2] - old[14], x = old[0] * u + old[1] * v + old[2] * t, y = old[4] * u + old[5] * v + old[6] * t, z = old[8] * u + old[9] * v + old[10] * t; for (let e = 0; e < 3; e++) X[o + e] += (hip[e] * x + hip[4 + e] * y + hip[8 + e] * z + hip[12 + e] - X[o + e]) * .8; } old.set(hip);
     const gust = wind * (.5 + .5 * Math.sin(time * 2.1) + .4 * Math.sin(time * 5.3)); solid.touch(this); for (let n = 0; n < STEPS; n++) {
       // Weight and wind. Its shape already bears its weight as it stood: only what has turned since pulls.
-      for (const i of U) { const o = i * 3, f = free[i], q = G * f; V[o] += (up[o] * q + gust * f) * H; V[o + 1] += (up[o + 1] - 1) * q * H; V[o + 2] += (up[o + 2] * q + gust * f * .5) * H; const s = Math.sqrt(V[o] ** 2 + V[o + 1] ** 2 + V[o + 2] ** 2), k = s > FAST ? FAST / s : 1; for (let e = o; e < o + 3; e++) { O[e] = X[e]; X[e] += V[e] * k * H; } }
+      for (const i of U) { const o = i * 3, f = free[i], q = G * f; V[o] += (up[o] * q + gust * f) * H; V[o + 1] += (up[o + 1] - 1) * q * H; V[o + 2] += (up[o + 2] * q + gust * f * .5) * H; const s = Math.sqrt(V[o] ** 2 + V[o + 1] ** 2 + V[o + 2] ** 2), k = s > SWIFT ? SWIFT / s : 1; for (let e = o; e < o + 3; e++) { O[e] = X[e]; X[e] += V[e] * k * H; } }
       for (let turn = 0; turn < TURNS; turn++) for (let q = 0; q < R.length; q++) { const a = E[q * 2] * 3, b = E[q * 2 + 1] * 3, x = X[b] - X[a], y = X[b + 1] - X[a + 1], z = X[b + 2] - X[a + 2], l = x * x + y * y + z * z, r = R[q]; if (l <= r * r) continue; const fa = free[a / 3] + .02, fb = free[b / 3] + .02, s = (1 - r / Math.sqrt(l)) * STRETCH / (fa + fb), u = s * fa, v = s * fb; X[a] += x * u; X[a + 1] += y * u; X[a + 2] += z * u; X[b] -= x * v; X[b + 1] -= y * v; X[b + 2] -= z * v; }
       for (const i of U) { const o = i * 3, x = A[o] - X[o], y = A[o + 1] - X[o + 1], z = A[o + 2] - X[o + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-9, s = Math.max(Math.min(firm[i], PULL / l), 1 - far[i] / l); X[o] += x * s; X[o + 1] += y * s; X[o + 2] += z * s; }
       this.bend(); if (n === STEPS - 1) { solid.touch(this); this.even(solid); solid.again(this); } solid.boxed(this); solid.outside(this); for (const i of U) for (let e = i * 3; e < i * 3 + 3; e++) V[e] = (X[e] - O[e]) / H * .992;

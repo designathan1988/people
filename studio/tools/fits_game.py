@@ -18,6 +18,8 @@ git = lambda *a: subprocess.run(["git", "-C", GAME, *a], capture_output=True, en
 fault = lambda *a: faults.append(" ".join(map(str, a)))
 
 
+INSTEAD = {"people/addons/people/" + a: "people/addons/people/" + b for a, b in (("people_drape.gd", "people_cloth.gd"), ("people_drape.gd.uid", "people_cloth.gd.uid"), ("shaders/people_drape.glsl", "shaders/people_cloth.glsl"), ("shaders/people_drape.glsl.import", "shaders/people_cloth.glsl.import"))}  # written anew under another name; told in HOW_TO_ADD.md
+
 def head(blob):
     n = struct.unpack_from("<I", blob)[0]; return json.loads(blob[8:8 + n])
 
@@ -37,7 +39,7 @@ def names(h):
 
 def main():
     was = theirs(); assert was, "no package in the clone given"
-    gone = [p for p in was if not os.path.exists(os.path.join(ROOT, p))]; [fault("missing here, the game's copy has it:", p) for p in gone]
+    gone = [p for p in was if not os.path.exists(os.path.join(ROOT, INSTEAD.get(p, p)))]; [fault("missing here, the game's copy has it:", p) for p in gone]
     new = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "people/**/*"), recursive=True) if os.path.isfile(f)]; notes.append("%d files in the game's copy, %d here, %d new" % (len(was), len(new), len(set(new) - set(was))))
     checked = 0
     for p, blob in sorted(was.items()):

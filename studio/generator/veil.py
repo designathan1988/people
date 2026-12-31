@@ -8,6 +8,8 @@ import sys
 import cv2
 import igl.embree
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import compose
@@ -46,9 +48,12 @@ def main(name):
     if name in ("blazer", "blazer_fitted", "coat"):
         I = cv2.imread(f[:-7] + "_info.png", -1); m = I.shape[0]; c = a["uv"][T].mean(1) / 65535; zone = I[np.clip(((1 - c[:, 1]) * m).astype(int), 0, m - 1), np.clip((c[:, 0] * m).astype(int), 0, m - 1), 0]; layer = np.zeros(len(a["uv"]), "u1")
         layer[np.unique(T[zone > 64])] = round(SHIRT / UNIT); layer[np.unique(T[zone > 180])] = round(TIE / UNIT); layer[np.unique(T[zone <= 64])] = 0
-        # the band of the collar behind its fall: from there the way out meets more shirt
-        fit = "m" if "fit_m" in a else "f"; b = body(WEARERS[fit][0])[0]; P = np.asarray(compose.garment_points(a, h, fit, b)).astype("f4"); F = np.flatnonzero((zone > 64) & (zone <= 180) & (P[T].mean(1)[:, 1] > b.joints[26][1] - .05)); E = igl.embree.EmbreeIntersector(); E.init(P, T[zone > 64]); M = P[T[F]].mean(1); N = np.cross(P[T[F, 1]] - P[T[F, 0]], P[T[F, 2]] - P[T[F, 0]]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-        way = M - b.joints[26]; way[:, 1] = 0; N *= np.where((N * way).sum(1, keepdims=True) < 0, -1, 1); inner = F[[E.intersectRay_first(m + n * .0008, n, 0., .014)[0] >= 0 for m, n in zip(M.astype("f4"), N.astype("f4"))]]; layer[np.unique(T[inner])] = round(BAND / UNIT); a["layer"] = layer; told.append(f"band {len(inner)} faces"); told.append(f"shirt and tie {(layer > 0).sum()} points")
+        # the band of the collar behind its fall: from there, away from the neck, there is more shirt
+        fit = "m" if "fit_m" in a else "f"; b = body(WEARERS[fit][0])[0]; P = np.asarray(compose.garment_points(a, h, fit, b)).astype("f4"); F = np.flatnonzero((zone > 64) & (zone <= 180) & (P[T].mean(1)[:, 1] > b.joints[26][1] - .05)); E = igl.embree.EmbreeIntersector(); E.init(P, T[zone > 64]); M = P[T[F]].mean(1); way = M - b.joints[26]; way[:, 1] = 0; way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+        inner = np.array([E.intersectRay_first(m + w * .0008, w, 0., .016)[0] >= 0 for m, w in zip(M.astype("f4"), way.astype("f4"))], bool); layer[np.setdiff1d(T[F[inner]], T[F[~inner]])] = round(BAND / UNIT)
+        # each leaf of the collar is one thing, wholly before or wholly behind: a leaf in parts would have holes
+        n = len(layer); piece = connected_components(coo_matrix((np.ones(len(T) * 2), np.concatenate([T[:, :2], T[:, 1:]]).T), (n, n)), False)[1]; of = piece[T[:, 0]]; near = np.bincount(of[F], minlength=n); all_ = np.bincount(of, minlength=n); behind = np.bincount(of[F], inner, minlength=n); leaf = near > .5 * np.maximum(all_, 1); layer[leaf[piece]] = np.where(behind[piece] > .5 * near[piece], round(BAND / UNIT), round(SHIRT / UNIT))[leaf[piece]]
+        told.append(f"leaves {int(leaf.sum())}"); a["layer"] = layer; told.append(f"band {int(inner.sum())} of {len(inner)} faces"); told.append(f"shirt and tie {(layer > 0).sum()} points")
     h.pop("arrays"); pack.write(f, a, **h); print(name, "points of the skin that step back", *told, flush=True)
 
 
