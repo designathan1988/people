@@ -48,7 +48,13 @@ export class Outfit {
   }
   // The order in which things are drawn: a jacket's shirt and tie step back behind it, trousers and skirts behind the top that hangs over them, from a hand below its hem up, for on a lap it lies over them there. See LAYERED in scene.glsl.js.
   layers(list, J) {
-    const top = list.find(c => c.slot === 'top'), z0 = J[27 * 3 + 2], N = 36, side = (P, i) => Math.floor((Math.atan2(P[i * 3], P[i * 3 + 2] - z0) / Math.PI + 1) * N / 2) % N; for (const c of list) { c.back = new Float32Array(c.P.length / 3); if (c.d.layer) for (let i = 0; i < c.back.length; i++) c.back[i] = c.d.layer[i] * STEP; } if (!top) return;
+    const top = list.find(c => c.slot === 'top'), z0 = J[27 * 3 + 2], N = 36, side = (P, i) => Math.floor((Math.atan2(P[i * 3], P[i * 3 + 2] - z0) / Math.PI + 1) * N / 2) % N; for (const c of list) { c.back = new Float32Array(c.P.length / 3); if (c.d.layer) for (let i = 0; i < c.back.length; i++) c.back[i] = c.d.layer[i] * STEP; }
+    // sock and shoe behind the trousers that fall over them, from their hem up
+    const legs = list.find(c => c.slot === 'bottom'), shoes = list.find(c => c.slot === 'shoes'); if (legs && shoes) for (const s of [-1, 1]) {
+      let y0 = 9, x = 0, z = 0, n = 0; const P = legs.P, Q = shoes.P, M = 12, low = new Float32Array(M).fill(9); for (const i of legs.index) if (P[i * 3] * s > 0) y0 = Math.min(y0, P[i * 3 + 1]); const at = [...new Set(legs.index)].filter(i => P[i * 3] * s > 0 && P[i * 3 + 1] < y0 + .06); for (const i of at) { x += P[i * 3]; z += P[i * 3 + 2]; n++; } if (!n) continue;
+      const side = (A, i) => Math.floor((Math.atan2(A[i * 3] - x / n, A[i * 3 + 2] - z / n) / Math.PI + 1) * M / 2) % M; for (const i of at) low[side(P, i)] = Math.min(low[side(P, i)], P[i * 3 + 1]); for (let i = 0; i < shoes.back.length; i++) if (Q[i * 3] * s > 0) shoes.back[i] = .015 * Math.min(1, Math.max(0, (Q[i * 3 + 1] - low[side(Q, i)] + .008) / .012));
+    }
+    if (!top) return;
     const low = new Float32Array(N).fill(9), of = ARMS; for (const i of top.index) { let arm = 0; for (let k = 0; k < 4; k++) if (of[top.bones[i * 4 + k]]) arm += top.share[i * 4 + k]; if (arm < .3) { const a = side(top.P, i); low[a] = Math.min(low[a], top.P[i * 3 + 1]); } }
     for (const c of list) if (c.slot === 'bottom') for (let i = 0; i < c.back.length; i++) { const a = side(c.P, i), y = Math.min(low[a], low[(a + 1) % N], low[(a + N - 1) % N]); c.back[i] = .018 * Math.min(1, Math.max(0, (c.P[i * 3 + 1] - y + .14) / .06)); }
   }

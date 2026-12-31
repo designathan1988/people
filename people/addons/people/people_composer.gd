@@ -678,6 +678,52 @@ func _layers(list: Array[Dictionary]) -> void:
 				var y: float = minf(low[a], minf(low[(a + 1) % N], low[(a + N - 1) % N]))
 				back[i] = 0.018 * clampf((p[i].y - y + 0.14) / 0.06, 0.0, 1.0)
 			w["back"] = back
+	_shoes_under(list)
+
+
+## Sock and shoe are drawn behind the trousers that fall over them, from their hem up.
+func _shoes_under(list: Array[Dictionary]) -> void:
+	const M: int = 12
+	var legs: Dictionary = {}
+	var shoes: Dictionary = {}
+	for w: Dictionary in list:
+		if w["slot"] == "bottom":
+			legs = w
+		elif w["slot"] == "shoes":
+			shoes = w
+	if legs.is_empty() or shoes.is_empty():
+		return
+	var g: PeopleStore.Garment = legs["garment"]
+	var p: PackedVector3Array = legs["p"]
+	var q: PackedVector3Array = shoes["p"]
+	var back: PackedFloat32Array = shoes["back"]
+	var used: Dictionary[int, bool] = {}
+	for i: int in g.index:
+		used[i] = true
+	for s: float in [-1.0, 1.0]:
+		var hem: float = 9.0
+		for i: int in used:
+			if p[i].x * s > 0.0:
+				hem = minf(hem, p[i].y)
+		var at: PackedInt32Array = PackedInt32Array()
+		var mid: Vector3 = Vector3.ZERO
+		for i: int in used:
+			if p[i].x * s > 0.0 and p[i].y < hem + 0.06:
+				at.append(i)
+				mid += p[i]
+		if at.is_empty():
+			continue
+		mid /= at.size()
+		var low: PackedFloat32Array = PackedFloat32Array()
+		low.resize(M)
+		low.fill(9.0)
+		for i: int in at:
+			var a: int = _side(p[i] - Vector3(mid.x, 0.0, 0.0), mid.z, M)
+			low[a] = minf(low[a], p[i].y)
+		for i: int in q.size():
+			if q[i].x * s > 0.0:
+				back[i] = 0.015 * clampf((q[i].y - low[_side(q[i] - Vector3(mid.x, 0.0, 0.0), mid.z, M)] + 0.008) / 0.012, 0.0, 1.0)
+	shoes["back"] = back
 
 
 static func _side(v: Vector3, mid: float, n: int) -> int:

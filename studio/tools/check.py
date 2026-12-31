@@ -35,17 +35,21 @@ def copied(clean):
     os.makedirs(EMPTY, exist_ok=True)
     if not os.path.exists(EMPTY + "/project.godot"):
         open(EMPTY + "/project.godot", "w").write('config_version=5\n\n[application]\n\nconfig/name="empty"\nconfig/features=PackedStringArray("4.7", "Forward Plus")\n')
-    a, b = ROOT + "/people", EMPTY + "/people"; have = {os.path.relpath(os.path.join(d, f), a) for d, _, l in os.walk(a) for f in l}
+    a, b = ROOT + "/people", EMPTY + "/people"; have = {os.path.relpath(os.path.join(d, f), a) for d, _, l in os.walk(a) for f in l}; stale = os.path.exists(EMPTY + "/.stale")
     for f in have:
         if f.endswith((".import", ".uid")) and os.path.exists(f"{b}/{f}"):
             continue
         if not os.path.exists(f"{b}/{f}") or not filecmp.cmp(f"{a}/{f}", f"{b}/{f}", shallow=False):
-            os.makedirs(os.path.dirname(f"{b}/{f}"), exist_ok=True); shutil.copy2(f"{a}/{f}", f"{b}/{f}")
+            os.makedirs(os.path.dirname(f"{b}/{f}"), exist_ok=True); shutil.copy2(f"{a}/{f}", f"{b}/{f}"); stale = stale or f + ".import" in have
     for d, _, l in os.walk(b):
         for f in l:
             r = os.path.relpath(os.path.join(d, f), b)
             if r not in have and not r.endswith((".import", ".uid")):
                 os.remove(os.path.join(d, f))
+    if stale and not clean:  # else pictures and compute shaders of before would run, and nothing would say so
+        open(EMPTY + "/.stale", "w").close(); code, text = shell(f"cd {EMPTY} && {GODOT} --headless --import", 600)
+        if code == 0:
+            os.remove(EMPTY + "/.stale")
 
 
 def godot(arguments, window=True, copy=False):

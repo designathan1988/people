@@ -108,13 +108,13 @@ void main() {
 		ivec2 to_ = ivec2(i % 128, i / 128); imageStore(place, to_, vec4(x, 1.0)); imageStore(outward, to_, vec4(normalize(n + 1e-12), 0.0)); return;
 	}
 	if (i >= count) return;
-	Point p = points[i]; vec4 kept = state[count * 7 + i]; vec3 x = state[from * count + i].xyz; int n = int(p.worn.w);
+	Point p = points[i]; vec4 kept = state[count * 7 + i]; vec3 x = state[from * count + i].xyz; int n = int(p.worn.w & 255u), bend = p.worn.w > 255u ? 2 : n; // an open edge bends along itself: its two neighbours there come first
 	if (mode == 2) { // how far it is made to stand off the skin: what is worn close goes with the body, what hangs is free
 		search(i, p.rest.xyz); float far = 9.0, gap = REACH; for (int m = 0; m < MOST; m++) { int o = (i * MOST + m) * 2; if (touch[o + 1].w < 0.5) continue; vec3 d = p.rest.xyz - touch[o].xyz; float l = dot(d, d); if (l < far) { far = l; gap = dot(d, touch[o + 1].xyz); } }
 		state[count * 7 + i] = vec4(0.0, 0.0, 0.0, gap); state[to * count + i] = vec4(max(eased((gap - 0.006) / 0.034), p.rest.w)); return;
 	}
 	if (mode == 3 || mode == 11) { // evened from thread to thread: how free it is; how far it has to come out
-		vec4 sum = vec4(0.0); for (int k = 0; k < n; k++) sum += state[from * count + int(p.threads[k / 4][k % 4] & 0xffffu)]; state[to * count + i] = n > 0 ? mix(state[from * count + i], sum / float(n), 0.5) : state[from * count + i]; return;
+		vec4 sum = vec4(0.0); if (mode == 11) n = bend; for (int k = 0; k < n; k++) sum += state[from * count + int(p.threads[k / 4][k % 4] & 0xffffu)]; state[to * count + i] = n > 0 ? mix(state[from * count + i], sum / float(n), 0.5) : state[from * count + i]; return;
 	}
 	if (mode == 4) { float f = p.made.z > 0.5 ? 0.0 : x.x * p.made.x, k = 1.0 - 0.945 * f; state[count * 7 + i] = vec4(f, f * (0.10 + 0.9 * p.made.y), 1.0 - pow(1.0 - min(0.9999, k * k), 1.0 / float(STEPS)), p.made.z > 0.5 ? -1.0 : clamp(kept.w * 0.5, 0.001, 0.003)); return; }
 	if (mode == 5) { // where the body carries it now, and what was upwards on the standing person; what the hips did takes it along by four fifths; what it touches
@@ -130,7 +130,7 @@ void main() {
 		if (many > 0.0) x += sum / many * 1.5; if (first == 1) { vec3 d = state[count * 5 + i].xyz - x; float l = length(d) + 1e-9; x += d * max(min(kept.z, PULL / l), 1.0 - kept.y / l); } state[to * count + i] = vec4(x, 0.0); return;
 	}
 	if (mode == 9) { // cloth resists being bent: how far it is from where the body carries it changes evenly from thread to thread
-		vec3 aim = state[count * 5 + i].xyz, sum = vec3(0.0); for (int k = 0; k < n; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 5 + o].xyz; } if (n > 0) x = aim + mix(x - aim, sum / float(n), SOFT);
+		vec3 aim = state[count * 5 + i].xyz, sum = vec3(0.0); for (int k = 0; k < bend; k++) { int o = int(p.threads[k / 4][k % 4] & 0xffffu); sum += state[from * count + o].xyz - state[count * 5 + o].xyz; } if (bend > 0) x = aim + mix(x - aim, sum / float(bend), SOFT);
 		if (first == 1) { state[to * count + i] = vec4(x, 0.0); search(i, x); state[count + i] = vec4(outside(i, x, kept.w) - x, 0.0); return; } // the last small step: what the body pushes out takes the cloth round it along
 		x = outside(i, boxed(x), kept.w); push(i, x, (x - state[count * 2 + i].xyz) / H * 0.992, kept, p.rest.xyz); return;
 	}

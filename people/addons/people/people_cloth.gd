@@ -55,6 +55,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 	near.resize(n)
 	var many: PackedByteArray = PackedByteArray()
 	many.resize(n)
+	var edges: Dictionary[int, bool] = {}  # true: of one face alone, an open edge
 	for i: int in range(0, index.size(), 3):
 		var t: PackedInt32Array = PackedInt32Array([which[index[i]], which[index[i + 1]], which[index[i + 2]]])
 		if t[0] == t[1] or t[1] == t[2] or t[2] == t[0]:
@@ -68,10 +69,26 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 			if many[a] < 8:
 				o.faces[a * 8 + many[a]] = b | c << 16
 				many[a] += 1
+			var edge: int = mini(a, b) << 16 | maxi(a, b)
+			edges[edge] = not edges.has(edge)
 			if not near[a].has(b):
 				near[a].append(b)
 			if not near[a].has(c):
 				near[a].append(c)
+	var rim: Array[PackedInt32Array] = []  # hems, cuffs, necklines: they bend along themselves, or they lie in steps
+	rim.resize(n)
+	for edge: int in edges:
+		if edges[edge]:
+			rim[edge >> 16].append(edge & 0xffff)
+			rim[edge & 0xffff].append(edge >> 16)
+	for i: int in n:
+		if rim[i].size() == 2:  # those come first
+			for v: int in near[i]:
+				if not rim[i].has(v):
+					rim[i].append(v)
+			near[i] = rim[i]
+		else:
+			rim[i].clear()
 	var hangs: bool = name.begins_with("skirt") or name.begins_with("dress") or name == "coat"
 	var stiff: float = 0.4 if name.begins_with("blazer") or name == "coat" or name.begins_with("denim") else 1.0
 	var hip: float = joints[43].y
@@ -87,7 +104,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 		var limb: int = store.part_of[bones[most]]
 		var leg: bool = hangs and limb < 5
 		var trunk: bool = o.over and not hangs  # a top hangs from the trunk: legs only push it
-		var free: float = smoothstep(0.0, 0.16, hip + 0.06 - p.y) if leg else 0.0
+		var free: float = smoothstep(0.0, 0.16, hip + 0.06 - p.y) if leg else 0.8 * smoothstep(0.0, 0.12, hip + 0.09 - p.y) if slot == "top" else 0.0
 		var kept: float = stiff * (smoothstep(0.0, 0.16, hip + 0.02 - p.y) if slot == "bottom" else smoothstep(0.0, 0.10, shoulder + 0.05 - p.y))
 		var more: float = smoothstep(0.0, 0.20, hip + 0.02 - p.y) if leg else 0.0
 		if slot == "top" and not leg:
@@ -101,7 +118,7 @@ static func work_out(store: PeopleStore, joints: PackedVector3Array, slot: Strin
 			var b: int = bones[v * 4 + k]
 			o.points[a + 32 + k] = PELVIS if trunk and store.part_of[b] > 0 and store.part_of[b] < 5 else b
 			o.points.encode_u16(a + 36 + k * 2, roundi(clampf(weights[v * 4 + k], 0.0, 1.0) * 65535.0))
-		o.points.encode_u32(a + 44, mini(8, near[i].size()))
+		o.points.encode_u32(a + 44, mini(8, near[i].size()) | (0 if rim[i].is_empty() else 256))
 		for k: int in 8:
 			if k < near[i].size():
 				o.points.encode_u16(a + 48 + k * 4, near[i][k])
